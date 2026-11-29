@@ -3471,21 +3471,25 @@ function silverBackup() {
   // 2. Папка на Диске (создаём, если её ещё нет)
   const it = DriveApp.getFoldersByName(FOLDER);
   const folder = it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER);
-  // 3. Если копия за этот день уже лежит — второй раз не качаем
-  if (!folder.getFilesByName(info.name).hasNext()) {
-    const f = UrlFetchApp.fetch(info.url, { muteHttpExceptions: true });
-    if (f.getResponseCode() !== 200) throw new Error('Не скачался архив: ' + f.getResponseCode());
-    folder.createFile(f.getBlob().setName(info.name));
-  }
-  // 4. Оставляем 10 последних копий, остальные — в корзину Диска (30 дней можно восстановить)
+  // 3. Архив может быть из нескольких частей (по 45 МБ): silver-ДАТА.tar, silver-ДАТА.p2.tar …
+  //    Части, которые за этот день уже лежат, второй раз не качаем
+  const parts = info.parts && info.parts.length ? info.parts : [info];
+  parts.forEach(p => {
+    if (folder.getFilesByName(p.name).hasNext()) return;
+    const f = UrlFetchApp.fetch(p.url, { muteHttpExceptions: true });
+    if (f.getResponseCode() !== 200) throw new Error('Не скачалась часть архива ' + p.name + ': ' + f.getResponseCode());
+    folder.createFile(f.getBlob().setName(p.name));
+  });
+  // 4. Оставляем копии 10 последних дней, остальные — в корзину Диска (30 дней можно восстановить)
   const files = [];
   const fi = folder.getFiles();
-  while (fi.hasNext()) { const x = fi.next(); if (/^silver-\d{4}-\d{2}-\d{2}\.tar$/.test(x.getName())) files.push(x); }
-  files.sort((a, b) => b.getName().localeCompare(a.getName()));
-  files.slice(KEEP).forEach(x => x.setTrashed(true));
+  while (fi.hasNext()) { const x = fi.next(); if (/^silver-\\d{4}-\\d{2}-\\d{2}(\\.p\\d+)?\\.tar$/.test(x.getName())) files.push(x); }
+  const days = [...new Set(files.map(x => x.getName().slice(7, 17)))].sort().reverse();
+  const keepDays = new Set(days.slice(0, KEEP));
+  files.forEach(x => { if (!keepDays.has(x.getName().slice(7, 17))) x.setTrashed(true); });
   // 5. Сообщаем Silver, что копия сохранена (чтобы в «Моём дне» было видно)
   UrlFetchApp.fetch(SILVER_URL, { method: 'post', contentType: 'application/json', headers: { 'x-backup-key': SILVER_KEY },
-    payload: JSON.stringify({ action: 'done', name: info.name, kept: Math.min(files.length, KEEP) }), muteHttpExceptions: true });
+    payload: JSON.stringify({ action: 'done', name: info.name + (parts.length > 1 ? ' (' + parts.length + ' части)' : ''), kept: keepDays.size }), muteHttpExceptions: true });
 }
 
 // Запустите ОДИН раз: ставит ежедневный запуск около 04:00 по Алматы и сразу делает первую копию.
