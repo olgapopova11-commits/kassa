@@ -605,3 +605,17 @@ nav.tabs:has(.more-sheet){-webkit-transform:none;transform:none}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   [data-theme="dark"] .card,[data-theme="dark"] .list,[data-theme="dark"] .cust,[data-theme="dark"] header,[data-theme="dark"] nav.tabs,[data-theme="dark"] .dialog,[data-theme="dark"] .more-sheet{background:rgba(36,36,38,.97)!important} }
 @media print{ [data-theme="dark"] body{background:#fff;color:#000} }
+
+/* Магазины: группы карточками */
+.st-cards{display:flex;flex-direction:column;gap:10px}
+.st-r{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,auto) minmax(130px,auto);gap:12px;align-items:center;padding:8px 14px}
+.st-r .num{text-align:right;white-space:nowrap}
+.st-cap{padding:0 14px 0 18px}
+.st-card{border-radius:14px;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--stc,#8e8e93)}
+.st-card .st-r+.st-r{border-top:1px solid var(--line)}
+.st-card .st-h{background:color-mix(in srgb,var(--stc) 14%,transparent);padding:11px 14px;font-size:16px}
+.st-card .st-h .st-n{font-weight:700;font-size:17px}
+.st-card .st-r:not(.st-h) .st-n{padding-left:6px}
+.st-c0{--stc:#ff9f0a}.st-c1{--stc:#0a84ff}.st-c2{--stc:#30d158}.st-c3{--stc:#bf5af2}
+.st-card.st-tot{--stc:#64d2ff;border-width:1.5px 1.5px 1.5px 5px}
+@media (max-width:600px){.st-r{grid-template-columns:minmax(0,1fr) auto 82px;gap:8px;padding:8px 10px}.st-cap{padding:0 10px 0 14px}.st-card .st-h .st-n{font-size:15px}}

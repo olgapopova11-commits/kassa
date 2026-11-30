@@ -4238,6 +4238,14 @@ function storesHtml(P, lite){
       const T0 = tot(St);
       const cashFold = lite ? '' : (()=>{ const L = St.filter(x => cashStore(x.id)); if(!L.length) return '';
         return `<details class="card" style="margin:8px 0 0;padding:10px 12px"><summary style="cursor:pointer"><b>Наличные в кассе</b> <span class="num" style="float:right">${T0[4]?fmt(T0[4]):'—'}</span></summary><div style="margin-top:8px">${L.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(x.address)}</span><b class="num">${cashN(x)}</b></div>`).join('')}</div><div class="meta" style="margin-top:6px">Остаток по тетради + наличные продажи после неё − расходы из Silver.</div></details>`; })();
+      if(g!=='all'){ // группы — отдельными карточками с цветной полосой и итогом в шапке, чтобы глаз цеплялся за структуру
+        const ph = isPhone(), ch = v => ph ? '' : ' '+chip(v);
+        const cell = (v, w, m, mp, big) => `<span class="num st-v">${big?'<b>'+fmt(v)+'</b>':fmt(v)}${ch(pct(v,w))}</span><span class="num st-m">${big?'<b>'+mln(m)+'</b>':mln(m)}${ch(pct(+m,+mp))}</span>`;
+        const card = ([k,L], i) => { const d = tot(L);
+          return `<div class="st-card st-c${i%4}"><div class="st-r st-h"><span class="st-n">${esc(k)} <span class="meta">${L.length} маг.</span></span>${cell(d[0],d[1],d[2],d[3],true)}</div>${L.map(x => { const [v,w] = dv(x); return `<div class="st-r"><span class="st-n">${nm(x)}</span>${cell(v,w,x.mtd,x.mtd_prev)}</div>`; }).join('')}</div>`; };
+        const head = `<div class="st-r st-cap meta"><span>Магазин</span><span class="num">${yd?'Вчера':'Сегодня'}</span><span class="num">Месяц</span></div>`;
+        return seg + `<div class="st-cards">${head}${groups.map(card).join('')}<div class="st-card st-tot"><div class="st-r st-h"><span class="st-n">Итого по сети</span>${cell(T0[0],T0[1],T0[2],T0[3],true)}</div></div></div>` + cashFold;
+      }
       if(isPhone()){
         const G = 'display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line)';
         const pr = (name, v, m, bold) => `<div style="${G}"><span>${name}</span><b class="num">${fmt(v)}</b><span class="num" style="text-align:right;${bold?'font-weight:600':''}">${mln(m)}</span></div>`;
