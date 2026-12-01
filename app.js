@@ -921,6 +921,9 @@ function renderStock(head){
 /* остатки: длинный список показываем частями */
 document.addEventListener('click', e => { if(!e.target.closest('[data-stockmore]')) return; S.stockLim = (S.stockLim||80) + 150; render(); });
 const MOVE_T = { opening:'Начальный остаток', receipt:'Приёмка', sale:'Продажа', return:'Возврат', transfer_out:'Перемещение (отправлено)', transfer_in:'Перемещение (получено)', writeoff:'Списание', audit:'Ревизия' };
+async function loadMoves(id){ const f = S.nm || (S.nm = {}); if(!id || (f.mv ||= {})[id]) return; f.mv[id] = 'wait';
+  const { data, error } = await sb.rpc('product_moves', { p_id:id }); f.mv[id] = error ? { err:errText(error) } : (data || []); if(S.view==='nom') render(); }
+document.addEventListener('toggle', e => { const d = e.target; if(d && d.dataset && d.dataset.nmdet==='cmov' && d.open && d.dataset.mvid) loadMoves(d.dataset.mvid); }, true);
 async function openHistory(pid){
   const p = prodObj(S.catalog.find(x=>x[0]===pid));
   const { data, error } = await sb.from('stock_movements').select('created_at,type,qty,store_id,note,employees(full_name)').eq('product_id', pid).order('created_at',{ascending:false}).limit(100);
@@ -943,7 +946,7 @@ const WH = {
   transfer:  { t:'Перемещение', boss:false, hint:'Создаёт перемещение менеджер. Товар списывается в магазине-отправителе сразу, а в магазине-получателе — когда там нажмут «Принять».' },
   audit:     { t:'Ревизия', boss:false, hint:'Сканируйте товар на полке — каждое сканирование +1. Продажи во время ревизии учитываются. Закрывает менеджер.' },
 };
-function whModes(){ return Object.entries(WH).filter(([k,v]) => k==='stock' ? S.canStock : !S.whStockOnly && (!v.boss || isBoss() || (k==='receipt' && S.me && S.me.role==='purchaser'))); }  // закуп принимает товар от поставщика
+function whModes(){ return Object.entries(WH).filter(([k,v]) => k==='stock' ? (S.canStock && (S.whStockOnly || !tabHas('nom'))) : !S.whStockOnly && (!v.boss || isBoss() || (k==='receipt' && S.me && S.me.role==='purchaser'))); }  // закуп принимает товар от поставщика
 function newDoc(mode){ return { mode, store:S.store, to:(S.stores.find(x=>x.id!==S.store)||{}).id, supplier:'', note:'', reason:'', items:[] }; }
 async function loadReqs(){ const { data, error } = await sb.rpc('requests_list', { p_status: S.reqSt||'pending' }); if(error) toast(errText(error)); S.reqs = data||[]; if((S.reqSt||'pending')==='pending') setReqBadge(S.reqs.length); }
 function setReqBadge(n){ S.reqCount=n; renderNav(); }
@@ -2045,9 +2048,14 @@ function nmCardHtml(e, f, op){
     <details class="cust" data-nmdet="csal" ${(op.csal ?? !!+Sa.q90)?'open':''}><summary style="cursor:pointer"><b>💰 Продажи</b> <span class="meta">— 30 дн.: ${+Sa.q30||0} шт. на ${fmt(Sa.s30||0)} · 90 дн.: ${+Sa.q90||0} шт. на ${fmt(Sa.s90||0)} · последняя: ${Sa.last?dt(Sa.last):'не продавался'}</span></summary>
       ${(Sa.by_store||[]).length?`<div class="scroll" style="margin-top:6px"><table class="mc"><thead><tr><th>Магазин</th><th>30 дн.</th><th>90 дн.</th></tr></thead><tbody>
         ${Sa.by_store.map(b=>`<tr><td class="mc-t">${esc(stN(b.store))}</td><td class="num" data-l="30 дн.">${+b.q30} шт. · ${fmt(b.s30)}</td><td class="num" data-l="90 дн.">${+b.q90} шт. · ${fmt(b.s90)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="margin-top:6px">За 90 дней продаж не было.</div>'}</details>
-    <details class="cust" data-nmdet="cmov" ${op.cmov?'open':''}><summary style="cursor:pointer"><b>🔄 Движение товара</b> <span class="meta">— последние ${M.length}</span></summary>
-      ${M.length?`<div class="scroll" style="margin-top:6px"><table class="mc"><thead><tr><th>Когда</th><th>Что</th><th>Магазин</th><th>Шт.</th><th>Кто</th></tr></thead><tbody>
-        ${M.map(m=>`<tr><td class="num mc-t">${dt(m.at)}</td><td data-l="Что">${esc(MOVE_T[m.type]||m.type)}${m.note?`<br><span class="meta">${esc(m.note)}</span>`:''}</td><td data-l="Магазин">${esc(stN(m.store))}</td><td class="num" data-l="Шт." style="color:${m.qty>0?'var(--ok)':'var(--bad)'}">${m.qty>0?'+':''}${m.qty}</td><td data-l="Кто">${esc(m.who||'')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="margin-top:6px">Движений нет.</div>'}</details>
+    ${(()=>{ const MV = ((f||S.nm||{}).mv||{})[e.id], dd = v => v ? new Date(v).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit'}) : '—';
+      const qn = v => { const n = +v||0; return (n>0?'+':'')+n.toLocaleString('ru-RU',{maximumFractionDigits:0}); };
+      const body = !MV ? '<div class="meta" style="margin-top:6px">Откройте, чтобы загрузить.</div>' : MV==='wait' ? '<div class="meta" style="margin-top:6px">Загружаем…</div>' : MV.err ? `<div class="meta" style="margin-top:6px">${esc(MV.err)}</div>`
+        : !MV.length ? '<div class="meta" style="margin-top:6px">Движений нет.</div>'
+        : `<div class="scroll" style="margin-top:6px;max-height:420px;overflow:auto"><table class="mc"><thead><tr><th>Когда</th><th>Что</th><th>Где</th><th>Шт.</th></tr></thead><tbody>
+          ${MV.map(m=>`<tr><td class="num mc-t">${dd(m.at)}</td><td data-l="Что">${esc(m.t)}${m.note?`<br><span class="meta">${esc(m.note)}</span>`:''}</td><td data-l="Где">${esc(m.w||'')}</td><td class="num" data-l="Шт." style="color:${+m.q>0?'var(--ok)':'var(--bad)'}">${qn(m.q)}</td></tr>`).join('')}</tbody></table></div>
+          <div class="meta" style="margin-top:4px">Приёмки, перемещения и списания — из Wipon за всё время; продажи — по дням за год. Последние ${MV.length} записей.</div>`;
+      return `<details class="cust" data-nmdet="cmov" data-mvid="${e.id}" ${op.cmov?'open':''}><summary style="cursor:pointer"><b>🔄 История движения</b> <span class="meta">— приёмки, перемещения, списания, продажи</span></summary>${body}</details>`; })()}
     ${Array.isArray(P)?`<details class="cust" data-nmdet="cpo" ${(op.cpo ?? !!P.length)?'open':''}><summary style="cursor:pointer"><b>🛒 Закуп</b> <span class="meta">— ${R.supplier?esc(R.supplier)+' · ':''}${R.cost!=null?'закуп '+fmt(R.cost)+' · ':''}${P.length?'открытых заказов: '+P.length:'открытых заказов нет'}</span></summary>
       <div class="stack" style="gap:6px;margin-top:6px">
       ${e.purchase_url?`<div><a href="${esc(e.purchase_url)}" target="_blank" rel="noopener">Ссылка на поставщика ↗</a></div>`:''}
