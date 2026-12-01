@@ -32,10 +32,10 @@ function silverChinaSync(K){
     try{
       const SHIP = /waitbuyerreceive|waitbuyersign|send_goods|confirm_goods|success/;
       const sent = out.filter(o => SHIP.test(o.rawStatus || '')).map(o => o.no);
-      const need = sent.length ? new Set(await rpc('po_need_track', { p_key:K, p_nos:sent }) || []) : new Set();
-      let k = 0; for(const o of out){ if(!need.has(o.no) || k >= 150) continue; k++;
-        say('Silver: беру трек-номера 1688… ' + k + ' из ' + Math.min(need.size, 150));
-        try{ const r = await lib.mtop.request({ api:'mtop.1688.deliveryorderservice.querydeliveryorderpacklist', v:'1.0', type:'POST', dataType:'json', data:{ orderId:o.no, userType:'buyer' } });
+      const need = sent.length ? new Set(await Promise.race([rpc('po_need_track', { p_key:K, p_nos:sent }), new Promise(z => setTimeout(() => z([]), 10000))]) || []) : new Set();
+      let k = 0; for(const o of out){ if(!need.has(o.no) || k >= 120) continue; k++;
+        say('Silver: беру трек-номера 1688… ' + k + ' из ' + Math.min(need.size, 120));
+        try{ const r = await Promise.race([lib.mtop.request({ api:'mtop.1688.deliveryorderservice.querydeliveryorderpacklist', v:'1.0', type:'POST', dataType:'json', data:{ orderId:o.no, userType:'buyer' } }), new Promise((_, rj) => setTimeout(() => rj(Error('timeout')), 8000))]);
           const M = (r && r.data && r.data.model) || []; const T = [...new Set(M.map(p => String(p.mailNo || '').trim()).filter(Boolean))];
           if(T.length) o.track = T.join(','); }catch(_){ }
         await new Promise(z => setTimeout(z, 250)); }
