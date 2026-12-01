@@ -612,7 +612,7 @@ function renderStoreBar(kassa){
   if(!kassa && S.stores && S.stores.length > 1){
     if(isBoss() && STORE_MULTI.includes(S.view)){ const sel = selStores(), all = sel.length===S.stores.length;
       h = storeFilterHtml(); }   // один выбор магазинов: сразу чипы, без отдельной кнопки-списка
-    else if(!isBoss() && STORE_ONE.includes(S.view))
+    else if(!isBoss() && STORE_ONE.includes(S.view) && !(S.me.role==='purchaser' && S.view==='day'))  // у закупа «Мой день» по всей сети — выбор магазина не нужен
       h = `<label class="store-pick"><span class="meta">Магазин</span><select id="gstore-sel" aria-label="Магазин">${S.stores.map(s=>`<option value="${s.id}" ${s.id===S.store?'selected':''}>${esc(BRAND[s.brand]+' · '+s.address)}</option>`).join('')}</select></label>`;
   }
   setHtml(el, h); el.hidden = !h;
