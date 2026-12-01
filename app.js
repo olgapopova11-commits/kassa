@@ -4595,12 +4595,14 @@ document.addEventListener('click', async e => {
   else if(d.pocreate){ const o = (PO.list||[]).find(x=>(x.items||[]).some(i=>i.item_id===d.pocreate)), i = o.items.find(x=>x.item_id===d.pocreate);
     if(!PO.cats){ const { data } = await sb.from('categories').select('id,name').eq('hidden',false).order('name'); PO.cats = data||[]; }
     const landed = poLanded(i.price_cur!=null?i.price_cur:(i.unit_cost||0)/(+o.rate||1), +o.rate_now||+o.rate||1, o.delivery_pct??10, o.cargo, (o.items||[]).reduce((a,x)=>a+x.qty,0));
-    PO.mk = { item:i.item_id, name:(i.title_ru||i.supplier_title||'').replace(/цвет:.*$/i,'').slice(0,70).trim(), color:colorRu(i.spec||i.title_ru||''), brand:'', cat:'', price:'', landed:Math.round(landed) }; PO.lnk = null; render();
+    const gc = catGuess([i.title_ru, i.supplier_title, i.spec].filter(Boolean).join(' '));
+    PO.mk = { item:i.item_id, name:(i.title_ru||'').replace(/цвет:.*$/i,'').slice(0,70).trim(), color:colorRu(i.spec||i.title_ru||''), brand:'', cat:gc||'', catAuto:!!gc, price:'', landed:Math.round(landed) }; PO.lnk = null; render();
     if(i.spec && /[\u4e00-\u9fff]/.test(i.spec)) trZh(i.spec).then(ru => { if(ru && PO.mk && PO.mk.item===i.item_id){ PO.mk.specRu = ru; if(!PO.mk.color) PO.mk.color = colorRu(ru); render(); } }); }
   else if(t.id==='po-mk-cancel'){ PO.mk = null; render(); }
   else if(t.id==='po-mk-save'){ const m = PO.mk, o = (PO.list||[]).find(x=>(x.items||[]).some(i=>i.item_id===m.item)), i = o.items.find(x=>x.item_id===m.item);
     m.name = $('#po-mk-name').value.trim(); m.price = $('#po-mk-price').value; m.cat = $('#po-mk-cat').value; m.color = $('#po-mk-color').value.trim(); m.brand = $('#po-mk-brand').value;
-    if(!m.name) return toast('Укажите название'); if(!m.brand) return toast('Отметьте бренд: MOON, Sunshine или оба'); if(/[\u4e00-\u9fff]/.test(m.color)) return toast('Цвет напишите по-русски'); t.disabled = true;
+    if(!m.brand) return toast('Отметьте бренд: MOON, Sunshine или оба'); if(/[\u4e00-\u9fff]/.test(m.color)) return toast('Цвет напишите по-русски'); t.disabled = true;
+    if(!m.name || /[\u4e00-\u9fff]/.test(m.name)) m.name = 'Без названия';  // название позже даст Анна — товар попадёт в её список дел
     const { data, error } = await sb.rpc('product_save', { p:{ name:m.name, price:+m.price||0, brand:m.brand, category_id:m.cat||null, color:m.color||null, photo_url:i.supplier_photo||null, purchase_url:i.supplier_url||null, supplier:o.supplier||null } });
     if(error){ t.disabled=false; return toast(errText(error)); }
     const l = await sb.rpc('po_link_item', { p_item:i.item_id, p_product:data.id }); if(l.error){ t.disabled=false; return toast(errText(l.error)); }
@@ -5495,6 +5497,15 @@ function advanceText(month){ const d = advanceDate(month), today = new Date(); t
   return `Аванс в этом месяце: <b>${s}</b>${diff>0?` — через ${diff} дн.`:diff===0?' — <b>сегодня</b>':' — уже прошёл'} (обычно 15-го, если выпадает на выходные — в пятницу перед ними).`; }
 
 const COLORS_RU = ['золото','серебро','цветной','черный','белый','розовое золото'];
+/* категория по названию позиции у поставщика (китайский или русский перевод): заколка → «Для волос» и т.п. */
+const CAT_RULES = [['Для волос', /发夹|发卡|抓夹|鲨鱼夹|边夹|刘海夹|BB夹|发箍|头箍|发圈|发绳|头绳|头饰|发饰|发簪|簪|заколк|краб|ободок|ободк|резинк|для волос|невидимк|hair ?(clip|pin|band|claw)|scrunchie/i],
+  ['Шармы', /charm|шарм|串珠|diy配件|手链配件|模块/i], ['Брелоки и значки', /钥匙扣|钥匙链|挂件|挂饰|包挂|брелок|keychain|key ?ring/i], ['Броши и значки', /胸针|徽章|брош|значок|brooch|badge/i],
+  ['Серьги', /耳环|耳钉|耳夹|耳坠|耳饰|耳骨|耳圈|耳线|серьг|кафф|пусет|earring|ear ?cuff|stud/i], ['Кольца', /戒指|指环|尾戒|кольц|\bring\b/i],
+  ['Браслеты', /手链|手镯|手环|手串|脚链|браслет|bracelet|bangle|anklet/i], ['Подвески и колье', /项链|吊坠|锁骨链|颈链|毛衣链|колье|подвеск|цепочк|кулон|чокер|necklace|pendant|choker/i],
+  ['Шкатулки', /首饰盒|收纳盒|шкатул|jewelry box/i]];
+function catGuess(t){ t = String(t||''); if(!t) return ''; const C = PO.cats || [];
+  for(const [name, re] of CAT_RULES) if(re.test(t)){ const c = C.find(x => x.name===name); if(c) return String(c.id); }
+  return ''; }
 function colorRu(t){ t = String(t||'').toLowerCase();
   if(/玫瑰金|rose gold|розов\S* золот/.test(t)) return 'розовое золото';
   if(/金|gold|золот/.test(t)) return 'золото'; if(/银|silver|серебр|白金|钢色/.test(t)) return 'серебро';
@@ -5504,15 +5515,16 @@ async function trZh(text){ try{ if(!('Translator' in self)) return ''; const tr 
 function poCreateHtml(o, i){
   const m = PO.mk;
   return `<div class="cust stack" style="gap:6px;margin-top:6px"><b>Новый товар в базу</b>
-    <input id="po-mk-name" value="${esc(m.name)}" placeholder="Название по-русски, как у нас в базе">
+    <input id="po-mk-name" value="${esc(m.name)}" placeholder="Название — можно оставить пустым, его даст Анна">
     <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px">
-      <select id="po-mk-cat"><option value="">Категория…</option>${(PO.cats||[]).map(c=>`<option value="${c.id}" ${String(m.cat)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
+      <select id="po-mk-cat" title="${m.catAuto?'Предложено по названию у поставщика — проверьте':''}"><option value="">Категория…</option>${(PO.cats||[]).map(c=>`<option value="${c.id}" ${String(m.cat)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
       <select id="po-mk-brand" aria-label="Бренд">${[['','Бренд…'],['moon','MOON'],['sunshine','Sunshine'],['both','MOON и Sunshine']].map(([k,v])=>`<option value="${k}" ${m.brand===k?'selected':''}>${v}</option>`).join('')}</select>
       <input id="po-mk-color" value="${esc(m.color)}" placeholder="цвет по-русски" list="po-colors" style="width:130px"><datalist id="po-colors">${COLORS_RU.map(c=>`<option value="${c}">`).join('')}</datalist>
       <label class="meta">Розничная цена, ₸ <input id="po-mk-price" type="number" min="0" inputmode="numeric" value="${esc(m.price)}" placeholder="можно позже" style="width:110px"></label>
       <span class="meta">себестоимость ≈ ${fmt(m.landed)}</span></div>
     ${(m.specRu||poSpec(i))?`<span class="meta">Вариант: ${esc(noZh(m.specRu)||poSpec(i))}</span>`:''}
-    <span class="meta">Розничную цену можно оставить пустой — её поставит Анна. Фото и ссылка на поставщика сохранятся в карточке, штрихкод создастся автоматически.</span>
+    ${m.catAuto?'<span class="meta">Категория подставлена по названию у поставщика — поменяйте, если не так.</span>':''}
+    <span class="meta">Название и розничную цену можно оставить пустыми — их поставит Анна (товар появится в её списке дел). Фото и ссылка на поставщика сохранятся в карточке, штрихкод создастся автоматически.</span>
     <div class="row" style="justify-content:flex-start"><button class="btn small" id="po-mk-cancel">Отмена</button><button class="btn small primary" id="po-mk-save">Создать и связать</button></div></div>`;
 }
 
