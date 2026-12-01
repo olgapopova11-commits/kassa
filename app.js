@@ -4636,6 +4636,7 @@ document.addEventListener('click', async e => {
   else if(d.postatus){ const [id, st] = d.postatus.split(':'); const { error } = await sb.rpc('po_set_status', { p_id:id, p_status:st }); if(error) return toast(errText(error)); toast(st==='transit'?'Отмечено: в пути':'Заказ отменён'); await loadPo(); render(); }
   else if(d.poreceive){ const o = (PO.list||[]).find(x=>x.id===d.poreceive); PO.rcv = { id:d.poreceive, rate: o && o.currency!=='KZT' ? (+o.rate_now||+o.rate||'') : 1, qty:{} }; render(); }
   else if(t.id==='po-rcv-cancel'){ PO.rcv = null; render(); }
+  else if(t.id==='po-rcv-hint' && PO.rcv){ t.disabled = true; await poAllocHint(); }
   else if(t.id==='po-tr'){ translate1688(); }
   else if(t.id==='po-more'){ PO.lim = (PO.lim||40) + 40; render(); }
   else if(t.id==='po-sel-all'){ const q = (PO.oq||'').trim().toLowerCase(); PO.sel = PO.sel || {}; document.querySelectorAll('[data-posel]').forEach(c=>{ PO.sel[c.dataset.posel] = true; }); render(); }
@@ -5423,6 +5424,38 @@ function poItemRow(o, i){
     <td class="num" data-l="Цена">${i.price_cur!=null?(+i.price_cur).toLocaleString('ru-RU')+' '+cur:'—'}${i.unit_cost!=null&&o.currency!=='KZT'?'<br><span class="meta">≈ '+fmt(i.unit_cost)+'</span>':''}</td>
     <td class="num" data-l="Себест.">${i.landed_cost!=null?'<b>'+fmt(i.landed_cost)+'</b><br><span class="meta">себестоимость</span>':''}</td></tr>`;
 }
+/* подсказка раскладки приёмки по магазинам: куда товара не хватает с учётом продаж */
+function allocSplit(Q, w){   // целые штуки пропорционально весам (метод наибольших остатков)
+  const ks = Object.keys(w), W = ks.reduce((a,k)=>a+w[k],0); if(!Q || !W) return {};
+  const raw = ks.map(k => [k, Q*w[k]/W]), out = {}; let left = Q;
+  raw.forEach(([k,v]) => { out[k] = Math.floor(v); left -= out[k]; });
+  raw.sort((a,b) => (b[1]-Math.floor(b[1])) - (a[1]-Math.floor(a[1]))).slice(0, left).forEach(([k]) => out[k]++);
+  return out;
+}
+async function poAllocHint(){
+  const r = PO.rcv, o = (PO.list||[]).find(x=>x.id===r.id); if(!o) return;
+  const pids = [...new Set((o.items||[]).map(i=>i.product_id).filter(Boolean))];
+  const { data, error } = await sb.rpc('po_alloc_hint', { p_products:pids });
+  if(error || !data){ r.hintMsg = error ? errText(error) : 'Нет доступа'; return render(); }
+  r.al = {}; let byHist = 0, byStore = 0;
+  (o.items||[]).forEach(i => {
+    const P = i.product_id && data.products[i.product_id]; const br = P && P.brand;
+    const el = S.stores.filter(st => !br || br==='both' || st.brand===br); if(!el.length) return;
+    const st = (P && P.st) || {}, bal = id => Math.max(0, +((st[id]||[])[0])||0);
+    const dem = id => { const v = st[id]||[]; return (+v[1]||0) + (+v[2]||0)/2; };
+    const hasHist = el.some(x => dem(x.id) > 0);
+    // вес магазина: спрос на этот товар, а если товар новый — общие продажи магазина
+    const w = {}; el.forEach(x => { w[x.id] = hasHist ? dem(x.id) + 0.5 : Math.max(1, +data.stores[x.id]||0); });
+    if(hasHist) byHist++; else byStore++;
+    // сначала добиваем до справедливой доли тем, у кого меньше всего остатка
+    const W = Object.values(w).reduce((a,v)=>a+v,0), total = i.qty + el.reduce((a,x)=>a+bal(x.id),0);
+    const need = {}; el.forEach(x => { need[x.id] = Math.max(0, total*w[x.id]/W - bal(x.id)); });
+    const A = allocSplit(i.qty, Object.values(need).some(v=>v>0) ? need : w);
+    r.al[i.item_id] = Object.fromEntries(Object.entries(A).map(([k,v]) => [+k, v]));
+  });
+  r.hintMsg = `Разложено: ${byHist} поз. по продажам и остаткам${byStore?`, ${byStore} новых — по общим продажам магазинов`:''}. Проверьте и поправьте, если нужно.`;
+  render();
+}
 function poRcvHtml(o){
   const r = PO.rcv, isK = (o.currency||'KZT')==='KZT', rt = isK ? 1 : (+r.rate||0), main = +(r.store||o.store||S.store);
   const al = i => (r.al||{})[i.item_id] || { [main]: i.qty };   // сколько каждой позиции в какой магазин
@@ -5434,6 +5467,8 @@ function poRcvHtml(o){
       <label class="meta">Основной магазин <select id="po-rcv-store">${stores.map(st=>`<option value="${st.id}" ${main===st.id?'selected':''}>${esc(storeName(st.id))}</option>`).join('')}</select></label>
       ${isK?'':`<label class="meta">Курс ${o.currency} на сегодня <input id="po-rcv-rate" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(r.rate)}" style="width:100px"></label>
         <span class="meta">Нацбанк ${(+o.rate_now||0).toFixed(2)} · при заказе ${(+o.rate).toFixed(2)}</span>`}</div>
+    <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><button class="btn small primary" id="po-rcv-hint">✨ Подсказать раскладку по магазинам</button>
+      <span class="meta">${r.hintMsg?esc(r.hintMsg):'По остаткам и продажам за 30–60 дней, с учётом бренда: MOON — в магазины MOON, Sunshine — в Sunshine. Потом можно поправить вручную.'}</span></div>
     <span class="meta">Общий заказ можно разложить по магазинам: впишите, сколько штук идёт в каждый. Пусто или 0 — в этот магазин не идёт.</span>
     <div class="scroll"><table><thead><tr><th>Товар</th><th>Заказано</th>${stores.map(st=>`<th style="font-size:12px">${esc(BRAND[st.brand])}<br>${esc(st.address)}</th>`).join('')}<th>Себестоимость шт.</th></tr></thead><tbody>
       ${(o.items||[]).map(i=>{ const A = al(i), tot = q(i); return `<tr><td>${esc(i.name)}${i.product_id?'':' <span class="chip zero">свяжите с базой</span>'}</td>
