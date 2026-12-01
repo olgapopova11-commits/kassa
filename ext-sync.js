@@ -24,7 +24,7 @@ function silverChinaSync(K){
         const qty = e => { let q = e.quantity; if(typeof q === 'string'){ try{ q = JSON.parse(q); }catch(_){ } } return num(q) || 1; };
         out.push({ no:String(o.idStr || o.id), seller:o.sellerInfo && o.sellerInfo.companyName, seller_login:o.sellerInfo && o.sellerInfo.loginId, ship:yuan(o.carriage), adj:yuan(o.adjustFee), status:ST[o.status] || o.statusLabel || o.status, created:o.gmtCreate, track:null,
           items:(o.orderEntries || []).map(e => { let sp = e.specInfo; if(typeof sp === 'string'){ try{ sp = JSON.parse(sp); }catch(_){ sp = null; } } const spec = ((sp && sp.specItems) || []).map(s => s.specValue).filter(Boolean).join(' / ');
-            return { title:(e.productName || '') + (spec ? ': ' + spec : ''), price:yuan(e.actualUnitPrice || e.price), qty:qty(e), unit:e.unit || null, art:e.productNumber || null, offer:e.sourceId ? String(e.sourceId) : null, sku:e.skuId ? String(e.skuId) : null, sku_art:null }; }) });
+            return { title:(e.productName || '') + (spec ? ': ' + spec : ''), price:yuan(e.actualUnitPrice || e.price), qty:qty(e), unit:e.unit || null, art:e.productNumber || null, offer:e.sourceId ? String(e.sourceId) : null, sku:e.skuId ? String(e.skuId) : null, sku_art:null, photo:e.mainSummImageUrl ? String(e.mainSummImageUrl).replace(/^(https?:)?\/\//, 'https://') : null }; }) });
       }
       if(x.data.pages && page >= x.data.pages) break;
     }
