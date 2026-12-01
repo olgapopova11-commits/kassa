@@ -2465,7 +2465,7 @@ function poScopeRow(){ if(S.view!=='site') return `<div class="filters">${[['pro
 function chSync(){ if(chIsPo()){ PO.mode = 'match'; const want = CH_PO[CH.tab]; if(CH.tab==='china'){ if(!['transit','received','all'].includes(PO.mscope)) PO.mscope = 'transit'; } else PO.mscope = want; } else if(S.st) S.st.status = CH.tab; }
 /* «Цепочка товара» — одна страница: слева закуп 1688, в центре товар базы, справа сайт. Где звена нет — там и дописываем связь. */
 const CHN2 = { need:'sug', cat:'', mat:'', q:'', off:0, data:null, rows:null };
-const CH_STEPS = [['buychk','⚠️ Закуп: перепроверить'],['sug','Подтвердить подсказки'],['check','Проверить связи с сайтом'],['grp','Общие товары: закуп по моделям']];
+const CH_STEPS = [['buychk','Закуп ↔ база: проверить'],['sug','Подсказки по фото'],['check','База ↔ сайт: проверить'],['all','Все товары']];
 const CH_NEED = [['buychk','⚠️ Закуп: перепроверить'],['all','Все'],['buy','Нет закупа'],['site','Нет на сайте'],['sug','💡 Есть подсказки'],['check','Сайт: подтвердить'],['warn','⚠️ Не совпадает цвет/категория'],['full','✅ Полная цепочка'],['grp','📦 Общие товары (в асс)'],['charms','🌐 На сайте есть, в базе нет: сайт ↔ закуп']];
 /* общий товар: один штрихкод на много моделей. Раскрываем — каждая модель (карточка сайта) со своим закупом */
 async function loadGroup(id){ const { data, error } = await sb.rpc('chain_group', { p_id:id }); if(error){ toast(errText(error)); return; } (CHN2.grp ||= {})[id] = data || []; }
@@ -2515,25 +2515,20 @@ function renderChain(){
     return (A + S2 || '<span class="chip warn">нет на сайте</span><br>') + find; };
   const mats = ['Нержавейка','Мед сплав','Серебро 925','Пластик','мельхиор','Жемчуг','Кожа','другой'];
   $('#main').innerHTML = `${tabChild('site')?'<div class="seg" style="display:inline-flex;margin-bottom:10px"><button data-goview="po" aria-pressed="false">← Закуп: заказы</button><button aria-pressed="true">🔗 Связи</button></div>':''}<div class="row" style="flex-wrap:wrap"><h2>Цепочка товара</h2><span class="meta" style="flex:1">слева закуп 1688 → в центре товар → справа сайт. Где звена нет — его и добавляем.</span></div>
-  <div class="filters"><select id="ch-cat"><option value="">Все категории</option>${(F.cats||[]).map(c=>`<option value="${c.id}" ${String(F.cat)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
-    <select id="ch-mat"><option value="">Все материалы</option>${mats.map(m=>`<option ${F.mat===m?'selected':''}>${esc(m)}</option>`).join('')}</select>
-    <input id="ch-q" placeholder="Поиск: название или штрихкод" value="${esc(F.q)}" style="flex:1;min-width:180px"></div>
-  <div class="card" style="margin:8px 0;padding:10px 12px"><div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;align-items:center"><b>С чего начать:</b>
+  <div class="filters"><input id="ch-q" placeholder="Поиск: название или штрихкод" value="${esc(F.q)}" style="flex:1;min-width:180px"></div>
+  <div class="card" style="margin:8px 0;padding:10px 12px"><div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;align-items:center">
     ${CH_STEPS.map(([k,v],i)=>`<button class="btn small ${F.need===k?'primary':''}" data-chneed="${k}">${i+1}. ${v}${N[k]!=null?` (${N[k]})`:''}</button>`).join('')}
-    <span style="flex:1"></span><select id="ch-other" ${CH_STEPS.some(x=>x[0]===F.need)?'':'style="border-color:var(--accent);font-weight:600"'}><option value="">Другие списки…</option>${CH_NEED.filter(([k])=>!CH_STEPS.some(x=>x[0]===k)).map(([k,v])=>{ const n = k==='charms' ? PO.cn : N[k]; return `<option value="${k}" ${F.need===k?'selected':''}>${v}${n!=null?` (${n})`:''}</option>`; }).join('')}</select></div>
+    </div>
     <div class="meta" style="margin-top:6px">${({buychk:'Эти связи с закупом сделаны автоматически, но фото поставщика и фото в базе не совпали точь-в-точь. Нажми «Верно» или «Отвязать».',sug:'Silver нашёл похожее по фото. Нажми «Связать», если это тот же товар, или «Не он».',check:'Эти карточки сайта связаны автоматически. Нажми «Верно» или «Отвязать».',grp:'Один штрихкод на много моделей. Раскрой товар и выбери закуп для каждой модели.'})[F.need]||''}</div></div>
   ${F.need==='moonsite'&&D?`<div class="card meta" style="margin:6px 0">Кандидаты на сайт MOON: в магазинах MOON от 3 шт., за 60 дней продано от 3, есть фото, карточки на сайте нет (и нет второго цвета или похожего названия). Всего: <b>${D.total}</b>. Сверху самые продаваемые. Ничего не загружено — сначала посмотри список.</div>`:''}
   ${F.need==='charms' ? charmTable((u,w)=>pic(u,w||80)) : !L ? '<div class="empty">Загружаем…</div>' : !L.length ? '<div class="empty">Ничего не нашлось</div>' :
-  `${(()=>{ const ids = Object.keys(CHN2.sel||{}).filter(k=>CHN2.sel[k]); const noBuy = L.filter(p=>!p.has_buy); return noBuy.length ? `<div class="card row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px;margin:8px 0;padding:8px 12px">
-      <label class="meta" style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="ch-selall" ${noBuy.every(p=>(CHN2.sel||{})[p.id])?'checked':''}> выбрать все без закупа на странице</label>
-      <b>Выбрано: ${ids.length}</b><select id="ch-bulk-sup"><option value="">Местный поставщик…</option>${(CHN2.locs||[]).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
-      <button class="btn small primary" id="ch-bulk-go" ${ids.length?'':'disabled'}>Назначить</button></div>` : ''; })()}
+  `
   <div class="scroll"><table class="mc" style="width:100%;table-layout:fixed"><thead><tr><th style="text-align:left;width:34%">🇨🇳 Закуп</th><th style="text-align:left;width:28%">📦 Товар в базе</th><th style="text-align:left;width:38%">🌐 Сайт</th></tr></thead><tbody>
   ${L.map(p=>p.grp ? `<tr style="vertical-align:top"><td>${(p.buys||[]).length||p.purchase_url||p.sup||(p.cs||[]).length?buyCol(p):''}<div class="meta">закуп по моделям: <b>${p.models_buy||0}</b> из ${p.models||0}</div></td>
     <td style="background:var(--soft,rgba(127,127,127,.06))">${box(p.photo, `<span class="chip">📦 общий товар</span><br><b>${pcl(p.id, esc(p.name))}</b><div class="meta">${esc(p.barcode||'')} · ${fmt(+p.price||0)}${p.material?' · '+esc(p.material):''}</div>${+p.sold60>0?`<div class="meta">продано за 60 дн: <b>${p.sold60}</b></div>`:''}`)}</td>
     <td><div><b>${p.models||0}</b> ${(n=>n%10===1&&n%100!==11?'модель':[2,3,4].includes(n%10)&&![12,13,14].includes(n%100)?'модели':'моделей')(p.models||0)} на сайте</div><button class="btn small ${CHN2.open===p.id?'':'primary'}" style="margin:4px 0" data-gropen="${p.id}">${CHN2.open===p.id?'▲ Свернуть':'▼ Раскрыть модели'}</button><br>${siteCol(p)}</td></tr>
     ${CHN2.open===p.id?`<tr><td colspan="3" style="padding:10px 14px;border-left:4px solid var(--accent,#888)">${groupRows(p, pic)}</td></tr>`:''}` : `<tr style="vertical-align:top"><td>${buyCol(p)}</td>
-    <td style="background:var(--soft,rgba(127,127,127,.06))">${!p.has_buy?`<label class="meta" style="display:flex;gap:6px;align-items:center;margin-bottom:4px;cursor:pointer"><input type="checkbox" data-chsel="${p.id}" ${(CHN2.sel||{})[p.id]?'checked':''}> выбрать</label>`:''}${box(p.photo, `<b>${pcl(p.id, esc(p.name))}</b><div class="meta">${esc(p.barcode||'')} · ${fmt(+p.price||0)}${p.material?' · '+esc(p.material):''}</div>${+p.sold60>0?`<div class="meta">продано за 60 дн: <b>${p.sold60}</b></div>`:''}`)}</td>
+    <td style="background:var(--soft,rgba(127,127,127,.06))">${box(p.photo, `<b>${pcl(p.id, esc(p.name))}</b><div class="meta">${esc(p.barcode||'')} · ${fmt(+p.price||0)}${p.material?' · '+esc(p.material):''}</div>${+p.sold60>0?`<div class="meta">продано за 60 дн: <b>${p.sold60}</b></div>`:''}`)}</td>
     <td>${siteCol(p)}</td></tr>`).join('')}</tbody></table></div>
   ${D && L.length < D.total ? `<div class="row" style="justify-content:center;margin:10px 0"><button class="btn" id="ch-more">Показать ещё (${D.total - L.length})</button></div>` : ''}`}`;
 }
