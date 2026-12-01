@@ -2073,7 +2073,7 @@ function nmCardHtml(e, f, op){
   const stN = id => { const st = S.allStores.find(x=>x.id===+id); return st ? BRAND[st.brand]+' '+street(st.address) : 'магазин '+id; };
   const PST = { draft:'черновик', ordered:'заказан', transit:'в пути' };
   return `<details class="cust" data-nmdet="cstk" ${(op.cstk ?? true)?'open':''}><summary style="cursor:pointer"><b>📦 Остатки по магазинам</b> <span class="meta">— всего ${tot}${way?` · едет ${way} (заказано ${+inc.ordered||0}, в пути ${+inc.transit||0})`:''}</span></summary>
-      <div class="pc-g" style="margin-top:6px">${S.allStores.map(st=>{ const q = +(by[st.id]||0); return `<div style="${q?'':'opacity:.5'}"><span class="pc-l">${esc(BRAND[st.brand]+' '+street(st.address))}</span><b class="num" style="${q<0?'color:var(--bad)':''}">${q}</b></div>`; }).join('')}</div></details>
+      <div class="row" style="gap:4px;flex-wrap:wrap;justify-content:flex-start;margin-top:6px">${S.allStores.filter(st=>+(by[st.id]||0)!==0).map(st=>{ const q = +by[st.id]; return `<span class="chip ${q<0?'zero':''}" style="font-size:12px">${esc(BRAND[st.brand]+' '+street(st.address))} <b class="num">${q}</b></span>`; }).join('') || '<span class="meta">нигде нет</span>'}</div></details>
     <details class="cust" data-nmdet="csal" ${(op.csal ?? !!+Sa.q90)?'open':''}><summary style="cursor:pointer"><b>💰 Продажи</b> <span class="meta">— 30 дн.: ${+Sa.q30||0} шт. на ${fmt(Sa.s30||0)} · 90 дн.: ${+Sa.q90||0} шт. на ${fmt(Sa.s90||0)} · последняя: ${Sa.last?dt(Sa.last):'не продавался'}</span></summary>
       ${(Sa.by_store||[]).length?`<div class="scroll" style="margin-top:6px"><table class="mc"><thead><tr><th>Магазин</th><th>30 дн.</th><th>90 дн.</th></tr></thead><tbody>
         ${Sa.by_store.map(b=>`<tr><td class="mc-t">${esc(stN(b.store))}</td><td class="num" data-l="30 дн.">${+b.q30} шт. · ${fmt(b.s30)}</td><td class="num" data-l="90 дн.">${+b.q90} шт. · ${fmt(b.s90)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="margin-top:6px">За 90 дней продаж не было.</div>'}</details>
@@ -2183,13 +2183,13 @@ function aiPhotoHtml(e){
         ${AI.wb?'<button class="btn small" data-aimode="undo">↺ Вернуть исходные цвета</button>':''}</div>
         ${step?`<div class="chip warn" style="align-self:flex-start">👉 ${step}</div>`:''}
         <canvas id="ai-cv" style="max-width:100%;max-height:420px;object-fit:contain;border-radius:10px;cursor:crosshair;touch-action:manipulation;background:#eee"></canvas>
-        ${aiAnHtml()}${aiStylesHtml()}`:''}
+        ${aiAnHtml()}`:''}${aiStylesHtml()}
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 10px">
         <label class="stack" style="gap:2px"><span class="label">Размер изделия</span><input id="ai-size" value="${esc(sizeTxt)}" placeholder="например 18 × 12 мм"></label>
         <label class="stack" style="gap:2px"><span class="label">Вариантов</span><select id="ai-n">${[1,2,3,4].map(k=>`<option value="${k}" ${k===AI.n?'selected':''}>${k}</option>`).join('')}</select></label>
       </div>
       <label class="stack" style="gap:2px"><span class="label">Пожелания к генерации</span><textarea id="ai-wish" rows="2" placeholder="например: девушка, шея крупно, дневной свет, бежевый свитер">${esc(AI.wish||'')}</textarea></label>
-      <details ${AI.refs.length?'open':''}><summary class="meta" style="cursor:pointer">Референсы стиля (до 3) — свет, палитра и настроение из ваших лучших фото${AI.refs.length?' · выбрано '+AI.refs.length:''}</summary>
+      <details ${AI.refs.length?'open':''}><summary class="meta" style="cursor:pointer">Референсы стиля — необязательно (до 3): свет, палитра и настроение из ваших лучших фото${AI.refs.length?' · выбрано '+AI.refs.length:''}</summary>
         <div class="stack" style="gap:6px;margin-top:6px">
           ${refSrc.length?`<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start">${refSrc.map(([u,t])=>{ const on = AI.refs.includes(u); return `<button type="button" data-airef="${esc(u)}" title="${esc(t)}" style="border:${on?'2px solid var(--accent,#c58b2e)':'1px solid var(--line,#ddd)'};padding:0;border-radius:8px;overflow:hidden;background:none;cursor:pointer"><img src="${esc(u)}" alt="" loading="lazy" style="width:52px;height:52px;object-fit:cover;display:block${on?'':';opacity:.75'}"></button>`; }).join('')}</div>`:''}
           <div class="row" style="gap:6px"><input id="ai-ref-url" placeholder="или вставьте ссылку на картинку https://…" style="flex:1"><button type="button" class="btn small" id="ai-ref-add">Добавить</button></div>
@@ -2197,7 +2197,7 @@ function aiPhotoHtml(e){
         </div></details>
       <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-start">
         <button class="btn primary" data-aigo="1" ${AI.cv&&!AI.busy&&!AI.anBusy?'':'disabled'}>✨ Сгенерировать${AI.style?' — '+esc(((AI.styles||[]).find(s=>s.code===AI.style)||{}).title||AI.style):''}</button>
-        ${AI.busy?`<span class="meta">Grok рисует ${AI.n} вар. и проверяет каждый на совпадение с изделием, брак перерисовывает… ${secs} с (обычно 30–120 с)</span>`:''}</div>
+        ${!AI.cv&&!AI.busy?'<span class="meta">👆 Сначала выберите фото изделия: «Загрузить фото» или любое готовое фото выше. Стиль — из списка, референсы не нужны.</span>':''}${AI.busy?`<span class="meta">Grok рисует ${AI.n} вар. и проверяет каждый на совпадение с изделием, брак перерисовывает… ${secs} с (обычно 30–120 с)</span>`:''}</div>
       ${AI.run?`<span class="meta">Последний запуск: прошло проверку ${AI.run.passed} из ${(AI.run.photos||[]).length}, попыток ${AI.run.attempts}, расход $${(+AI.run.cost_usd||0).toFixed(3)} ≈ ${fmt(Math.round((+AI.run.cost_usd||0)*520))}${AI.run.note?' · '+esc(AI.run.note):''}</span>`:''}
       ${good.length?`<div class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-start;align-items:flex-start">${good.map(x=>aiCardHtml(e, x)).join('')}</div>`:''}
       ${bad.length?`<button type="button" class="btn small" data-airej="1" style="align-self:flex-start">${AI.showRej?'скрыть':'показать'} брак (${bad.length})</button>${AI.showRej?`<div class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-start;align-items:flex-start">${bad.map(x=>aiCardHtml(e, x)).join('')}</div>`:''}`:''}
