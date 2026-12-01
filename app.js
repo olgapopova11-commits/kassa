@@ -968,7 +968,7 @@ const WH = {
   capitalize:{ t:'Оприходование', boss:true, hint:'Излишки и найденный товар без поставщика.' },
   writeoff:  { t:'Списание', boss:false, hint:'Брак, потеря, подарок. Причина обязательна. Списание сначала уходит на подтверждение директору (Астана — Ирине Николаевне) и проводится только после «Списать».' },
   transfer:  { t:'Перемещение', boss:false, hint:'Создаёт перемещение менеджер. Товар списывается в магазине-отправителе сразу, а в магазине-получателе — когда там нажмут «Принять».' },
-  tracks:    { t:'Треки карго', boss:false, hint:'Посылки из Китая: загрузите файлы отправки из группы «Карго», а при приходе в Алматы сканируйте треки — статус обновится сразу.' },
+  tracks:    { t:'Трекинг', boss:false, hint:'Посылки из Китая: загрузите файлы отправки из группы «Карго», а при приходе в Алматы сканируйте треки — статус обновится сразу.' },
   audit:     { t:'Ревизия', boss:false, hint:'Сканируйте товар на полке — каждое сканирование +1. Продажи во время ревизии учитываются. Закрывает менеджер.' },
 };
 function whModes(){ return Object.entries(WH).filter(([k,v]) => k==='tracks' ? false : k==='stock' ? (S.canStock && (S.whStockOnly || !tabHas('nom'))) : !S.whStockOnly && (!v.boss || isBoss() || (k==='receipt' && S.me && S.me.role==='purchaser'))); }  // закуп принимает товар от поставщика
@@ -2514,7 +2514,7 @@ function renderChain(){
       : `<button class="btn small" style="margin-top:2px" data-pmsfind="${p.id}" data-name="${esc(p.name)}">🔍 Найти на сайте</button>`;
     return (A + S2 || '<span class="chip warn">нет на сайте</span><br>') + find; };
   const mats = ['Нержавейка','Мед сплав','Серебро 925','Пластик','мельхиор','Жемчуг','Кожа','другой'];
-  $('#main').innerHTML = `${tabChild('site')?'<div class="seg" style="display:inline-flex;margin-bottom:10px"><button data-goview="po" aria-pressed="false">← Закуп: заказы</button><button aria-pressed="true">🔗 Связи: закуп → товар → сайт</button></div>':''}<div class="row" style="flex-wrap:wrap"><h2>Цепочка товара</h2><span class="meta" style="flex:1">слева закуп 1688 → в центре товар → справа сайт. Где звена нет — его и добавляем.</span></div>
+  $('#main').innerHTML = `${tabChild('site')?'<div class="seg" style="display:inline-flex;margin-bottom:10px"><button data-goview="po" aria-pressed="false">← Закуп: заказы</button><button aria-pressed="true">🔗 Связи</button></div>':''}<div class="row" style="flex-wrap:wrap"><h2>Цепочка товара</h2><span class="meta" style="flex:1">слева закуп 1688 → в центре товар → справа сайт. Где звена нет — его и добавляем.</span></div>
   <div class="filters"><select id="ch-cat"><option value="">Все категории</option>${(F.cats||[]).map(c=>`<option value="${c.id}" ${String(F.cat)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select>
     <select id="ch-mat"><option value="">Все материалы</option>${mats.map(m=>`<option ${F.mat===m?'selected':''}>${esc(m)}</option>`).join('')}</select>
     <input id="ch-q" placeholder="Поиск: название или штрихкод" value="${esc(F.q)}" style="flex:1;min-width:180px"></div>
@@ -3857,11 +3857,11 @@ function supHtml(){ let body = '';
       ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
     return body; }
 function renderPo(){
-  const modes = [['tracks','🚚 Треки карго'],['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Идеи и тренды']].filter(([k])=>poEdit() || k!=='new');
+  const modes = [['tracks','🚚 Трекинг'],['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 К заказу'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Тренды']].filter(([k])=>poEdit() || k!=='new');
   if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px"></span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
-  <div class="seg" style="display:inline-flex;margin-bottom:10px;flex-wrap:wrap">${modes.map(([k,v])=>`<button data-pomode="${k}" aria-pressed="${PO.mode===k||(k==='suggest'&&PO.mode==='all')}">${v}</button>`).join('')}${tabHas('site')?'<button data-goview="site" aria-pressed="false">🔗 Связи: закуп → товар → сайт</button>':''}</div>`;
+  <div class="seg" style="display:inline-flex;margin-bottom:10px;flex-wrap:wrap">${modes.map(([k,v])=>`<button data-pomode="${k}" aria-pressed="${PO.mode===k||(k==='suggest'&&PO.mode==='all')}">${v}</button>`).join('')}${tabHas('site')?'<button data-goview="site" aria-pressed="false">🔗 Связи</button>':''}</div>`;
   let body = '';
   if(PO.mode==='orders'){
     const q = (PO.oq||'').trim().toLowerCase(), all = PO.list;
@@ -4499,7 +4499,7 @@ const HELP = {
       'Загрузите новые заказы из Китая (Excel): «Закуп → Загрузить заказы». Проверьте, что все позиции связаны с товаром в базе.',
       '«Товары → Сайт → Проверить»: подтвердите связи «сайт ↔ база» — «Верно» или выберите другой товар.']],
     ['🗓 Раз в месяц и к сезону', [
-      '«Закуп → ✨ Идеи и тренды»: что растёт и падает по категориям и ценам. Кнопка «Собрать идеи» стоит денег (~$0,25) — согласуйте с владельцем.',
+      '«Закуп → ✨ Тренды»: что растёт и падает по категориям и ценам. Кнопка «Собрать идеи» стоит денег (~$0,25) — согласуйте с владельцем.',
       'К праздникам заказывайте за 6–8 недель. К 8 марта — до начала февраля: перед китайским Новым годом фабрики закрыты около месяца.',
       '«Закуп → Поставщики»: дайте поставщикам понятные имена («Как называем у себя») и проверьте ссылки на магазины.']],
     ['✋ Правила закупа', [
@@ -4710,7 +4710,7 @@ document.addEventListener('click', async e => {
     dd.supplier = d.posupall;
     ps.forEach(p => dd.items.push({ pid:p.id, name:p.name, barcode:p.barcode, qty:Math.max(1,+p.need||1), cost:p.cost??'' }));
     PO.mode = 'new'; render(); scrollTo(0,0); toast(`Новый заказ: ${ps.length} поз. — проверьте количество и оформите`); }
-  else if(d.posug){ t.disabled=true; const { data, error } = await sb.rpc('buy_list_set', { p_product:d.posug, p_qty:Math.max(1,+d.need||1) }); if(error){ t.disabled=false; return toast(errText(error)); } PO.blist = null; t.textContent='✓ В списке'; toast('Добавлено в «Выбранное на заказ» ('+data+' поз.)'); }
+  else if(d.posug){ t.disabled=true; const { data, error } = await sb.rpc('buy_list_set', { p_product:d.posug, p_qty:Math.max(1,+d.need||1) }); if(error){ t.disabled=false; return toast(errText(error)); } PO.blist = null; t.textContent='✓ В списке'; toast('Добавлено в «К заказу» ('+data+' поз.)'); }
   else if(d.bldel){ const { error } = await sb.rpc('buy_list_set', { p_product:d.bldel, p_qty:0 }); if(error) return toast(errText(error)); PO.blist = (PO.blist||[]).filter(x=>x.id!==d.bldel); render(); }
   else if(t.id==='bl-clear'){ if(t.dataset.sure!=='1'){ t.dataset.sure='1'; t.textContent='Точно очистить весь список?'; return; } const { error } = await sb.rpc('buy_list_clear'); if(error) return toast(errText(error)); PO.blist = []; render(); }
   else if(t.id==='po-save'){ const dd = PO.d; t.disabled=true;
