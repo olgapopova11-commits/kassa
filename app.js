@@ -4030,7 +4030,7 @@ function trkHtml(){
 const PB = { f:'open', q:'', list:null };
 async function pbLoad(){ const { data, error } = await sb.rpc('po_cargo_board', { p_filter:PB.f, p_q:PB.q.trim()||null }); if(error) toast(errText(error)); PB.list = data||[]; }
 function pbHtml(ed){
-  const F = [['open','Заказано и в пути'],['notrack','Заказы без трека'],['noorder','Треки без заказа'],['received','Получены'],['all','Все']], L = PB.list;
+  const F = [['open','Заказано и в пути'],['notrack','Заказы без трека'],['received','Получены'],['all','Все']], L = PB.list;
   const st = r => r.kind==='track' ? (r.arrived?'<span class="chip">📦 пришло '+dshort(r.arrived)+'</span>':'<span class="chip warn">🚚 карго'+(r.sent?' с '+dshort(r.sent):'')+'</span>')
     : r.status==='received' ? '<span class="chip ok">✅ принят</span>' : r.arrived ? '<span class="chip ok">📦 пришло '+dshort(r.arrived)+' — в приёмке</span>'
     : r.sent ? '<span class="chip warn">🚚 карго с '+dshort(r.sent)+'</span>' : (r.tracks||[]).length ? '<span class="chip">едет до карго</span>' : '<span class="chip zero">нет трека</span>';
@@ -5745,7 +5745,7 @@ let lgW = innerWidth; addEventListener('resize', () => { if(innerWidth === lgW) 
 
 /* увеличение фото товара: наведение мышкой или удержание пальцем */
 (() => { const pv = document.createElement('img'); pv.id = 'thumb-pv'; pv.alt = ''; document.body.appendChild(pv); let tm = null;
-  const isZ = t => t && t.tagName === 'IMG' && (t.classList.contains('thumb') || t.hasAttribute('data-zoom')) && t.src;
+  const isZ = t => t && t.tagName === 'IMG' && t.src && t.id !== 'thumb-pv' && (t.classList.contains('thumb') || t.hasAttribute('data-zoom') || (t.closest('#main, .dialog, #modal') && t.clientWidth > 0 && t.clientWidth <= 140));
   const show = (t, x, y) => { pv.src = t.currentSrc || t.src; pv.style.display = 'block'; const w = Math.min(320, innerWidth*0.7), h = Math.min(w, innerHeight*0.7);
     let L = x + 16, T = y - h/2; if(L + w > innerWidth - 8) L = x - w - 16; if(L < 8) L = Math.max(8, (innerWidth - w)/2); T = Math.max(8, Math.min(T, innerHeight - h - 8));
     pv.style.left = L + 'px'; pv.style.top = T + 'px'; };
