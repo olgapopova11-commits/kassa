@@ -3848,12 +3848,10 @@ function renderPo(){
     const hay = o => [o.number, o.ext_no, o.track, o.supplier, o.supplier_ru, o.note, storeName(o.store), ...(o.items||[]).flatMap(i=>[i.name, i.title_ru, i.supplier_title, i.barcode, i.spec, i.supplier_art])].filter(Boolean).join(' ').toLowerCase();
     const F = all && q ? all.filter(o => q.split(/\s+/).every(w => hay(o).includes(w))) : all;
     const L = F && F.slice(0, PO.lim || 40);
-    body = `<div class="row" style="margin-bottom:8px"><input id="po-oq" placeholder="🔍 Поиск: номер заказа, трек, магазин или поставщик, товар" value="${esc(PO.oq||'')}" style="flex:1" autocomplete="off"></div>
+    body = `<div class="row" style="margin-bottom:8px"><input id="po-oq" placeholder="🔍 Поиск: номер заказа, трек, магазин или поставщик, товар" value="${esc(PO.oq||'')}" style="flex:1;min-width:0" autocomplete="off">${poBulkOk()?`<label class="meta" style="white-space:nowrap;margin-left:8px">Заказы до <input type="date" id="po-arch-date" value="${esc(PO.archDate||'')}"></label>`:''}</div>
     ${F&&q?`<div class="meta" style="margin-bottom:6px">Найдено заказов: ${F.length}</div>`:''}
-    ${poBulkOk()&&F&&F.some(o=>['ordered','transit'].includes(o.status))?(()=>{ const nSel = Object.values(PO.sel||{}).filter(Boolean).length; return `<div class="card row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px;margin-bottom:8px">
+    ${poBulkOk()&&F&&F.some(o=>['ordered','transit'].includes(o.status))?(()=>{ const nSel = Object.values(PO.sel||{}).filter(Boolean).length; if(!nSel&&!PO.archDate) return ''; return `<div class="card row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px;margin-bottom:8px">
       <span class="meta">Уже приняли раньше?</span>
-      <button class="btn small" id="po-sel-all">Выбрать все показанные</button>
-      <label class="meta">или все заказы до даты <input type="date" id="po-arch-date" value="${esc(PO.archDate||'')}"></label>
       <button class="btn small primary" id="po-arch-go" ${nSel||PO.archDate?'':'disabled'}>Отметить как уже принятые${nSel?` (${nSel})`:PO.archDate?` (до ${new Date(PO.archDate).toLocaleDateString('ru-RU')})`:''}</button>
       <span class="meta">Остатки не меняются — заказы просто уходят из «в пути».</span></div>`; })():''}
     <div class="filters">${[['open','Заказано и в пути'],['received','Получены'],['cancelled','Отменённые'],['all','Все']].map(([k,v])=>`<button class="btn small ${PO.filter===k?'primary':''}" data-pofilter="${k}">${v}</button>`).join('')}</div>
@@ -5335,25 +5333,7 @@ function renderFlow(){
   $('#main').innerHTML = `<div class="row"><h2>Оборот</h2><div class="seg">${[30,90].map(d=>`<button data-fldays="${d}" aria-pressed="${FL.days===d}">${d} дней</button>`).join('')}</div></div>
   ${!D?'<div class="empty">Считаем…</div>':`
   ${turnHtml()}
-  ${cycleHtml(FL.mc)}
-  <details style="margin-top:16px"><summary class="label" style="cursor:pointer;padding:6px 0">Подробно: приёмки, фото, сайт и списки товаров</summary>
-  <p class="meta" style="margin:6px 0 4px">Наведите на карточку (или нажмите на телефоне) — появится объяснение. Клик по карточке открывает нужную вкладку.</p>
-  <div class="fl-map">
-    ${stage(1,'Закупка','a', step('🧾','Заказано', nf(D.ordered.units)+' шт.', nf(D.ordered.pos)+' позиций у поставщиков', D.ordered.pos?'ok':'warn', false, TIP.ord, 'po') + step('🚚','В пути из Китая', nf(D.transit.units)+' шт.', nf(D.transit.pos)+' позиций', D.transit.pos?'ok':'warn', false, TIP.tr, 'po'))}
-    ${stage(2,'Склад','b', step('📥','Принято', nf(D.received.units)+' шт.', `${nf(D.received.pos)} позиций за ${D.days} дней`, D.received.pos?'ok':'warn', false, TIP.rcv, 'wh') + (()=>{ const T = D.to_astana || { units:0, pos:0, docs:0 }, age = T.oldest ? Math.floor((Date.now()-new Date(T.oldest))/864e5) : 0;
-      return step('🚛','В пути в Астану', nf(T.units)+' шт.', T.docs ? `${nf(T.pos)} позиций · ${nf(T.docs)} отправок${age?' · самая старая '+age+' дн.':''}` : 'сейчас ничего не едет', T.docs ? (age>4?'bad':'ok') : '', false, TIP.ast, 'wh'); })())}
-    ${stage(3,'Готовность к продаже','c', step('📷','Фото', nf(D.photo.ok), bar(D.photo.ok, D.photo.no), st(D.photo.ok, D.photo.no), false, TIP.ph, 'photo') + step('🏷','Карточка', nf(D.card.ok), bar(D.card.ok, D.card.no), st(D.card.ok, D.card.no), false, TIP.card, 'nom') + step('🌐','На сайте', nf(D.site.ok), bar(D.site.ok, D.site.no), st(D.site.ok, D.site.no), false, TIP.site, 'site') + step('📣','Посты','—','публикации по контент-плану','',true, TIP.post))}
-    ${stage(4,'Результат','d', step('💰','Продано', nf(D.sold.units)+' шт.', `${nf(D.sold.checks)} чеков за ${D.days} дней`, 'ok', false, TIP.sold, 'analytics') + step('🕸','Залежи 90+ дней', nf(D.stale.pos)+' поз.', fmt(D.stale.retail)+' в рознице', D.stale.pos?'bad':'ok', false, TIP.stale, 'po'))}
-  </div>
-  <div class="fl-legend meta"><span><i class="fl-dot ok"></i>всё хорошо</span><span><i class="fl-dot warn"></i>стоит заняться</span><span><i class="fl-dot bad"></i>срочно</span></div>
-  <p class="meta">В наличии сейчас ${nf(D.instock.pos)} позиций, ${nf(D.instock.units)} шт. на ${fmt(D.instock.retail)}. Фото, карточка и сайт считаются по товарам в наличии.</p>
-  <h2 style="margin-top:18px">Где застряло и что сделать</h2>
-  <div class="stack">${flowIdeas(D).map(([lvl,t,why,todo,go])=>`<div class="card fl-idea ${lvl}"><b>${lvl==='bad'?'🔴':'🟡'} ${t}</b><div>${why}</div><div class="meta">💡 ${todo}</div>${(S.tabs||[]).some(x=>x[0]===go)?`<button class="btn small" data-flgo="${go}" style="align-self:flex-start">Открыть «${(S.tabs.find(x=>x[0]===go)||[])[1]}»</button>`:''}</div>`).join('') || '<div class="empty">Ничего не застряло 👍</div>'}</div>
-  <div class="grid2" style="margin-top:14px">
-    <div><h3>🔥 Продаются, но нет на сайте</h3>${(D.hot_no_site||[]).length?list(D.hot_no_site):'<div class="meta">Нет</div>'}</div>
-    <div><h3>🕸 Самые дорогие залежи</h3>${(D.stale_top||[]).length?list(D.stale_top,'retail'):'<div class="meta">Нет</div>'}</div>
-  </div>
-  ${(D.new_not_ready||[]).length?`<h3 style="margin-top:14px">📥 Новые поступления, которые ещё не готовы к продаже онлайн</h3>${list(D.new_not_ready)}`:''}</details>`}`;
+  ${cycleHtml(FL.mc)}`}`;
 }
 document.addEventListener('click', async e => {
   if(S.view!=='flow') return; const t = e.target.closest('button,.fl-step[data-flgo]'); if(!t) return;
