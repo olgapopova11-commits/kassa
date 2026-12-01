@@ -3822,7 +3822,8 @@ async function loadPo(){
     if(k===[PO.sdays, PO.sbrand, PO.sper, PO.smode].join('|')) PO.sug = data||[]; }
   if(PO.mode==='all'){ const k = [PA.brand, PA.per].join('|'); PA.list = null; const { data, error } = await sb.rpc('po_stock_all', { p_brand:PA.brand||null, p_sales_days:PA.per||30 }); if(error) toast(errText(error)); if(k===[PA.brand, PA.per].join('|')) PA.list = data||[]; }
   if(PO.mode==='ideas') await piLoad();
-  if(PO.mode==='tracks' || (PO.mode==='orders' && PO.osub==='trk')) await trkLoad();
+  if(PO.mode==='tracks') await trkLoad();
+  if(PO.mode==='orders' && PO.osub!=='ord') await pbLoad();
   if(PO.mode==='flow') await afLoad();
   if(PO.mode==='match' && (PO.mscope||'prod')==='prod' && PO.mneed==='charms'){ const { data, error } = await sb.rpc('charm_buy_list', { p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.clist = (data&&data.rows)||[]; PO.cn = data&&data.n; }
   else if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ sb.rpc('charm_buy_list', { p_limit: 0 }).then(({data}) => { if(data){ PO.cn = data.n; } }); const { data, error } = await sb.rpc('match_by_product', { p_need: PO.mneed||'all', p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.plist = (data&&data.rows)||[]; PO.pn = (data&&data.n)||{}; }
@@ -3856,7 +3857,7 @@ function supHtml(){ let body = '';
 const poModes = () => [['orders','🚚 Заказы и треки'],['flow','📦 Приёмка посылок'],['new','🛒 К заказу'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Тренды']].filter(([k])=>poEdit() || k!=='new');
 function renderPo(){
   const modes = poModes();
-  if(PO.mode==='an') PO.mode = 'sup'; if(PO.mode==='tracks'){ PO.mode = 'orders'; PO.osub = 'trk'; }  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
+  if(PO.mode==='an') PO.mode = 'sup'; if(PO.mode==='tracks'){ PO.mode = 'orders'; PO.osub = 'board'; } if(PO.osub==='trk') PO.osub = 'board';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px"></span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
   <div class="seg" style="display:inline-flex;margin-bottom:10px;flex-wrap:wrap">${modes.map(([k,v])=>`<button data-pomode="${k}" aria-pressed="${PO.mode===k||(k==='suggest'&&PO.mode==='all')}">${v}</button>`).join('')}${tabHas('site')?'<button data-goview="site" aria-pressed="false">🔗 Связи</button>':''}</div>`;
@@ -3928,8 +3929,7 @@ function renderPo(){
   if(PO.mode==='all') body = paHtml();
   if(PO.mode==='ideas') body = piHtml();
   if(PO.mode==='orders'){ const ed = poEdit() || ['owner','manager','purchaser'].includes(S.me.role);
-    body = `<div class="seg" style="display:inline-flex;margin-bottom:8px"><button data-posub="ord" aria-pressed="${PO.osub!=='trk'}">Заказы</button><button data-posub="trk" aria-pressed="${PO.osub==='trk'}">Треки карго</button></div>`
-      + (PO.osub==='trk' ? trkHtml() : (ed?`<div class="row" style="gap:8px;margin-bottom:8px"><input id="trk-scan" placeholder="📦 Пришла посылка: отсканируйте трек и Enter — заказ уйдёт в «Приёмку посылок»" style="flex:1" autocomplete="off"></div>${TRK.msg?`<div class="meta" style="margin-bottom:8px">${esc(TRK.msg)}</div>`:''}`:'') + body); }
+    body = PO.osub==='ord' ? `<button class="btn small" data-posub="board" style="margin-bottom:8px">← Заказы и треки</button>` + body : pbHtml(ed); }
   if(PO.mode==='flow') body = afHtml();
   if(PO.mode==='suggest'){
     const A = PO.sug, q = (PO.sq||'').trim().toLowerCase(), cat = '';
@@ -3997,7 +3997,7 @@ async function trkScan(v){
   const t = trkOk(v); if(!t){ TRK.msg = 'Это не похоже на трек'; return render(); }
   const { data, error } = await sb.rpc('cargo_arrive', { p_tracks:[t], p_date:null });
   TRK.msg = error ? errText(error) : `✅ ${t} — получено${data.unknown?' (этого трека не было в отправке)':''}`;
-  await trkLoad(); render(); const el = document.getElementById('trk-scan'); if(el){ el.value=''; el.focus(); }
+  await trkLoad(); if(S.view==='po' && PO.mode==='orders') await pbLoad(); render(); const el = document.getElementById('trk-scan'); if(el){ el.value=''; el.focus(); }
 }
 function trkPoHtml(id){ const D = (TRK.items||{})[id]; if(!D) return '<div class="meta" style="flex-basis:100%">Загружаем заказ…</div>'; const o = D.order||{}, L = D.items||[];
   return `<div style="flex-basis:100%;border-top:1px solid var(--line);padding-top:8px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><span class="meta">Заказ ${esc(o.number||o.ext_no||'')}${o.supplier&&!/[\u4e00-\u9fff]/.test(o.supplier)?' · '+esc(o.supplier):''} · от ${dshort(o.created_at)}${o.received_at?' · получен '+dshort(o.received_at):''} · ${L.length} поз., ${L.reduce((a,i)=>a+(+i.qty||0),0)} шт.</span>${tabHas('po')?`<button class="btn small" data-trkgo="${esc(o.number||o.ext_no||'')}" data-trkgoid="${o.id}">Открыть в Закупе →</button>`:''}</div>
@@ -4026,6 +4026,25 @@ function trkHtml(){
       <input id="trk-q" placeholder="Поиск по треку" value="${esc(TRK.q)}" style="max-width:220px"></div>
     ${L===null?'<p class="meta">Загрузка…</p>':L.length?L.map(row).join(''):'<p class="meta">Пусто</p>'}`;
 }
+/* общая таблица «Заказы и треки»: заказы и треки карго вместе — видно заказы без трека и треки без заказа */
+const PB = { f:'open', q:'', list:null };
+async function pbLoad(){ const { data, error } = await sb.rpc('po_cargo_board', { p_filter:PB.f, p_q:PB.q.trim()||null }); if(error) toast(errText(error)); PB.list = data||[]; }
+function pbHtml(ed){
+  const F = [['open','Заказано и в пути'],['notrack','Заказы без трека'],['noorder','Треки без заказа'],['arrived','Пришли — ждут приёмки'],['received','Получены'],['all','Все']], L = PB.list;
+  const st = r => r.kind==='track' ? (r.arrived?'<span class="chip">📦 пришло '+dshort(r.arrived)+'</span>':'<span class="chip warn">🚚 карго'+(r.sent?' с '+dshort(r.sent):'')+'</span>')
+    : r.status==='received' ? '<span class="chip ok">✅ принят</span>' : r.arrived ? '<span class="chip ok">📦 пришло '+dshort(r.arrived)+' — в приёмке</span>'
+    : r.sent ? '<span class="chip warn">🚚 карго с '+dshort(r.sent)+'</span>' : (r.tracks||[]).length ? '<span class="chip">едет до карго</span>' : '<span class="chip zero">нет трека</span>';
+  const row = r => r.kind==='track'
+    ? `<tr><td><span class="chip zero">заказ не найден</span></td><td class="meta">${r.who?'принял(а) '+esc(r.who):'—'}</td><td style="font-family:monospace;font-size:12px">${esc(r.track)}</td><td>${st(r)}</td><td></td></tr>`
+    : `<tr><td><b>№${esc(String(r.number))}</b><br><span class="meta">${r.source==='alibaba'?'Alibaba':'Китай'} · ${dshort(r.created)}</span></td><td class="meta">${esc(noZh(r.supplier)||'')}<br>${r.n} поз. · ${r.units} шт.${r.unl?` · <span style="color:var(--bad)">не связано ${r.unl}</span>`:''}</td><td style="font-family:monospace;font-size:12px">${(r.tracks||[]).map(t=>esc(t.track)).join('<br>')||'—'}</td><td>${st(r)}</td><td><button class="btn small" data-pbopen="${esc(String(r.number))}">открыть</button></td></tr>`;
+  return `${ed?`<div class="card" style="margin-bottom:8px"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="trk-scan" placeholder="📦 Пришла посылка: отсканируйте трек и Enter — заказ уйдёт в «Приёмку посылок»" style="flex:1;min-width:220px" autocomplete="off"><label class="btn small" style="cursor:pointer">⬆ Отправка из Китая (файлы «Карго»)<input type="file" id="trk-sent" accept=".xlsx,.xls,.csv" multiple hidden></label></div>${TRK.msg?`<div class="meta" style="margin-top:6px">${esc(TRK.msg)}</div>`:''}</div>`:''}
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><div class="seg" style="display:inline-flex;flex-wrap:wrap">${F.map(([k,v])=>`<button data-pbf="${k}" aria-pressed="${PB.f===k}">${v}</button>`).join('')}</div><input id="pb-q" placeholder="🔍 Заказ, трек, поставщик + Enter" value="${esc(PB.q)}" style="max-width:240px"></div>
+  ${L===null?'<p class="meta">Загрузка…</p>':!L.length?'<p class="meta">Пусто</p>':`<div class="scroll"><table><thead><tr><th>Заказ</th><th>Поставщик и товары</th><th>Трек</th><th>Где сейчас</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>`}`;
+}
+document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='orders') return;
+  const f = e.target.closest && e.target.closest('[data-pbf]'); if(f){ PB.f = f.dataset.pbf; PB.list = null; render(); await pbLoad(); render(); return; }
+  const o = e.target.closest && e.target.closest('[data-pbopen]'); if(o){ PO.osub = 'ord'; PO.filter = 'all'; PO.oq = o.dataset.pbopen; PO.openO = PO.openO||{}; render(); await loadPo(); const x = (PO.list||[]).find(z=>String(z.number)===o.dataset.pbopen); if(x) PO.openO[x.id] = true; render(); } });
+document.addEventListener('keydown', async e => { if(e.key!=='Enter' || e.target.id!=='pb-q') return; e.preventDefault(); PB.q = e.target.value; PB.list = null; render(); await pbLoad(); render(); });
 const trkOn = () => (S.view==='po' && (PO.mode==='tracks' || PO.mode==='orders')) || (S.view==='wh' && S.wmode==='tracks');
 document.addEventListener('click', async e => { if(!trkOn()) return;
   const a = e.target.closest && e.target.closest('[data-trkst]'); if(a){ TRK.st = a.dataset.trkst; TRK.list = null; render(); await trkLoad(); render(); return; }
