@@ -4027,7 +4027,7 @@ function trkHtml(){
     ${L===null?'<p class="meta">Загрузка…</p>':L.length?L.map(row).join(''):'<p class="meta">Пусто</p>'}`;
 }
 /* общая таблица «Заказы и треки»: заказы и треки карго вместе — видно заказы без трека и треки без заказа */
-const PB = { f:'open', q:'', list:null };
+const PB = { f:'all', q:'', list:null };
 async function pbLoad(){ const { data, error } = await sb.rpc('po_cargo_board', { p_filter:PB.f, p_q:PB.q.trim()||null }); if(error) toast(errText(error)); PB.list = data||[]; }
 function pbHtml(ed){
   const F = [['open','Заказано и в пути'],['notrack','Заказы без трека'],['all','Все']], L = PB.list;
@@ -4038,7 +4038,7 @@ function pbHtml(ed){
     ? `<tr><td><span class="chip zero">заказ не найден</span></td><td class="meta">${r.who?'принял(а) '+esc(r.who):'—'}</td><td style="font-family:monospace;font-size:12px">${esc(r.track)}</td><td>${st(r)}</td><td><button class="btn small" data-pbpers="${esc(r.track)}" title="Личная посылка, не для Silver — убрать из списка">🙈 Личное</button></td></tr>`
     : `<tr><td><b>№${esc(String(r.number))}</b><br><span class="meta">${r.source==='alibaba'?'Alibaba':'Китай'} · ${dshort(r.created)}</span></td><td class="meta">${esc(noZh(r.supplier)||'')}<br>${r.n} поз. · ${r.units} шт.${r.unl?` · <span style="color:var(--bad)">не связано ${r.unl}</span>`:''}</td><td style="font-family:monospace;font-size:12px">${(r.tracks||[]).map(t=>esc(t.track)).join('<br>')||'—'}</td><td>${st(r)}</td><td><button class="btn small" data-trkpo="${r.id}">${TRK.open===r.id?'▾ свернуть':'▸ открыть'}</button></td></tr>${TRK.open===r.id?`<tr><td colspan="5">${trkPoHtml(r.id)}</td></tr>`:''}`;
   return `${ed?`<div class="card" style="margin-bottom:8px"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="trk-scan" placeholder="📦 Пришла посылка: отсканируйте трек и Enter — заказ уйдёт в «Приёмку посылок»" style="flex:1;min-width:220px" autocomplete="off"><label class="btn small" style="cursor:pointer">⬆ Отправка из Китая (файлы «Карго»)<input type="file" id="trk-sent" accept=".xlsx,.xls,.csv" multiple hidden></label></div>${TRK.msg?`<div class="meta" style="margin-top:6px">${esc(TRK.msg)}</div>`:''}</div>`:''}
-  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><div class="seg" style="display:inline-flex;flex-wrap:wrap">${F.map(([k,v])=>`<button data-pbf="${k}" aria-pressed="${PB.f===k}">${v}</button>`).join('')}</div><input id="pb-q" placeholder="🔍 Заказ, трек, поставщик + Enter" value="${esc(PB.q)}" style="max-width:240px"></div>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="pb-q" placeholder="🔍 Заказ, трек, поставщик + Enter" value="${esc(PB.q)}" style="max-width:240px"></div>
   ${L===null?'<p class="meta">Загрузка…</p>':!L.length?'<p class="meta">Пусто</p>':`<div class="scroll"><table><thead><tr><th>Заказ</th><th>Поставщик и товары</th><th>Трек</th><th>Где сейчас</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>`}`;
 }
 document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='orders') return;
