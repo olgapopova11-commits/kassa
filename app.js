@@ -3795,7 +3795,9 @@ const poEdit = () => S.me && ['owner','manager','purchaser'].includes(S.me.role)
 async function loadPo(){
   if(S.view==='site') return loadChain();
   if(!PO.fx){ const r = await sb.rpc('fx_current'); PO.fx = r.data || {}; }
-  if(PO.mode==='orders'){ const { data, error } = await sb.rpc('po_list', { p_status: PO.filter==='all'?null:PO.filter }); if(error) toast(errText(error)); PO.list = data||[]; }
+  if(PO.mode==='orders'){ const { data, error } = await sb.rpc('po_list', { p_status: PO.filter==='all'?null:PO.filter }); if(error) toast(errText(error)); PO.list = data||[];
+    // китайские названия переводим сами в фоне (встроенный переводчик Chrome) — кнопка не нужна
+    if(!PO.trAuto && 'Translator' in self && PO.list.some(o=>(o.supplier&&/[\u4e00-\u9fff]/.test(o.supplier)&&!o.supplier_ru)||(o.items||[]).some(i=>i.supplier_title&&!i.title_ru))){ PO.trAuto = true; translate1688(true); } }
   if(PO.mode==='new'){ const { data, error } = await sb.rpc('buy_list_get'); if(error) toast(errText(error)); PO.blist = data||[]; }
   if(PO.mode==='suggest'){ if(!WU.srv) wuLoadSrv(); const k = [PO.sdays, PO.sbrand, PO.sper, PO.smode].join('|');
     const { data, error } = await sb.rpc('po_suggest3', { p_days:PO.sdays||30, p_brand:PO.sbrand||null, p_sales_days:PO.sper||30, p_mode:PO.smode==='ly'?'ly':'recent' }); if(error) toast(errText(error));
@@ -3818,7 +3820,7 @@ document.addEventListener('input', e => { if(e.target.id!=='po-mq') return; PO.m
 function renderPo(){
   const modes = [['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','Что дозаказать'],['all','Все остатки'],['ideas','✨ Идеи и тренды'],['sup','Поставщики']].filter(([k])=>poEdit() || k!=='new');
   if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
-  const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px">${(PO.list||[]).some(o=>(o.supplier&&/[\u4e00-\u9fff]/.test(o.supplier)&&!o.supplier_ru)||(o.items||[]).some(i=>i.supplier_title&&!i.title_ru))?`<button class="btn small" id="po-tr">🌐 Перевести названия на русский</button>`:''}${poEdit()?`<label class="btn small" style="cursor:pointer">⬆ Загрузить заказы: 1688 или Alibaba (Excel)<input type="file" id="po-1688" accept=".xlsx,.xls,.csv" hidden></label>`:''}</span></div>
+  const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px">${poEdit()?`<label class="btn small" style="cursor:pointer">⬆ Загрузить заказы: 1688 или Alibaba (Excel)<input type="file" id="po-1688" accept=".xlsx,.xls,.csv" hidden></label>`:''}</span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
   <div class="seg" style="display:inline-flex;margin-bottom:10px;flex-wrap:wrap">${modes.map(([k,v])=>`<button data-pomode="${k}" aria-pressed="${PO.mode===k}">${v}</button>`).join('')}${tabHas('site')?'<button data-goview="site" aria-pressed="false">🔗 Связи: закуп → товар → сайт</button>':''}</div>`;
   let body = '';
@@ -3845,10 +3847,10 @@ function renderPo(){
         ${open?`<div class="scroll" style="margin-top:6px"><table class="mc"><tbody>${(o.items||[]).map(i=>poItemRow(o,i)).join('')}</tbody></table></div>`:''}
         ${PO.rcv&&PO.rcv.id===o.id?poRcvHtml(o):''}
         <div class="row" style="flex-wrap:wrap;margin-top:6px"><span class="meta">${open?`${o.currency&&o.currency!=='KZT'?'курс '+o.currency+' '+(+o.rate).toFixed(2)+' · ':''}${+o.cargo?'доставка по Китаю '+(+o.cargo).toLocaleString('ru-RU')+' '+(CUR[o.currency]||'₸')+' · ':''}+${o.delivery_pct??10}% до Казахстана`:''}</span>
-          <span>${poEdit()&&o.status==='ordered'?`<button class="btn small" data-postatus="${o.id}:transit">Отправлен — в пути</button>`:''}
+          <span>${poEdit()&&o.status==='ordered'&&!o.source?`<button class="btn small" data-postatus="${o.id}:transit">Отправлен — в пути</button>`:''}
           ${poBulkOk()&&['ordered','transit'].includes(o.status)&&!(PO.rcv&&PO.rcv.id===o.id)?`<button class="btn small primary" data-poreceive="${o.id}">Получить на склад</button>`:''}
           ${poBulkOk()&&['ordered','transit'].includes(o.status)?`<button class="btn small" data-poarch="${o.id}" title="Заказ уже принят и оприходован раньше — убрать из ожидаемых, остатки не меняются">Отметить как уже принятый</button>`:''}
-          ${poEdit()&&['ordered','transit'].includes(o.status)?`<button class="btn small" data-postatus="${o.id}:cancelled">Отменить</button>`:''}</span></div></div>`; }).join('')}
+          ${poEdit()&&['ordered','transit'].includes(o.status)&&!o.source?`<button class="btn small" data-postatus="${o.id}:cancelled">Отменить</button>`:''}</span></div></div>`; }).join('')}
     ${F&&F.length>L.length?`<button class="btn" id="po-more" style="width:100%">Показать ещё (${F.length-L.length})</button>`:''}`;
   }
   if(PO.mode==='new'){  // «Выбранное на заказ»: список, по которому потом заказывают на 1688 / Alibaba (Claude может сам добавить в корзину)
@@ -5451,10 +5453,10 @@ async function importAlibaba(A, h){
   PO.mode = 'orders'; PO.filter = 'open'; PO.list = null; await loadPo(); render();
 }
 // перевод китайских названий на русский — встроенным переводчиком Chrome (бесплатно, прямо на компьютере)
-async function translate1688(){
+async function translate1688(quiet){
   const titles = [...new Set([...(PO.list||[]).filter(o=>o.supplier&&/[\u4e00-\u9fff]/.test(o.supplier)&&!o.supplier_ru).map(o=>o.supplier), ...(PO.list||[]).flatMap(o=>(o.items||[]).filter(i=>i.supplier_title&&!i.title_ru).map(i=>i.supplier_title))])];
-  if(!titles.length) return toast('Все названия уже переведены');
-  if(!('Translator' in self)){ PO.imp = 'Перевод работает в браузере Google Chrome на компьютере. Откройте Silver в Chrome и нажмите кнопку ещё раз.'; return render(); }
+  if(!titles.length) return quiet ? null : toast('Все названия уже переведены');
+  if(!('Translator' in self)){ if(quiet) return; PO.imp = 'Перевод работает в браузере Google Chrome на компьютере. Откройте Silver в Chrome и нажмите кнопку ещё раз.'; return render(); }
   try{
     PO.imp = 'Готовим переводчик Chrome (первый раз скачивается языковой пакет)…'; render();
     const tr = await Translator.create({ sourceLanguage:'zh', targetLanguage:'ru', monitor(m){ m.addEventListener('downloadprogress', e => { PO.imp = `Скачиваем переводчик: ${Math.round(e.loaded*100)}%`; render(); }); } });
@@ -5464,8 +5466,8 @@ async function translate1688(){
       if(ru) buf.push({ title:t, ru: ru.replace(/\s+/g,' ').trim() }); done++;
       if(buf.length>=40 || done===titles.length){ await sb.rpc('po_titles_ru', { p: buf }); buf = []; PO.imp = `Переводим названия: ${done} из ${titles.length}…`; render(); }
     }
-    PO.imp = `Переведено названий: ${done}.`; PO.list = null; await loadPo(); render();
-  }catch(e){ PO.imp = 'Перевод не получился: '+errText(e)+'. Нажмите «Перевести» ещё раз.'; render(); }
+    PO.imp = quiet ? '' : `Переведено названий: ${done}.`; PO.list = null; await loadPo(); render();
+  }catch(e){ PO.imp = quiet ? '' : 'Перевод не получился: '+errText(e); render(); }
 }
 
 
