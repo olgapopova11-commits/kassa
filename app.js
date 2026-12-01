@@ -2516,7 +2516,7 @@ function renderChain(){
       : `<button class="btn small" style="margin-top:2px" data-pmsfind="${p.id}" data-name="${esc(p.name)}">🔍 Найти на сайте</button>`;
     return (A + S2 || '<span class="chip warn">нет на сайте</span><br>') + find; };
   const mats = ['Нержавейка','Мед сплав','Серебро 925','Пластик','мельхиор','Жемчуг','Кожа','другой'];
-  $('#main').innerHTML = `${tabChild('site')?'<div class="seg" style="display:inline-flex;margin-bottom:10px"><button data-goview="po" aria-pressed="false">← Закуп: заказы</button><button aria-pressed="true">🔗 Связи</button></div>':''}<div class="row" style="flex-wrap:wrap"><h2>Цепочка товара</h2><span class="meta" style="flex:1">слева закуп 1688 → в центре товар → справа сайт. Где звена нет — его и добавляем.</span></div>
+  $('#main').innerHTML = `${tabChild('site')?`<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2></div><div class="seg" style="display:inline-flex;margin-bottom:10px;flex-wrap:wrap">${poModes().map(([k,v])=>`<button data-pomode="${k}" aria-pressed="false">${v}</button>`).join('')}<button aria-pressed="true">🔗 Связи</button></div>`:'<div class="row" style="flex-wrap:wrap"><h2>Связи</h2></div>'}<div class="meta" style="margin-bottom:6px">слева закуп 1688 → в центре товар → справа сайт.</div>
   <div class="filters"><input id="ch-q" placeholder="Поиск: название или штрихкод" value="${esc(F.q)}" style="flex:1;min-width:180px"></div>
   <div class="card" style="margin:8px 0;padding:10px 12px"><div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;align-items:center">
     ${CH_STEPS.map(([k,v],i)=>`<button class="btn small ${F.need===k?'primary':''}" data-chneed="${k}">${i+1}. ${v}${N[k]!=null?` (${N[k]})`:''}</button>`).join('')}
@@ -3853,8 +3853,9 @@ function supHtml(){ let body = '';
         <td class="mc-a" style="white-space:nowrap">${s.shop_url||s.url?`<a class="btn small" href="${esc(s.shop_url||s.url)}" target="_blank" rel="noopener">Магазин ↗</a> `:''}<button class="btn small" data-supoq="${esc(s.name)}" title="Заказы этого поставщика">Заказы</button> ${poEdit()?`<button class="btn small" data-supedit="${esc(s.name)}">✎</button>`:''}</td></tr>`).join('')}</tbody></table></div>
       ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
     return body; }
+const poModes = () => [['tracks','🚚 Трекинг'],['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 К заказу'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Тренды']].filter(([k])=>poEdit() || k!=='new');
 function renderPo(){
-  const modes = [['tracks','🚚 Трекинг'],['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 К заказу'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Тренды']].filter(([k])=>poEdit() || k!=='new');
+  const modes = poModes();
   if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px"></span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
@@ -4667,7 +4668,7 @@ document.addEventListener('click', async e => {
     const { error } = await sb.rpc('site_link_set', { p_site:site, p_uid:+uid, p_product: d.nmlink?S.nm.ed.id:null, p_status: d.nmlink?'confirmed':'rejected' });
     if(error) toast(errText(error)); else { toast(d.nmlink?'Связано с сайтом':'Отвязано'); S.nm.sq=''; S.nm.sfound=[]; await loadNom(); const fr=S.nm.data.rows.find(r=>r.id===S.nm.ed.id); if(fr) nmOpen(fr); else render(); } }
   else if(d.wook||d.wono){ t.disabled=true; const { data, error } = await sb.rpc('decide_writeoff', { p_id:d.wook||d.wono, p_approve:!!d.wook, p_note:null }); if(error){ toast(errText(error)); t.disabled=false; return; } toast(data); await loadWhSide(); render(); }
-  else if(d.pomode){ PO.mode=d.pomode; render(); await loadPo(); render(); }
+  else if(d.pomode){ PO.mode=d.pomode; if(S.view!=='po') S.view='po'; render(); await loadPo(); render(); }
   else if(d.nattrok){ const p = {}; document.querySelectorAll('[data-nattr]').forEach(x => { const k = x.dataset.nattr; p[k] = k==='hypo' ? (x.value===''?null:x.value==='true') : x.value.trim(); });
     t.disabled = true; const { data, error } = await sb.rpc('product_attrs_ok', { p_id:d.nattrok, p_attrs:p }); if(error){ t.disabled=false; return toast(errText(error)); }
     toast(String(data||'Сохранено')); (S.nm.attrs||{})[d.nattrok] = undefined; render(); }
