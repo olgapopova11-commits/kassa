@@ -22,12 +22,25 @@ function silverChinaSync(K){
         const t = Date.parse(String(o.gmtCreate).replace(' ', 'T') + '+08:00'); if(t < LIMIT){ old = true; continue; }
         if(o.status === 'waitbuyerpay') continue;   // ещё не оплачен — заберём, когда оплатите
         const qty = e => { let q = e.quantity; if(typeof q === 'string'){ try{ q = JSON.parse(q); }catch(_){ } } return num(q) || 1; };
-        out.push({ no:String(o.idStr || o.id), seller:o.sellerInfo && o.sellerInfo.companyName, seller_login:o.sellerInfo && o.sellerInfo.loginId, ship:yuan(o.carriage), adj:yuan(o.adjustFee), status:ST[o.status] || o.statusLabel || o.status, created:o.gmtCreate, track:null,
+        out.push({ no:String(o.idStr || o.id), seller:o.sellerInfo && o.sellerInfo.companyName, seller_login:o.sellerInfo && o.sellerInfo.loginId, ship:yuan(o.carriage), adj:yuan(o.adjustFee), status:ST[o.status] || o.statusLabel || o.status, rawStatus:String(o.status||''), created:o.gmtCreate, track:null,
           items:(o.orderEntries || []).map(e => { let sp = e.specInfo; if(typeof sp === 'string'){ try{ sp = JSON.parse(sp); }catch(_){ sp = null; } } const spec = ((sp && sp.specItems) || []).map(s => s.specValue).filter(Boolean).join(' / ');
             return { title:(e.productName || '') + (spec ? ': ' + spec : ''), price:yuan(e.actualUnitPrice || e.price), qty:qty(e), unit:e.unit || null, art:e.productNumber || null, offer:e.sourceId ? String(e.sourceId) : null, sku:e.skuId ? String(e.skuId) : null, sku_art:null, photo:e.mainSummImageUrl ? String(e.mainSummImageUrl).replace(/^(https?:)?\/\//, 'https://') : null }; }) });
       }
       if(x.data.pages && page >= x.data.pages) break;
     }
+    // трек-номера: для отправленных заказов без трека в Silver берём номера посылок из «Доставка» (01.12.2026)
+    try{
+      const SHIP = /waitbuyerreceive|waitbuyersign|send_goods|confirm_goods|success/;
+      const sent = out.filter(o => SHIP.test(o.rawStatus || '')).map(o => o.no);
+      const need = sent.length ? new Set(await rpc('po_need_track', { p_key:K, p_nos:sent }) || []) : new Set();
+      let k = 0; for(const o of out){ if(!need.has(o.no) || k >= 150) continue; k++;
+        say('Silver: беру трек-номера 1688… ' + k + ' из ' + Math.min(need.size, 150));
+        try{ const r = await lib.mtop.request({ api:'mtop.1688.deliveryorderservice.querydeliveryorderpacklist', v:'1.0', type:'POST', dataType:'json', data:{ orderId:o.no, userType:'buyer' } });
+          const M = (r && r.data && r.data.model) || []; const T = [...new Set(M.map(p => String(p.mailNo || '').trim()).filter(Boolean))];
+          if(T.length) o.track = T.join(','); }catch(_){ }
+        await new Promise(z => setTimeout(z, 250)); }
+    }catch(_){ }
+    out.forEach(o => { delete o.rawStatus; });
     say('Silver: отправляю ' + out.length + ' заказов…');
     done('Китай', await send('1688', out));
   }
