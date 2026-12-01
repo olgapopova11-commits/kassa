@@ -4276,6 +4276,17 @@ const NM_FLAG = { photo:'с фото', noprice:'без розничной цен
 const DAY = { role:null, data:null, sug:null, store:null };
 const DAY_ROLES = [['own','Владелец'],['mgr','Менеджер магазина'],['buy','Закуп'],['sell','Продавец']];
 const dayDefRole = () => ({ owner:'own', viewer:'own', purchaser:'buy', consultant:'sell' })[S.me.role] || 'mgr';
+/* «Мой день» владельца: выручка по дням — все магазины или каждый отдельно */
+const DREV = { st:'all', days:30, data:null, busy:false, key:'' };
+async function dayRevLoad(){ const ids = DREV.st==='all' ? S.allStores.map(s=>s.id) : [+DREV.st], to = new Date(), from = new Date(to - DREV.days*864e5), key = DREV.st+'|'+DREV.days; DREV.key = key;
+  const { data, error } = await sb.rpc('sales_analytics', { p_stores: ids, p_from: from.toISOString(), p_to: to.toISOString() });
+  if(DREV.key!==key) return; if(error){ DREV.data = {}; toast(errText(error)); } else DREV.data = Object.fromEntries(Object.entries((data&&data.byDay)||{}).map(([k,v])=>[k,+v])); if(S.view==='day') render(); }
+function dayRevHtml(){ if(DREV.data===null && !DREV.busy){ DREV.busy = true; dayRevLoad().finally(() => { DREV.busy = false; }); }
+  const chips = [['all','Все магазины'], ...(S.allStores||[]).map(s=>[String(s.id), BRAND[s.brand]+' '+street(s.address)])], days = DREV.data ? Object.entries(DREV.data).sort() : [];
+  return `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start;margin-top:12px">${chips.map(([k,t])=>`<button class="btn small ${DREV.st===k?'primary':''}" data-drevst="${k}">${esc(t)}</button>`).join('')}<span style="flex:1"></span>${[[30,'30 дн.'],[90,'3 мес.'],[365,'Год']].map(([d,t])=>`<button class="btn small ${DREV.days===d?'primary':''}" data-drevd="${d}">${t}</button>`).join('')}</div>
+  ${DREV.data===null?'<p class="meta">Загружаем выручку…</p>':days.length?revenueChart(days):'<p class="meta">Продаж за период нет</p>'}`; }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-drevst],[data-drevd]'); if(!b) return;
+  if(b.dataset.drevst) DREV.st = b.dataset.drevst; else DREV.days = +b.dataset.drevd; DREV.data = null; render(); });
 async function loadDay(){
   if(!DAY.role) DAY.role = dayDefRole();
   // сводку показываем сразу из прошлого раза, свежую грузим параллельно с делами (раньше шло по очереди и долго)
@@ -4543,7 +4554,7 @@ function renderDay(){
   const today = new Date().toLocaleDateString('ru-RU',{timeZone:'Asia/Almaty',weekday:'long',day:'numeric',month:'long'});
   if(r==='own'){ $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="help-open">📖 Инструкции</button><button class="btn small" id="day-ref">Обновить</button></div>
     <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:10px 0"><span class="meta">Посмотреть как:</span><div class="seg" style="display:inline-flex">${DAY_ROLES.map(([k,t])=>`<button data-dayrole="${k}" aria-pressed="${k===r}">${t}</button>`).join('')}</div></div>
-    ${pulseHtml(DAY.pulse)}<div style="height:12px"></div>${dataHtml()}${anHtml()}${DAY.pulse?teamLine(D):''}${DAY.pulse?bkRemind():''}${S.canAttn?attnHtml(true,'own'):''}`; DAY.items = []; return; }
+    ${pulseHtml(DAY.pulse)}${dayRevHtml()}<div style="height:12px"></div>${dataHtml()}${anHtml()}${DAY.pulse?teamLine(D):''}${DAY.pulse?bkRemind():''}${S.canAttn?attnHtml(true,'own'):''}`; DAY.items = []; return; }
   let items = D ? [...(D[r]||[])] : [];
   if(r==='buy'){ const sg = DAY.sug && DAY.sug!=='wait' ? DAY.sug : null;
     items.unshift({ k:'sug', t:'Дозаказать — товар заканчивается', n: sg ? sg.n : 1, wait: !sg, h: sg ? (sg.n ? `Всего ${sg.units.toLocaleString('ru-RU')} шт. Удобно формировать заказ сразу по поставщику.` : '') : 'Считаем…', go:'po', mode:'suggest', lvl:'warn' }); }
