@@ -2311,7 +2311,7 @@ function nmEditorHtml(e, f, cats, inp){
          ${e.id?`<div class="meta num" style="line-height:1.4">${esc(nmInfo(e))||'категория, цвет и материал не указаны'}<br>Остаток по сети: <b>${e.stock??'—'}</b>${(e.sites||[]).some(x=>x.url)?' · '+(e.sites||[]).filter(x=>x.url).map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener">${x.site==='moon'?'mooncollection.kz':'sunshinejewelry.kz'}</a>`).join(' · '):' · на сайте не найден'}</div>`:''}
          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px">
            ${inp('price','Цена, ₸ *','type="number" min="0" inputmode="numeric"')}${inp('cost','Закуп, ₸','type="number" min="0" inputmode="numeric"')}
-           ${inp('barcode','Штрихкод', 'placeholder="пусто — создать свой"')}${inp('sku','Артикул')}
+           ${inp('barcode','Штрихкод', 'placeholder="пусто — создать свой"')}${inp('sku','Артикул')}${inp('china_art','Артикул Китая','placeholder="артикул поставщика"')}
            ${sel('brand', 'Бренд'+(e.id?'':' *'), [['','—'],['moon','MOON'],['sunshine','Sunshine'],['both','MOON и Sunshine']].map(([k,v])=>`<option value="${k}" ${(e.brand||'')===k?'selected':''}>${v}</option>`).join(''))}
            ${sel('category_id', 'Категория', `<option value="">—</option>${cats.map(c=>`<option value="${c.id}" ${String(e.category_id)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}`)}
            ${inp('material','Материал','list="nm-mats"')}${inp('color','Цвет','list="nm-colors"')}${inp('supplier','Поставщик')}
