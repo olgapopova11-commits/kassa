@@ -3803,7 +3803,7 @@ document.addEventListener('toggle', e => { const el = e.target; if(el && el.data
 function poByStore(p, k, total){ const B = p.by_store || {}, ids = Object.keys(B); if(!ids.length) return `${total}`;
   return `<span class="nm-st" tabindex="0">${total}<span class="nm-st-pop">${S.allStores.filter(st=>B[st.id]).map(st=>{ const b = B[st.id]; return `<span class="row" style="gap:12px"><span>${esc(BRAND[st.brand]+' '+street(st.address))}</span><span class="num">остаток <b>${+b.stock||0}</b> · продано <b>${+b.sold||0}</b></span></span>`; }).join('')}</span></span>`; }
 const PO_H = (location.hash.match(/^#po\/([a-z]+)(?:\/([a-z]+))?/)||[]);
-const PO = { mode:(['new','suggest','all','ideas','sup','an','match','tracks','flow'].includes(PO_H[1])?PO_H[1]:'orders'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
+const PO = { mode:(['new','suggest','all','ideas','sup','an','match','tracks','flow'].includes(PO_H[1])?PO_H[1]:'tracks'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
 const PO_ST = { ordered:['warn','заказано'], transit:['warn','в пути'], received:['ok','получено'], cancelled:['zero','отменён'] };
 const poNew = () => ({ supplier:'', store:S.store, eta:'', cargo:'', note:'', items:[], cur:'CNY', rate:'', pct:10 });
 const CUR = { KZT:'₸', CNY:'¥', USD:'$', RUB:'₽' };
@@ -3857,7 +3857,7 @@ function supHtml(){ let body = '';
       ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
     return body; }
 function renderPo(){
-  const modes = [['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Идеи и тренды'],['tracks','🚚 Треки карго']].filter(([k])=>poEdit() || k!=='new');
+  const modes = [['tracks','🚚 Треки карго'],['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Идеи и тренды']].filter(([k])=>poEdit() || k!=='new');
   if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px"></span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
