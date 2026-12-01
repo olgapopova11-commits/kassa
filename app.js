@@ -1395,7 +1395,9 @@ function periodRange(){
   const days = { today:0, '7':6, '30':29, '90':89, '365':364 }[S.period] ?? 29;
   const from = new Date(d0); from.setDate(from.getDate()-days); return [from, now];
 }
-async function loadAnalytics(){ return S.anMode==='stock' ? loadStockAn() : S.anMode==='inv' ? loadInvAn() : loadSalesAn(); }
+async function loadSupAn(){ PO.sups = null; render(); const [a, b] = await Promise.all([sb.rpc('suppliers_list'), sb.rpc('supplier_profit')]); if(a.error) toast(errText(a.error)); PO.sups = a.data||[]; PO.sprof = b.error ? {} : (b.data||{}); }
+function renderSupAn(){ $('#main').innerHTML = `<h2>Аналитика</h2>${anModeHtml()}${supHtml()}`; }
+async function loadAnalytics(){ return S.anMode==='sup' ? loadSupAn() : S.anMode==='stock' ? loadStockAn() : S.anMode==='inv' ? loadInvAn() : loadSalesAn(); }
 async function loadSalesAn(){
   const [from, to] = periodRange(), ids = selStores();
   const len = to - from, pFrom = new Date(from - len - 1000), pTo = new Date(from - 1000);
@@ -1456,8 +1458,8 @@ function deltaHtml(cur, prev, dir, prevText){
   const col = r===0 || dir===0 ? 'var(--muted)' : ((r>0) === (dir>0) ? 'var(--ok)' : 'var(--bad)');
   return `<span title="Предыдущий период: ${esc(prevText)}" style="font-size:13px;font-weight:600;color:${col};white-space:nowrap">${r>0?'▲ +':r<0?'▼ ':''}${r}%</span>`;
 }
-function renderAnalytics(){ return S.anMode==='stock' ? renderStockAn() : S.anMode==='inv' ? renderInvAn() : renderSalesAn(); }
-const anModeHtml = () => `<div class="seg" style="display:inline-flex;margin-bottom:10px"><button data-anmode="sales" aria-pressed="${S.anMode==='sales'}">Продажи</button><button data-anmode="stock" aria-pressed="${S.anMode==='stock'}">Остатки</button>${tabHas('flow')?'':`<button data-anmode="inv" aria-pressed="${S.anMode==='inv'}">Управление</button>`}</div>${S.anMode==='inv'&&tabHas('flow')?'<div><button class="btn small" data-goview="flow" style="margin-bottom:10px">← Оборот</button> <b>Запасы подробно</b></div>':''}`;
+function renderAnalytics(){ return S.anMode==='sup' ? renderSupAn() : S.anMode==='stock' ? renderStockAn() : S.anMode==='inv' ? renderInvAn() : renderSalesAn(); }
+const anModeHtml = () => `<div class="seg" style="display:inline-flex;margin-bottom:10px"><button data-anmode="sales" aria-pressed="${S.anMode==='sales'}">Продажи</button><button data-anmode="stock" aria-pressed="${S.anMode==='stock'}">Остатки</button>${tabHas('flow')?'':`<button data-anmode="inv" aria-pressed="${S.anMode==='inv'}">Управление</button>`}${['owner','manager','purchaser'].includes(S.me.role)?`<button data-anmode="sup" aria-pressed="${S.anMode==='sup'}">Поставщики</button>`:''}</div>${S.anMode==='inv'&&tabHas('flow')?'<div><button class="btn small" data-goview="flow" style="margin-bottom:10px">← Оборот</button> <b>Запасы подробно</b></div>':''}`;
 /* праздники и выходные Казахстана (2026 — по производственному календарю с изменениями от 29.06.2026) */
 const KZ_EXACT = {
   2026: { '01-01':'Новый год','01-02':'Новый год','01-07':'Православное Рождество','03-08':'Международный женский день','03-09':'Выходной за 8 Марта',
@@ -3603,11 +3605,11 @@ document.addEventListener('click', async e => { const t = e.target.closest('butt
 document.addEventListener('click', e => { if(S.view!=='po') return; const t = e.target.closest('button[data-poopen]'); if(!t) return; PO.openO = PO.openO || {}; PO.openO[t.dataset.poopen] = !PO.openO[t.dataset.poopen]; render(); });
 
 /* ---------- закуп: группы «что дозаказать» и справочник поставщиков ---------- */
-document.addEventListener('click', async e => { if(S.view!=='po') return; const t = e.target.closest('button'); if(!t) return; const d = t.dataset;
+document.addEventListener('click', async e => { if(S.view!=='po' && !(S.view==='analytics' && S.anMode==='sup')) return; const t = e.target.closest('button'); if(!t) return; const d = t.dataset;
   if('poscat' in d){ PO.scat = d.poscat; render(); }
   else if('posbrand' in d || d.posper || d.posdays){ if('posbrand' in d) PO.sbrand = d.posbrand; if(d.posper){ if(d.posper==='ly') PO.smode = 'ly'; else { PO.smode = 'recent'; PO.sper = +d.posper; } } if(d.posdays) PO.sdays = +d.posdays; PO.sug = null; PO.scat = ''; render(); await loadPo(); render(); }
   else if(t.id==='po-supmore'){ PO.supLim = (PO.supLim||100) + 100; render(); }
-  else if(d.supoq){ const s = (PO.sups||[]).find(x=>x.name===d.supoq); PO.mode = 'orders'; PO.filter = 'all'; PO.oq = s ? (s.name) : ''; PO.list = null; render(); await loadPo(); render(); }
+  else if(d.supoq){ const s = (PO.sups||[]).find(x=>x.name===d.supoq); if(S.view!=='po'){ S.view = 'po'; (S.lastView ||= {})[groupOf('po')[0]] = 'po'; } PO.mode = 'orders'; PO.filter = 'all'; PO.oq = s ? (s.name) : ''; PO.list = null; render(); await loadPo(); render(); }
   else if(d.supedit){ const s = (PO.sups||[]).find(x=>x.name===d.supedit); if(!s) return;
     modal(`<div class="row"><h3 style="margin:0">Поставщик</h3><button class="btn small" data-close>✕</button></div>
       <div class="stack" style="gap:8px;margin-top:10px"><span class="meta">${esc(noZh(s.ru)||'')}${s.login?' · '+esc(s.login):''}</span>
@@ -3620,7 +3622,7 @@ document.addEventListener('click', async e => { if(S.view!=='po') return; const 
     if(error) return toast(errText(error)); closeModal(); toast('Сохранено'); const r = await sb.rpc('suppliers_list'); PO.sups = r.data||PO.sups; render(); }
 });
 document.addEventListener('toggle', e => { const t = e.target; if(S.view!=='po' || !t.dataset || !t.dataset.posgrp) return; PO.sopen = PO.sopen || {}; PO.sopen[t.dataset.posgrp] = t.open; }, true);
-document.addEventListener('input', e => { if(S.view!=='po') return; const t = e.target; if(t.id!=='po-sq' && t.id!=='po-supq') return;
+document.addEventListener('input', e => { if(S.view!=='po' && !(S.view==='analytics' && S.anMode==='sup')) return; const t = e.target; if(t.id!=='po-sq' && t.id!=='po-supq') return;
   if(t.id==='po-sq') PO.sq = t.value; else PO.supq = t.value; clearTimeout(PO.qt); PO.qt = setTimeout(()=>{ render(); const i = $('#'+t.id); if(i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 300); });
 async function importSuppliers(raw){ try{ const p = JSON.parse(decodeURIComponent(raw)); const { data, error } = await sb.rpc('suppliers_import', { p }); if(error) throw error; toast('Магазины поставщиков добавлены: '+data); }catch(e){ toast('Поставщики не загрузились: '+errText(e)); } }
 
@@ -3808,7 +3810,7 @@ async function loadPo(){
   else if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ sb.rpc('charm_buy_list', { p_limit: 0 }).then(({data}) => { if(data){ PO.cn = data.n; } }); const { data, error } = await sb.rpc('match_by_product', { p_need: PO.mneed||'all', p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.plist = (data&&data.rows)||[]; PO.pn = (data&&data.n)||{}; }
   else if(PO.mode==='match'){ const site = PO.mscope==='site'; const { data, error } = site ? await sb.rpc('site_match_list', { p_limit: 60 }) : await sb.rpc('po_match_list', { p_scope: PO.mscope||'transit', p_limit: 60 }); if(error) toast(errText(error));
     PO.mlist = (data||[]).map(m => site ? { ...m, poi_id:m.ref, site_card:true } : m); }
-  if(PO.mode==='an') PO.mode = 'sup';
+  if(PO.mode==='an' || PO.mode==='sup') PO.mode = 'orders';
   if(PO.mode==='sup'){ const [a, b] = await Promise.all([sb.rpc('suppliers_list'), sb.rpc('supplier_profit')]); if(a.error) toast(errText(a.error)); PO.sups = a.data||[]; PO.sprof = b.error ? {} : (b.data||{}); }
   if(PO.mode==='an'){ const now = new Date(), iso = x => x.toLocaleDateString('sv-SE'); const from = PO.anPer==='month' ? new Date(now.getFullYear(), now.getMonth(), 1) : PO.anPer==='q' ? new Date(now.getFullYear(), now.getMonth()-2, 1) : new Date(now.getFullYear(), 0, 1);
     const { data, error } = await sb.rpc('po_analytics', { p_from: iso(from), p_to: iso(now) }); if(error) toast(errText(error)); PO.an = data||{}; }
@@ -3817,8 +3819,24 @@ function poMqRes(poi){ const q = (PO.mq||'').trim(); if(q.length<2 || !S.catalog
   const L = searchCatalog(q).slice(0,18); if(!L.length) return '<span class="meta">Ничего не нашлось</span>';
   return L.map(p=>`<button class="btn small" data-pomatch="${poi}:other:${p.id}" title="${esc(p.name)}" style="padding:2px;display:flex;flex-direction:column;align-items:center;width:96px">${p.photo_url?`<img referrerpolicy="no-referrer" src="${esc(p.photo_url?(/supabase\.co\/storage/.test(p.photo_url)?p.photo_url:thumbUrl(p.photo_url)):'')}" data-full="${esc(p.photo_url||'')}" onerror="if(this.dataset.full&&this.src!==this.dataset.full)this.src=this.dataset.full" loading="lazy" style="width:88px;height:88px;object-fit:cover;border-radius:8px;background:#eee">`:`<span style="width:88px;height:88px;border-radius:8px;background:#eee;display:flex;align-items:center;justify-content:center;font-size:11px;color:#999">нет фото</span>`}<span style="font-size:11px;line-height:1.2;max-height:3.6em;overflow:hidden">${esc(p.name)}</span><span class="meta" style="font-size:10px">${esc(p.barcode||'')}</span></button>`).join(''); }
 document.addEventListener('input', e => { if(e.target.id!=='po-mq') return; PO.mq = e.target.value; const r = document.getElementById('po-mq-res'); if(r) r.innerHTML = poMqRes(PO.mfind); });
+/* поставщики и прибыль по ним — теперь в «Аналитике» (раньше были в «Закупе») */
+function supHtml(){ let body = '';
+    const A = PO.sups, q = (PO.supq||'').trim().toLowerCase();
+    const nm = s => s.alias || noZh(s.ru) || noZh(s.login) || s.name;
+    const PF = PO.sprof || {}, pf = s => PF[s.id] || PF[String(s.id)] || {}, hasM = Object.values(PF).some(v => v && v.m!=null);
+    const L = A && A.filter(s => !q || [s.name, s.ru, s.alias, s.login, s.contact, s.notes].filter(Boolean).join(' ').toLowerCase().includes(q))
+      .sort((x,y) => hasM ? (+pf(y).m||0) - (+pf(x).m||0) : (+pf(y).sc||0) - (+pf(x).sc||0));
+    const kk = v => v==null ? '—' : ((+v||0) >= 1e6 ? ((+v)/1e6).toLocaleString('ru-RU',{maximumFractionDigits:1})+' млн ₸' : fmt(v));
+    body = `<p class="meta" style="margin:0 0 8px">${hasM ? 'Сверху — поставщики, чьи товары приносят больше всего маржи. <b>Маржа в год</b> — выручка минус себестоимость по их товарам (по последним 3 месяцам, в пересчёте на год). <b>Отдача</b> — сколько маржи в год даёт 1 ₸, вложенный в их товар на полках: чем больше, тем выгоднее у них закупать.' : 'Сверху — поставщики, чьего товара больше всего на полках.'} Нажмите ✎, чтобы дать понятное название, контакт и заметки.</p>
+    <div class="row" style="margin-bottom:8px"><input id="po-supq" type="search" placeholder="🔍 Поиск поставщика" value="${esc(PO.supq||'')}" style="flex:1" autocomplete="off"></div>
+    ${!A?'<div class="empty">Загружаем…</div>':!L.length?'<div class="empty">Не найдено</div>':`<div class="scroll"><table class="mc"><thead><tr><th>Поставщик</th>${hasM?'<th>Маржа в год</th><th>Отдача</th>':'<th>Продано за 30 дн.</th>'}<th>Товар на полках</th><th>Заказов</th><th></th></tr></thead><tbody>
+      ${L.slice(0, PO.supLim||100).map(s=>`<tr><td class="mc-t"><b>${esc(nm(s))}</b>${s.alias&&noZh(s.ru)?`<br><span class="meta">${esc(s.ru)}</span>`:''}${nm(s)===s.name?' <span class="meta">(перевода ещё нет)</span>':''}${s.contact?`<br><span class="meta">📞 ${esc(s.contact)}</span>`:''}${s.notes?`<br><span class="meta">${esc(s.notes)}</span>`:''}</td>
+        ${hasM?`<td class="num" data-l="Маржа в год"><b>${kk(pf(s).m)}</b></td><td class="num" data-l="Отдача" style="color:${pf(s).g==null?'var(--muted)':+pf(s).g>=3?'var(--ok)':+pf(s).g<1.5?'var(--bad)':'inherit'}">${pf(s).g!=null?String(pf(s).g).replace('.',',')+' ₸':'—'}</td>`:`<td class="num" data-l="Продано за 30 дн.">${(+pf(s).u30||0).toLocaleString('ru-RU')} шт.</td>`}<td class="num" data-l="Товар на полках">${kk(pf(s).sc)}${pf(s).n?`<br><span class="meta">${pf(s).n} поз.</span>`:''}</td><td class="num" data-l="Заказов">${s.orders}${s.open?`<br><span class="meta">в пути ${s.open}</span>`:''}<br><span class="meta">${dshort(s.last)}</span></td>
+        <td class="mc-a" style="white-space:nowrap">${s.shop_url||s.url?`<a class="btn small" href="${esc(s.shop_url||s.url)}" target="_blank" rel="noopener">Магазин ↗</a> `:''}<button class="btn small" data-supoq="${esc(s.name)}" title="Заказы этого поставщика">Заказы</button> ${poEdit()?`<button class="btn small" data-supedit="${esc(s.name)}">✎</button>`:''}</td></tr>`).join('')}</tbody></table></div>
+      ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
+    return body; }
 function renderPo(){
-  const modes = [['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','Что дозаказать'],['all','Все остатки'],['ideas','✨ Идеи и тренды'],['sup','Поставщики']].filter(([k])=>poEdit() || k!=='new');
+  const modes = [['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','Что дозаказать'],['all','Все остатки'],['ideas','✨ Идеи и тренды']].filter(([k])=>poEdit() || k!=='new');
   if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px">${poEdit()?`<label class="btn small" style="cursor:pointer">⬆ Загрузить заказы: 1688 или Alibaba (Excel)<input type="file" id="po-1688" accept=".xlsx,.xls,.csv" hidden></label>`:''}</span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
@@ -3920,21 +3938,7 @@ function renderPo(){
       ${bySup&&!c?'<div class="meta" style="margin-top:6px">У этих товаров нет связи с заказами из Китая — поставщик не определён. Ссылка «у поставщика ↗» ведёт на товар.</div>':''}
       <div class="scroll" style="margin-top:6px"><table class="mc"><thead><tr><th></th><th>Товар</th><th>Продано ${PO.sper||30} дн.${PO.smode==='ly'?' / год назад':''}</th><th>Остаток</th><th>Едет</th><th>Дозаказать</th><th></th></tr></thead><tbody>${ps.map(row).join('')}</tbody></table></div></details>`).join('')}`;
   }
-  if(PO.mode==='sup'){
-    const A = PO.sups, q = (PO.supq||'').trim().toLowerCase();
-    const nm = s => s.alias || noZh(s.ru) || noZh(s.login) || s.name;
-    const PF = PO.sprof || {}, pf = s => PF[s.id] || PF[String(s.id)] || {}, hasM = Object.values(PF).some(v => v && v.m!=null);
-    const L = A && A.filter(s => !q || [s.name, s.ru, s.alias, s.login, s.contact, s.notes].filter(Boolean).join(' ').toLowerCase().includes(q))
-      .sort((x,y) => hasM ? (+pf(y).m||0) - (+pf(x).m||0) : (+pf(y).sc||0) - (+pf(x).sc||0));
-    const kk = v => v==null ? '—' : ((+v||0) >= 1e6 ? ((+v)/1e6).toLocaleString('ru-RU',{maximumFractionDigits:1})+' млн ₸' : fmt(v));
-    body = `<p class="meta" style="margin:0 0 8px">${hasM ? 'Сверху — поставщики, чьи товары приносят больше всего маржи. <b>Маржа в год</b> — выручка минус себестоимость по их товарам (по последним 3 месяцам, в пересчёте на год). <b>Отдача</b> — сколько маржи в год даёт 1 ₸, вложенный в их товар на полках: чем больше, тем выгоднее у них закупать.' : 'Сверху — поставщики, чьего товара больше всего на полках.'} Нажмите ✎, чтобы дать понятное название, контакт и заметки.</p>
-    <div class="row" style="margin-bottom:8px"><input id="po-supq" type="search" placeholder="🔍 Поиск поставщика" value="${esc(PO.supq||'')}" style="flex:1" autocomplete="off"></div>
-    ${!A?'<div class="empty">Загружаем…</div>':!L.length?'<div class="empty">Не найдено</div>':`<div class="scroll"><table class="mc"><thead><tr><th>Поставщик</th>${hasM?'<th>Маржа в год</th><th>Отдача</th>':'<th>Продано за 30 дн.</th>'}<th>Товар на полках</th><th>Заказов</th><th></th></tr></thead><tbody>
-      ${L.slice(0, PO.supLim||100).map(s=>`<tr><td class="mc-t"><b>${esc(nm(s))}</b>${s.alias&&noZh(s.ru)?`<br><span class="meta">${esc(s.ru)}</span>`:''}${nm(s)===s.name?' <span class="meta">(перевода ещё нет)</span>':''}${s.contact?`<br><span class="meta">📞 ${esc(s.contact)}</span>`:''}${s.notes?`<br><span class="meta">${esc(s.notes)}</span>`:''}</td>
-        ${hasM?`<td class="num" data-l="Маржа в год"><b>${kk(pf(s).m)}</b></td><td class="num" data-l="Отдача" style="color:${pf(s).g==null?'var(--muted)':+pf(s).g>=3?'var(--ok)':+pf(s).g<1.5?'var(--bad)':'inherit'}">${pf(s).g!=null?String(pf(s).g).replace('.',',')+' ₸':'—'}</td>`:`<td class="num" data-l="Продано за 30 дн.">${(+pf(s).u30||0).toLocaleString('ru-RU')} шт.</td>`}<td class="num" data-l="Товар на полках">${kk(pf(s).sc)}${pf(s).n?`<br><span class="meta">${pf(s).n} поз.</span>`:''}</td><td class="num" data-l="Заказов">${s.orders}${s.open?`<br><span class="meta">в пути ${s.open}</span>`:''}<br><span class="meta">${dshort(s.last)}</span></td>
-        <td class="mc-a" style="white-space:nowrap">${s.shop_url||s.url?`<a class="btn small" href="${esc(s.shop_url||s.url)}" target="_blank" rel="noopener">Магазин ↗</a> `:''}<button class="btn small" data-supoq="${esc(s.name)}" title="Заказы этого поставщика">Заказы</button> ${poEdit()?`<button class="btn small" data-supedit="${esc(s.name)}">✎</button>`:''}</td></tr>`).join('')}</tbody></table></div>
-      ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
-  }
+  if(PO.mode==='sup') body = supHtml();
   if(PO.mode==='an'){
     const A = PO.an, n = v => (+v||0).toLocaleString('ru-RU');
     body = `<div class="filters">${[['month','Этот месяц'],['q','3 месяца'],['year','С начала года']].map(([k,v])=>`<button class="btn small ${PO.anPer===k?'primary':''}" data-poper="${k}">${v}</button>`).join('')}</div>
