@@ -4004,14 +4004,21 @@ async function trkScan(v){
   TRK.msg = error ? errText(error) : `✅ ${t} — получено${data.unknown?' (этого трека не было в отправке)':''}`;
   await trkLoad(); render(); const el = document.getElementById('trk-scan'); if(el){ el.value=''; el.focus(); }
 }
+function trkPoHtml(id){ const D = (TRK.items||{})[id]; if(!D) return '<div class="meta" style="flex-basis:100%">Загружаем заказ…</div>'; const o = D.order||{}, L = D.items||[];
+  return `<div style="flex-basis:100%;border-top:1px solid var(--line);padding-top:8px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:6px"><span class="meta">Заказ ${esc(o.number||o.ext_no||'')}${o.supplier&&!/[\u4e00-\u9fff]/.test(o.supplier)?' · '+esc(o.supplier):''} · от ${dshort(o.created_at)}${o.received_at?' · получен '+dshort(o.received_at):''} · ${L.length} поз., ${L.reduce((a,i)=>a+(+i.qty||0),0)} шт.</span>${tabHas('po')?`<button class="btn small" data-trkgo="${esc(o.number||o.ext_no||'')}" data-trkgoid="${o.id}">Открыть в Закупе →</button>`:''}</div>
+  <div class="list" style="margin-top:6px">${L.map(i=>`<div class="prod" style="grid-template-columns:44px minmax(0,1fr) auto">${thumb(i)}<span>${i.product_id?`<b>${pcl(i.product_id, esc(i.name||''))}</b><br><span class="meta num">${esc(i.barcode||'')}</span>`:`<span class="chip zero">не связан</span> ${esc(/[\u4e00-\u9fff]/.test(i.name||'')?'товар из Китая':(i.name||''))}`}</span><span class="num">${i.qty} шт.</span></div>`).join('')}</div></div>`; }
+document.addEventListener('click', async e => { const b = e.target.closest && e.target.closest('[data-trkpo],[data-trkgo]'); if(!b) return;
+  if(b.dataset.trkgo!=null){ PO.mode='orders'; PO.filter='all'; PO.oq=b.dataset.trkgo; PO.openO = PO.openO||{}; PO.openO[b.dataset.trkgoid]=true; S.view='po'; render(); scrollTo(0,0); await loadPo(); render(); return; }
+  const id = b.dataset.trkpo; TRK.open = TRK.open===id ? null : id; TRK.items = TRK.items||{}; render();
+  if(TRK.open && !TRK.items[id]){ const { data, error } = await sb.rpc('cargo_po_items', { p_po:id }); if(error) return toast(errText(error)); TRK.items[id] = data||{items:[]}; render(); } });
 function trkHtml(){
   const s = TRK.stats||{}, L = TRK.list, ed = poEdit() || ['owner','manager','purchaser'].includes(S.me.role);
   const seg = [['transit',`🚚 В пути (${s.transit||0})`],['received',`✅ Получено (${s.received||0})`],['unknown',`❓ Принято без отправки (${s.unknown||0})`],['all','Все']];
   const row = r => `<div class="card row" style="gap:10px;flex-wrap:wrap;padding:10px 12px">
     <b style="font-family:monospace;min-width:150px">${esc(r.track)}</b>
     <span class="chip ${r.status==='received'?'':'warn'}">${r.status==='received'?'получено':r.status==='transit'?'в пути':'нет в отправке'}</span>
-    <span class="meta" style="flex:1">${r.sent?'отправлено '+dshort(r.sent):''}${r.arrived?' · пришло '+dshort(r.arrived)+(r.who?' ('+esc(r.who)+')':''):''}${r.days!=null?` · в пути ${r.days} дн.`:''}${r.po?' · заказ '+esc(r.po.number||r.po.ext_no||'')+(r.po.supplier?' · '+esc(r.po.supplier):''):''}</span>
-    ${ed&&r.arrived?`<button class="btn small" data-trkundo="${esc(r.track)}">отменить приход</button>`:''}</div>`;
+    <span class="meta" style="flex:1">${r.sent?'отправлено '+dshort(r.sent):''}${r.arrived?' · пришло '+dshort(r.arrived)+(r.who?' ('+esc(r.who)+')':''):''}${r.days!=null?` · в пути ${r.days} дн.`:''}</span>${r.po?`<button class="btn small" data-trkpo="${r.po.id}">📦 Заказ ${esc(r.po.number||r.po.ext_no||'')} ${(TRK.open===r.po.id)?'▾':'▸'}</button>`:'<span class="meta">заказ не найден</span>'}
+    ${ed&&r.arrived?`<button class="btn small" data-trkundo="${esc(r.track)}">отменить приход</button>`:''}${r.po&&TRK.open===r.po.id?trkPoHtml(r.po.id):''}</div>`;
   return `${ed?`<div class="card" style="margin-bottom:10px">
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <label class="btn small primary" style="cursor:pointer">⬆ Отправка из Китая: файлы из группы «Карго» (можно несколько)<input type="file" id="trk-sent" accept=".xlsx,.xls,.csv" multiple hidden></label>
