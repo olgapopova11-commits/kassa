@@ -4030,7 +4030,7 @@ function trkHtml(){
 const PB = { f:'open', q:'', list:null };
 async function pbLoad(){ const { data, error } = await sb.rpc('po_cargo_board', { p_filter:PB.f, p_q:PB.q.trim()||null }); if(error) toast(errText(error)); PB.list = data||[]; }
 function pbHtml(ed){
-  const F = [['open','Заказано и в пути'],['notrack','Заказы без трека'],['noorder','Треки без заказа'],['arrived','Пришли — ждут приёмки'],['received','Получены'],['all','Все']], L = PB.list;
+  const F = [['open','Заказано и в пути'],['notrack','Заказы без трека'],['noorder','Треки без заказа'],['received','Получены'],['all','Все']], L = PB.list;
   const st = r => r.kind==='track' ? (r.arrived?'<span class="chip">📦 пришло '+dshort(r.arrived)+'</span>':'<span class="chip warn">🚚 карго'+(r.sent?' с '+dshort(r.sent):'')+'</span>')
     : r.status==='received' ? '<span class="chip ok">✅ принят</span>' : r.arrived ? '<span class="chip ok">📦 пришло '+dshort(r.arrived)+' — в приёмке</span>'
     : r.sent ? '<span class="chip warn">🚚 карго с '+dshort(r.sent)+'</span>' : (r.tracks||[]).length ? '<span class="chip">едет до карго</span>' : '<span class="chip zero">нет трека</span>';
