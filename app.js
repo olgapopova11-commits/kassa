@@ -542,7 +542,7 @@ async function boot(){
 function renderShell(){
   const tabs = [['pos','Продажа'],['shifts','Смены'],['cash','Расходы'],['sales','Чеки и возвраты'],['stock','Остатки'],['wh','Склад'],['certs','Сертификаты']];
   if(isBoss()) { tabs.splice(1,0,['analytics','Аналитика']); tabs.push(['bonus','Бонусные карты']); tabs.push(['nom','Номенклатура']); tabs.push(['site','Цепочка товаров']); tabs.push(['emps','Сотрудники']); }
-  if(S.me.role==='purchaser') tabs.push(['site','Цепочка товаров']);  // сайт ведёт закуп
+  if(S.me.role==='purchaser'){ tabs.push(['nom','Номенклатура']); tabs.push(['site','Цепочка товаров']); }  // базу товаров и сайт ведёт закуп
   // настройка владельца: какие вкладки видит каждая роль
   const acc = (S.tabAccess||{})[S.me.role];
   if(S.me.role !== 'owner' && Array.isArray(acc)){ const keep = tabs.filter(([v]) => acc.includes(v)); tabs.splice(0, tabs.length, ...keep); }
