@@ -4217,25 +4217,35 @@ document.addEventListener('click', async e => { if(S.view!=='day') return; const
 });
 document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('button[data-pday]'); if(!t || S.view!=='day') return; DAY.pday = t.dataset.pday; render(); });
 document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('button[data-pgrp]'); if(!t || S.view!=='day') return; DAY.pgrp = t.dataset.pgrp; try{ localStorage.setItem('silver_pgrp', DAY.pgrp); }catch(_){} render(); });
-try{ DAY.pgrp = localStorage.getItem('silver_pgrp') || 'all'; }catch(_){}
+try{ DAY.pgrp = localStorage.getItem('silver_pgrp') || 'city'; }catch(_){}
+if(DAY.pgrp!=='brand') DAY.pgrp = 'city';
+{ const t = new Date(Date.now()+5*36e5), iso = d => d.toISOString().slice(0,10); DAY.pto = iso(t); DAY.pfrom = iso(new Date(t.getTime()-6*864e5)); }
+async function loadPer(){ DAY.perBusy = true; if(S.view==='day') render();
+  const { data, error } = await sb.rpc('sales_period_by_store', { p_from:DAY.pfrom, p_to:DAY.pto }); DAY.perBusy = false;
+  if(error) toast(errText(error)); else DAY.per = data; if(S.view==='day') render(); }
+document.addEventListener('click', e => { if(S.view!=='day') return; const t = e.target.closest && e.target.closest('button');
+  if(t && t.dataset.pday==='p' && !DAY.per && !DAY.perBusy) loadPer();
+  if(t && t.id==='pp-go'){ const f = ($('#pp-from')||{}).value, to = ($('#pp-to')||{}).value; if(!f || !to) return toast('Выберите даты'); if(to < f) return toast('Дата «по» раньше даты «с»');
+    DAY.pfrom = f; DAY.pto = to; DAY.per = null; loadPer(); } });
 /* сводка по магазинам: владельцу — с наличными в кассе; менеджеру и закупу (lite) — только продажи */
 function storesHtml(P, lite){
   const St = P.stores || [], sum = k => St.reduce((a,x)=>a+(+x[k]||0),0), pct = (a,b) => b>0 ? Math.round((a-b)/b*100) : null;
   const chip = v => v==null ? '<span class="meta">—</span>' : `<span class="chip ${v>=0?'ok':'zero'}">${v>0?'+':''}${v}%</span>`;
-  const yd = DAY.pday==='y' && St.some(x => 'yday' in x);
-  return `    <div class="row" style="margin:16px 0 6px;gap:10px;flex-wrap:wrap;justify-content:flex-start"><h3 style="margin:0">Магазины</h3><div class="seg" role="group" aria-label="День">${[['t','Сегодня'],['y','Вчера']].map(([k,t])=>`<button data-pday="${k}" aria-pressed="${(DAY.pday||'t')===k}">${t}</button>`).join('')}</div>${yd?`<span class="meta">вчера всего ${fmt(sum('yday'))} · чеков ${sum('chk_yday').toLocaleString('ru-RU')}</span>`:''}</div>
+  const yd = DAY.pday==='y' && St.some(x => 'yday' in x), pm = DAY.pday==='p', PR = (DAY.per && DAY.per.stores) || {};
+  const colT = pm ? 'За период' : yd ? 'Вчера' : 'Сегодня', pz = x => PR[x.id] || PR[String(x.id)] || {};
+  return `    <div class="row" style="margin:16px 0 6px;gap:10px;flex-wrap:wrap;justify-content:flex-start"><h3 style="margin:0">Магазины</h3><div class="seg" role="group" aria-label="День">${[['t','Сегодня'],['y','Вчера'],['p','Период']].map(([k,t])=>`<button data-pday="${k}" aria-pressed="${(DAY.pday||'t')===k}">${t}</button>`).join('')}</div>${yd?`<span class="meta">вчера всего ${fmt(sum('yday'))} · чеков ${sum('chk_yday').toLocaleString('ru-RU')}</span>`:''}${pm?`<span class="row" style="gap:6px;flex-wrap:wrap"><input type="date" id="pp-from" value="${DAY.pfrom}" aria-label="С"><span class="meta">—</span><input type="date" id="pp-to" value="${DAY.pto}" aria-label="По"><button class="btn small primary" id="pp-go">Показать</button>${DAY.perBusy?'<span class="meta">считаем…</span>':DAY.per?`<span class="meta">чеков ${St.reduce((a,x)=>a+(+pz(x).chk||0),0).toLocaleString('ru-RU')} · % к такому же периоду до него</span>`:''}</span>`:''}</div>
     ${(()=>{ // коротко: выручка + % к прошлой неделе, месяц в млн + %, наличные одной цифрой; группировка: все / по городам / по брендам, с итогами
       const mln = v => (+v||0) >= 1e6 ? ((+v)/1e6).toLocaleString('ru-RU',{maximumFractionDigits:2})+' млн ₸' : fmt(v);
       const cashV = x => { const c = (DAY.cash||{})[x.id]; return c && c.est_kzt!=null ? +c.est_kzt : null; };
       const cashN = x => { const c = (DAY.cash||{})[x.id]; return !cashStore(x.id)?'':!c?'…':c.est_kzt==null?'—':fmt(c.est_kzt)+(+c.snap_usd?' · $'+(+c.snap_usd).toLocaleString('ru-RU'):''); };
       const city = x => { const z = (S.allStores||[]).find(q => q.id===x.id); return (z && z.city) || x.city || ([4,5,7].includes(+x.id) ? 'Астана' : 'Алматы'); };
-      const g = DAY.pgrp || 'all';
-      const dv = x => yd ? [+x.yday||0, +x.yday_week_ago||0] : [+x.today||0, +x.week_ago||0];
+      const g = DAY.pgrp==='brand' ? 'brand' : 'city';
+      const dv = x => pm ? [+pz(x).sum||0, +pz(x).prev||0] : yd ? [+x.yday||0, +x.yday_week_ago||0] : [+x.today||0, +x.week_ago||0];
       const flags = x => (+x.returns_2d?` <span class="chip warn" title="Возвраты за 2 дня">↩ ${x.returns_2d}</span>`:'');
       const nm = x => `<b style="font-weight:600">${esc(x.address)}</b> <span class="meta">${esc(g==='brand'?city(x):g==='city'?(BRAND[x.brand]||''):(BRAND[x.brand]||'')+' · '+city(x))}</span>${flags(x)}`;
       const tot = L => { const d = L.reduce((a,x)=>{ const [v,w] = dv(x); a[0]+=v; a[1]+=w; a[2]+=+x.mtd||0; a[3]+=+x.mtd_prev||0; const c = cashV(x); if(c!=null) a[4]+=c; return a; }, [0,0,0,0,0]); return d; };
       const groups = g==='all' ? [['', St]] : [...St.reduce((m,x)=>{ const k = g==='city' ? city(x) : (BRAND[x.brand]||x.brand); (m.get(k) || m.set(k, []).get(k)).push(x); return m; }, new Map())];
-      const seg = `<div class="seg" role="group" aria-label="Группировка" style="margin:0 0 8px">${[['all','Все магазины'],['city','По городам'],['brand','По брендам']].map(([k,t])=>`<button data-pgrp="${k}" aria-pressed="${g===k}">${t}</button>`).join('')}</div>`;
+      const seg = `<div class="seg" role="group" aria-label="Группировка" style="margin:0 0 8px">${[['city','По городам'],['brand','По брендам']].map(([k,t])=>`<button data-pgrp="${k}" aria-pressed="${g===k}">${t}</button>`).join('')}</div>`;
       const T0 = tot(St);
       const cashFold = lite ? '' : (()=>{ const L = St.filter(x => cashStore(x.id)); if(!L.length) return '';
         return `<details class="card" style="margin:8px 0 0;padding:10px 12px"><summary style="cursor:pointer"><b>Наличные в кассе</b> <span class="num" style="float:right">${T0[4]?fmt(T0[4]):'—'}</span></summary><div style="margin-top:8px">${L.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(x.address)}</span><b class="num">${cashN(x)}</b></div>`).join('')}</div><div class="meta" style="margin-top:6px">Остаток по тетради + наличные продажи после неё − расходы из Silver.</div></details>`; })();
@@ -4244,18 +4254,18 @@ function storesHtml(P, lite){
         const cell = (v, w, m, mp, big) => `<span class="num st-v">${big?'<b>'+fmt(v)+'</b>':fmt(v)}${ch(pct(v,w))}</span><span class="num st-m">${big?'<b>'+mln(m)+'</b>':mln(m)}${ch(pct(+m,+mp))}</span>`;
         const card = ([k,L], i) => { const d = tot(L);
           return `<div class="st-card st-c${i%4}"><div class="st-r st-h"><span class="st-n">${esc(k)} <span class="meta">${L.length} маг.</span></span>${cell(d[0],d[1],d[2],d[3],true)}</div>${L.map(x => { const [v,w] = dv(x); return `<div class="st-r"><span class="st-n">${nm(x)}</span>${cell(v,w,x.mtd,x.mtd_prev)}</div>`; }).join('')}</div>`; };
-        const head = `<div class="st-r st-cap meta"><span>Магазин</span><span class="num">${yd?'Вчера':'Сегодня'}</span><span class="num">Месяц</span></div>`;
+        const head = `<div class="st-r st-cap meta"><span>Магазин</span><span class="num">${colT}</span><span class="num">Месяц</span></div>`;
         return seg + `<div class="st-cards">${head}${groups.map(card).join('')}<div class="st-card st-tot"><div class="st-r st-h"><span class="st-n">Итого по сети</span>${cell(T0[0],T0[1],T0[2],T0[3],true)}</div></div></div>` + cashFold;
       }
       if(isPhone()){
         const G = 'display:grid;grid-template-columns:minmax(0,1fr) auto 84px;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line)';
         const pr = (name, v, m, bold) => `<div style="${G}"><span>${name}</span><b class="num">${fmt(v)}</b><span class="num" style="text-align:right;${bold?'font-weight:600':''}">${mln(m)}</span></div>`;
-        const head = `<div style="${G};border-top:0;padding:0 0 4px" class="meta"><span>Магазин</span><span>${yd?'Вчера':'Сегодня'}</span><span style="text-align:right">Месяц</span></div>`;
+        const head = `<div style="${G};border-top:0;padding:0 0 4px" class="meta"><span>Магазин</span><span>${colT}</span><span style="text-align:right">Месяц</span></div>`;
         return seg + `<div>${head}${groups.map(([k,L]) => { const d = tot(L); return (k?pr('<b>'+esc(k)+'</b>', d[0], d[2], true):'') + L.map(x => pr(nm(x), dv(x)[0], x.mtd)).join(''); }).join('')}${pr('<b>Итого по сети</b>', T0[0], T0[2], true)}</div>` + cashFold;
       }
       const row = x => { const [v,w] = dv(x); return `<tr><td>${nm(x)}</td><td class="num"><b style="font-size:16px">${fmt(v)}</b> ${chip(pct(v,w))}</td><td class="num">${mln(x.mtd)} ${chip(pct(+x.mtd,+x.mtd_prev))}</td></tr>`; };
       const trow = (t, d, cls) => `<tr class="${cls}"><td><b>${esc(t)}</b></td><td class="num"><b style="font-size:16px">${fmt(d[0])}</b> ${chip(pct(d[0],d[1]))}</td><td class="num"><b>${mln(d[2])}</b> ${chip(pct(d[2],d[3]))}</td></tr>`;
-      return seg + `<div class="scroll"><table class="st-sum"><thead><tr><th>Магазин</th><th>${yd?'Вчера':'Сегодня'} <span class="meta">к прошл. неделе</span></th><th>С начала месяца <span class="meta">к прошл. месяцу</span></th></tr></thead><tbody>
+      return seg + `<div class="scroll"><table class="st-sum"><thead><tr><th>Магазин</th><th>${colT} <span class="meta">к прошл. неделе</span></th><th>С начала месяца <span class="meta">к прошл. месяцу</span></th></tr></thead><tbody>
         ${groups.map(([k,L]) => (k?trow(k, tot(L), 'st-grp'):'') + L.map(row).join('')).join('')}${trow('Итого по сети', T0, 'st-total')}</tbody></table></div>` + cashFold; })()}`;
 }
 function pulseHtml(P){
