@@ -5483,6 +5483,28 @@ function flowIdeas(D){
   if(D.stale.pos) I.push(['bad','Залежи 90+ дней',`${nf(D.stale.pos)} позиций (${nf(D.stale.units)} шт.) не продавались 90 дней — это ${fmt(D.stale.retail)} в рознице. Из них ${nf(D.stale.no_photo)} без фото и ${nf(D.stale.no_site)} не на сайте.`,'Идеи: 1) перевести в магазин, где такой товар продаётся; 2) сделать подборку «последний шанс» в сторис; 3) акция в «Акциях» — подарок или −20% к чеку; 4) сфотографировать и выложить на сайт — часть не продаётся просто потому, что её не видно.','analytics']);
   return I;
 }
+/* «Оборот» простым языком: по каждой категории — сколько денег лежит в товаре, за сколько дней он уходит, что дозаказать и что уценить */
+async function flCatLoad(){ const { data, error } = await sb.rpc('turnover_by_cat'); if(error){ toast(errText(error)); FL.cat = []; } else FL.cat = data||[]; if(S.view==='flow') render(); }
+function flCatHtml(){
+  if(FL.cat===undefined){ FL.cat = null; flCatLoad(); }
+  const L = FL.cat; if(!L) return '<h2>Оборот</h2><div class="empty">Считаем…</div>';
+  const sum = k => L.reduce((a,x)=>a+(+x[k]||0),0), stock = sum('stock_cost'), cogs = sum('cogs30'), days = cogs>0 ? Math.round(stock/(cogs/30)) : null;
+  const dcol = d => d==null ? '' : d<=90 ? 'color:var(--ok)' : d<=180 ? 'color:var(--warn,#c80)' : 'color:var(--bad)';
+  const card = (t, v, sub, st) => `<div class="card"><div class="label">${t}</div><div class="total num" style="font-size:20px;${st||''}">${v}</div><div class="meta">${sub}</div></div>`;
+  const rf = sum('reorder_n'), dn = sum('dead_n');
+  return `<div class="row" style="flex-wrap:wrap"><h2>Оборот</h2><span class="meta" style="flex:1">как быстро деньги, вложенные в товар, возвращаются продажами</span></div>
+  <div class="grid4" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:12px">
+    ${card('Деньги в товаре', fmt(stock), 'остатки по себестоимости')}
+    ${card('Продаётся за 30 дней', fmt(cogs), 'по себестоимости')}
+    ${card('Весь товар уйдёт за', days!=null?days+' дн.':'—', 'хорошо — до 90 дней', dcol(days))}
+    ${card('Залежи', fmt(sum('dead_cost')), dn+' товаров не продаются 90+ дней', 'color:var(--bad)')}
+  </div>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:12px"><button class="btn primary" data-flgo="po" data-flpo="suggest">🛒 Дозаказать ходовые (${rf})</button><button class="btn" data-flgo="analytics" data-flan="inv">🏷 Уценить или переместить залежи (${dn})</button></div>
+  <div class="scroll"><table class="mc" style="width:100%"><thead><tr><th style="text-align:left">Категория</th><th>Деньги в товаре</th><th>Продано за 30 дн.</th><th>Уйдёт за</th><th>Дозаказать</th><th>Залежи</th></tr></thead><tbody>
+  ${L.map(x=>`<tr><td><b>${esc(x.cat)}</b><br><span class="meta">${(+x.units).toLocaleString('ru-RU')} шт.</span></td><td class="num">${fmt(x.stock_cost)}<br><span class="meta">в рознице ${fmt(x.stock_retail)}</span></td><td class="num">${fmt(x.cogs30)}<br><span class="meta">${(+x.sold30).toLocaleString('ru-RU')} шт.</span></td><td class="num" style="font-weight:700;${dcol(x.days)}">${x.days!=null?x.days+' дн.':'не продаётся'}</td><td class="num">${x.reorder_n?`<b>${x.reorder_n}</b> тов.`:'<span class="meta">—</span>'}</td><td class="num">${x.dead_n?`${x.dead_n} тов.<br><span class="meta">${fmt(x.dead_cost)}</span>`:'<span class="meta">—</span>'}</td></tr>`).join('')}
+  </tbody></table></div>
+  <p class="meta">«Уйдёт за» — за сколько дней продастся нынешний остаток категории при продажах как за последние 30 дней: 🟢 до 90 дней, 🟡 до 180, 🔴 дольше — денег в товаре слишком много. «Дозаказать» — ходовые товары, которых осталось меньше чем на 3 недели. «Залежи» — не продаются больше 90 дней.</p>`;
+}
 function renderFlow(){
   const D = FL.data;
   const step = (ico, t, main, sub, state, soon, tip, go) => `<div class="fl-step ${soon?'soon':state||''}" tabindex="0"${go&&(S.tabs||[]).some(x=>x[0]===go)?` data-flgo="${go}" role="button"`:''}><div class="fl-ico">${ico}</div><b>${t}</b><div class="fl-num">${main}</div><div class="meta">${sub}</div>${soon?'<span class="chip">скоро</span>':''}${tip?`<span class="fl-q" aria-hidden="true">?</span><div class="fl-tip" role="tooltip">${tip}</div>`:''}</div>`;
@@ -5502,14 +5524,12 @@ function renderFlow(){
   const bar = (ok, no) => { const p = ok+no ? Math.round(ok/(ok+no)*100) : 0; return `<div class="fl-bar"><span style="width:${p}%"></span></div><div class="meta">${p}% готово · не хватает у ${nf(no)}</div>`; };
   const st = (ok,no) => { const p = ok+no ? ok/(ok+no) : 1; return p>=.85?'ok':p>=.5?'warn':'bad'; };
   const list = (L, cols) => `<div class="list" style="margin-top:6px">${L.map(p=>`<div class="prod" style="grid-template-columns:44px minmax(0,1fr) auto">${thumb(p)}<span><b>${pcl(p.id||p.product_id, esc(p.name))}</b><br><span class="meta num">${esc(p.barcode||'')} · в наличии ${nf(p.qty)}${p.units?' · продано '+nf(p.units):''}</span><br>${p.no_photo?'<span class="chip zero">нет фото</span>':''}${p.no_card?'<span class="chip warn">карточка</span>':''}${p.no_site?'<span class="chip warn">нет на сайте</span>':''}</span><span class="price num">${cols==='retail'?fmt(p.retail):fmt(p.price)}</span></div>`).join('')}</div>`;
-  $('#main').innerHTML = `<div class="row"><h2>Оборот</h2><div class="seg">${[30,90].map(d=>`<button data-fldays="${d}" aria-pressed="${FL.days===d}">${d} дней</button>`).join('')}</div></div>
-  ${!D?'<div class="empty">Считаем…</div>':`
-  ${turnHtml()}
-  ${cycleHtml(FL.mc)}`}`;
+  $('#main').innerHTML = flCatHtml();
 }
 document.addEventListener('click', async e => {
   if(S.view!=='flow') return; const t = e.target.closest('button,.fl-step[data-flgo]'); if(!t) return;
   if(t.classList.contains('fl-step') && matchMedia('(hover: none)').matches && !t.dataset.tap){ document.querySelectorAll('.fl-step[data-tap]').forEach(x=>delete x.dataset.tap); t.dataset.tap = '1'; t.focus(); return; } // на телефоне: 1-е нажатие — подсказка, 2-е — переход
+  if(t.dataset.flpo) PO.mode = t.dataset.flpo;
   if(t.dataset.fldays){ FL.days = +t.dataset.fldays; render(); await loadFlow(); render(); }
   else if(t.dataset.flgo){ const b = document.querySelector(`nav button[data-view="${t.dataset.flgo}"]`); if(t.dataset.flan) S.anMode = t.dataset.flan; S.view = t.dataset.flgo; const g = groupOf(S.view); (S.lastView ||= {})[g[0]] = S.view; render(); scrollTo(0,0);
     if(S.view==='po'){ await loadPo(); render(); } else if(S.view==='wh'){ if(!S.wmode) S.wmode=whModes()[0][0]; await loadWhSide(); render(); } else if(S.view==='site'){ await loadSite(); render(); } else if(S.view==='nom'){ await loadNom(); render(); } else if(S.view==='analytics'){ if(S.anMode==='inv'){ await loadInvAn(); } else { S.an=null; await loadAnalytics(); } render(); } }
