@@ -46,7 +46,7 @@ function storeFilterHtml(){
   const groups = [['all','Все'],['moon','Все MOON'],['sunshine','Все Sunshine'],['Алматы','Алматы'],['Астана','Астана']];
   return `<div class="filters" style="align-items:center">
     ${groups.map(([k,t])=>`<button class="btn small" data-sgroup="${k}">${t}</button>`).join('')}
-    ${S.stores.map(st=>`<label class="chip ${sel.includes(st.id)?'ok':''}" style="cursor:pointer;padding:4px 10px"><input type="checkbox" data-sone="${st.id}" ${sel.includes(st.id)?'checked':''} style="margin-right:4px">${esc(BRAND[st.brand]+' · '+st.address)}</label>`).join('')}
+    ${S.stores.map(st=>`<label class="chip ${sel.includes(st.id)?'ok':''}" style="cursor:pointer;padding:3px 8px" title="${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}"><input type="checkbox" data-sone="${st.id}" ${sel.includes(st.id)?'checked':''} style="margin-right:4px">${esc(BRAND[st.brand]+' '+String(st.address||'').replace(/\s+\d[\d\/\-]*\s*\S?$/,''))}</label>`).join('')}
 </div>`;
 }
 async function onSelChange(){
@@ -575,7 +575,7 @@ function renderShell(){
   renderHeader();
 }
 // вкладки сгруппированы в разделы: внизу — разделы, сверху — вкладки выбранного раздела
-const GROUPS = [['home','✅','Мой день',['day']],['goods','📦','Товары',['flow','wh','po','nom','site','photo']],['analytics','📈','Аналитика',['analytics','profit']],
+const GROUPS = [['home','✅','Мой день',['day']],['goods','📦','Товары',['wh','po','nom','site','photo']],['analytics','📈','Аналитика',['analytics','flow','profit']],
   ['team','👥','Команда',['me','emps','cons','bot','pay','adm','audit','feat']],['kassa','🧾','Чеки',['pos','shifts','cash','sales']],['clients','💳','Клиенты',['promo','content','bonus','certs']]];
 const groupOf = v => GROUPS.find(g => g[3].includes(v)) || GROUPS[0];
 const TAB_PARENT = { site:'po', photo:'nom' };
@@ -1927,7 +1927,7 @@ function nmPathHtml(f){ const C = S.nmPath, cur = (f.fx||{}).path || '';
     <span style="flex:1"></span><button class="btn small" data-nmmatch="1">🔗 Сопоставление с сайтом и 1688</button></div></div>`; }
 function nmFx(f){ const x = { ...(f.fx||{}) }; if(x.arch!=='only') delete x.arch; Object.keys(x).forEach(k => { if(!x[k]) delete x[k]; }); return Object.keys(x).length ? x : null; }
 function nmFxHtml(f){ const x = f.fx || {}, on = Object.keys(x).filter(k => x[k]).length;
-  return `<div class="filters" style="margin-top:6px">${NM_FX.map(([k,t,o])=>`<select data-nmfx="${k}" ${x[k]?'style="border-color:var(--accent);font-weight:600"':''}><option value="">${t}: ${k==='arch'?'без архива':'все'}</option>${o.map(([v,l])=>`<option value="${v}" ${x[k]===v?'selected':''}>${l}</option>`).join('')}</select>`).join('')}${on?'<button class="btn small" id="nm-fx-x">✕ Сбросить фильтры</button>':''}</div>`; }
+  return `<div class="filters nm-fx" style="margin-top:4px;gap:4px">${NM_FX.map(([k,t,o])=>`<select data-nmfx="${k}" style="font-size:12px;padding:3px 6px;min-height:0;height:28px;width:auto${x[k]?';border-color:var(--accent);font-weight:600':''}"><option value="">${t}: ${k==='arch'?'без архива':'все'}</option>${o.map(([v,l])=>`<option value="${v}" ${x[k]===v?'selected':''}>${l}</option>`).join('')}</select>`).join('')}${on?'<button class="btn small" id="nm-fx-x">✕ Сбросить фильтры</button>':''}</div>`; }
 document.addEventListener('change', async e => { const t = e.target; if(S.view!=='nom' || !t.dataset || !t.dataset.nmfx) return; const f = S.nm; (f.fx ||= {})[t.dataset.nmfx] = t.value;
   if(t.dataset.nmfx==='arch') f.arch = !!t.value; f.off = 0; f.data = null; render(); await loadNom(); render(); });
 document.addEventListener('click', async e => { if(S.view!=='nom') return; const pb = e.target.closest('[data-nmpath]'), mb = e.target.closest('[data-nmmatch]');
