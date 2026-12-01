@@ -3703,7 +3703,7 @@ function paHtml(){
   const cats = A ? [...A.reduce((m,p)=>m.set(p.cat,(m.get(p.cat)||0)+1), new Map())].sort((a,b)=>b[1]-a[1]) : [];
   const F = { '':()=>true, low:p=>p.per_day>0 && (p.days_left??0) < 30, out:p=>p.stock<=0 && p.sold>0, dead:p=>p.stock>0 && !(p.sold>0), over:p=>p.per_day>0 && p.days_left>120 };
   let L = A ? A.filter(p => (!PA.cat || p.cat===PA.cat) && (!PA.sup || (PA.sup==='—' ? !p.sup : p.sup===PA.sup)) && F[PA.flt||''](p) && (!q || q.split(/\s+/).every(w => (p.name+' '+p.barcode).toLowerCase().includes(w)))) : null;
-  const key = { sold:p=>+p.sold||0, stock:p=>+p.stock||0, inc:p=>+p.incoming||0, days:p=>p.days_left==null?1e9:+p.days_left, name:p=>p.name, cost:p=>(+p.cost||0)*Math.max(+p.stock||0,0) };
+  const key = { sold:p=>+p.sold||0, stock:p=>+p.stock||0, inc:p=>+p.incoming||0, need:p=>(+p.per_day||0)*30 - Math.max(+p.stock||0,0) - (+p.incoming||0), days:p=>p.days_left==null?1e9:+p.days_left, name:p=>p.name, cost:p=>(+p.cost||0)*Math.max(+p.stock||0,0) };
   if(L){ const f = key[PA.sort]||key.sold; L = [...L].sort((a,b)=>{ const x=f(a), y=f(b); return (x>y?1:x<y?-1:0)*PA.dir; }); }
   const th = (k,t) => `<th><button data-pasort="${k}" style="border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap">${t} ${PA.sort===k?(PA.dir<0?'▼':'▲'):'<span class="meta">↕</span>'}</button></th>`;
   const inPO = id => (PO.d&&PO.d.items||[]).some(i=>i.pid===id);
@@ -3715,7 +3715,7 @@ function paHtml(){
       ${segB('paflt', PA.flt, [['','Все'],['low','Хватит < 30 дн.'],['out','Закончились, но продаются'],['dead','Лежат без продаж'],['over','Запас > 120 дн.']])}</div>
     ${!L?'<div class="empty">Загружаем весь ассортимент…</div>':!L.length?'<div class="empty">Ничего не найдено</div>':`
     <p class="meta">Найдено ${L.length.toLocaleString('ru-RU')} товаров${tot?` · в остатке на ${fmt(tot)} по закупу`:''}</p>
-    <div class="scroll"><table class="mc"><thead><tr><th></th>${th('name','Товар')}${th('sold','Продано '+PA.per+' дн.')}${th('stock','Остаток')}${th('inc','Едет')}${th('days','Хватит на')}${th('cost','Закуп')}<th></th></tr></thead><tbody>
+    <div class="scroll"><table class="mc"><thead><tr><th></th>${th('name','Товар')}${th('sold','Продано '+PA.per+' дн.')}${th('stock','Остаток')}${th('inc','Едет')}${th('days','Хватит на')}${th('cost','Закуп')}${th('need','В заказ')}</tr></thead><tbody>
     ${L.slice(0, PA.lim).map(p=>`<tr><td data-l="">${thumb(p)}</td><td class="mc-t">${pcl(p.id, esc(p.name))}<br><span class="meta">${esc(p.cat)} · ${esc(p.barcode||'')} · ${fmt(p.price)}</span>${p.purchase_url?` · <a href="${esc(p.purchase_url)}" target="_blank" rel="noopener" class="meta">товар у поставщика ↗</a>`:''}${p.sup?`<br><span class="meta">🏪 ${p.sup_url?`<a href="${esc(p.sup_url)}" target="_blank" rel="noopener">${esc(p.sup)} ↗</a>`:esc(p.sup)}</span>`:''}</td>
       <td class="num" data-l="Продано ${PA.per} дн.">${poByStore(p,'sold',p.sold)}${p.per_day>0?`<br><span class="meta">≈ ${(+p.per_day).toLocaleString('ru-RU')}/день</span>`:''}${p.last?`<br><span class="meta">посл. ${dshort(p.last)}</span>`:''}</td>
       <td class="num" data-l="Остаток" ${p.stock<=0?'style="color:var(--bad)"':''}>${poByStore(p,'stock',p.stock)}</td><td class="num" data-l="Едет">${p.incoming||'—'}</td>
