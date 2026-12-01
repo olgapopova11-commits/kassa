@@ -3859,7 +3859,7 @@ function supHtml(){ let body = '';
 function renderPo(){
   const modes = [['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Идеи и тренды'],['tracks','🚚 Треки карго']].filter(([k])=>poEdit() || k!=='new');
   if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
-  const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px">${poEdit()?`<label class="btn small" style="cursor:pointer">⬆ Загрузить заказы: 1688 или Alibaba (Excel)<input type="file" id="po-1688" accept=".xlsx,.xls,.csv" hidden></label>`:''}</span></div>
+  const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px"></span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
   <div class="seg" style="display:inline-flex;margin-bottom:10px;flex-wrap:wrap">${modes.map(([k,v])=>`<button data-pomode="${k}" aria-pressed="${PO.mode===k||(k==='suggest'&&PO.mode==='all')}">${v}</button>`).join('')}${tabHas('site')?'<button data-goview="site" aria-pressed="false">🔗 Связи: закуп → товар → сайт</button>':''}</div>`;
   let body = '';
