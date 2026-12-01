@@ -2496,7 +2496,9 @@ function renderChain(){
       <div class="meta">${kind==='s'?(x.site==='moon'?'MOON':'Sunshine'):(x.refs>1?x.refs+' позиции · заказы №':'заказ №')+x.order_no}${x.url?` · <a href="${esc(x.url)}" target="_blank" rel="noopener">открыть</a>`:''}</div>
       <span class="row" style="gap:4px;justify-content:flex-start;margin-top:4px"><button class="btn small primary" data-pmok="${kind}:${x.ref}:${pid}">✅ Связать</button><button class="btn small" data-pmno="${kind}:${x.ref}">✖ Не он</button></span>`);
   const buyCol = p => {
-    const B = (p.buys||[]).map(x => box(x.photo, `<div class="meta">✓ закуп</div><div style="max-height:2.6em;overflow:hidden">${esc(noZh(x.title)||'')}</div><div class="meta">заказ №${esc(String(x.order_no||''))}${x.url?` · <a href="${esc(x.url)}" target="_blank" rel="noopener">1688</a>`:''}</div>${x.chk?`<br><span class="chip" style="background:#c0392b;color:#fff">⚠️ фото не совпало — проверь</span><br><button class="btn small primary" style="margin-top:4px" data-bchkok="${x.id}:${p.id}">✅ Верно</button> `:''}<button class="btn small" style="margin-top:4px" data-pmun="c:${x.id}">🗑 Отвязать</button>`)).join('');
+    const BG = []; (p.buys||[]).forEach(x => { const k = x.url || noZh(x.title) || x.id; const g = BG.find(g=>g.k===k); if(g) g.L.push(x); else BG.push({ k, L:[x] }); });
+    const B = BG.map(({L}) => { const x = L.find(y=>y.chk) || L[0], nos = [...new Set(L.map(y=>y.order_no).filter(Boolean))];
+      return box(x.photo, `<div class="meta">✓ закуп</div><div style="max-height:2.6em;overflow:hidden">${esc(noZh(x.title)||'')}</div><div class="meta">${nos.length>1?'заказов: '+nos.length+' (последний №'+esc(String(nos[0]))+')':'заказ №'+esc(String(nos[0]||''))}${x.url?` · <a href="${esc(x.url)}" target="_blank" rel="noopener">1688</a>`:''}</div>${x.chk?`<br><span class="chip" style="background:#c0392b;color:#fff">⚠️ фото не совпало — проверь</span><br><button class="btn small primary" style="margin-top:4px" data-bchkok="${x.id}:${p.id}">✅ Верно</button> `:''}<button class="btn small" style="margin-top:4px" data-pmun="c:${L.map(y=>y.id).join(',')}">🗑 Отвязать</button>`); }).join('');
     const U = !B && p.purchase_url ? `<div class="meta">✓ <a href="${esc(p.purchase_url)}" target="_blank" rel="noopener">ссылка на закуп</a></div>` : '';
     const S2 = (p.cs||[]).map(x => sug('c', x, p.id)).join('');
     const SUP = p.sup ? `<div class="meta">✓ поставщик: ${esc(p.sup)}</div>` : '';
@@ -4682,7 +4684,7 @@ document.addEventListener('click', async e => {
   else if(d.pmsok){ const [st, uid, pid] = d.pmsok.split(':'); t.disabled = true; const { error } = await sb.rpc('site_link_set', { p_site:st, p_uid:+uid, p_product:pid, p_status:'confirmed' });
     if(error){ t.disabled=false; return toast(errText(error)); } toast('Подтверждено'); await loadPo(); render(); }
   else if(d.pmun){ const a = d.pmun.split(':'); t.disabled = true;
-    const { error } = a[0]==='s' ? await sb.rpc('site_link_set', { p_site:a[1], p_uid:+a[2], p_product:null, p_status:'rejected' }) : await sb.rpc('po_unlink_item', { p_item:a[1] });
+    const { error } = a[0]==='s' ? await sb.rpc('site_link_set', { p_site:a[1], p_uid:+a[2], p_product:null, p_status:'rejected' }) : await (async () => { let r = {}; for(const id of a[1].split(',')){ r = await sb.rpc('po_unlink_item', { p_item:id }); if(r.error) break; } return r; })();
     if(error){ t.disabled=false; return toast(errText(error)); } toast('Отвязано'); await loadPo(); render(); }
   else if(d.pmok||d.pmno){ const [k, ref, pid] = (d.pmok||d.pmno).split(':'); t.disabled = true;
     let data, error;
