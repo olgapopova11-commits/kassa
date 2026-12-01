@@ -3807,7 +3807,7 @@ document.addEventListener('toggle', e => { const el = e.target; if(el && el.data
 function poByStore(p, k, total){ const B = p.by_store || {}, ids = Object.keys(B); if(!ids.length) return `${total}`;
   return `<span class="nm-st" tabindex="0">${total}<span class="nm-st-pop">${S.allStores.filter(st=>B[st.id]).map(st=>{ const b = B[st.id]; return `<span class="row" style="gap:12px"><span>${esc(BRAND[st.brand]+' · '+st.address)}</span><span class="num">остаток <b>${+b.stock||0}</b> · продано <b>${+b.sold||0}</b></span></span>`; }).join('')}</span></span>`; }
 const PO_H = (location.hash.match(/^#po\/([a-z]+)(?:\/([a-z]+))?/)||[]);
-const PO = { mode:(['new','suggest','all','ideas','sup','an','match','tracks'].includes(PO_H[1])?PO_H[1]:'orders'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
+const PO = { mode:(['new','suggest','all','ideas','sup','an','match','tracks','flow'].includes(PO_H[1])?PO_H[1]:'orders'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
 const PO_ST = { ordered:['warn','заказано'], transit:['warn','в пути'], received:['ok','получено'], cancelled:['zero','отменён'] };
 const poNew = () => ({ supplier:'', store:S.store, eta:'', cargo:'', note:'', items:[], cur:'CNY', rate:'', pct:10 });
 const CUR = { KZT:'₸', CNY:'¥', USD:'$', RUB:'₽' };
@@ -3830,6 +3830,7 @@ async function loadPo(){
   if(PO.mode==='all'){ const k = [PA.brand, PA.per].join('|'); PA.list = null; const { data, error } = await sb.rpc('po_stock_all', { p_brand:PA.brand||null, p_sales_days:PA.per||30 }); if(error) toast(errText(error)); if(k===[PA.brand, PA.per].join('|')) PA.list = data||[]; }
   if(PO.mode==='ideas') await piLoad();
   if(PO.mode==='tracks') await trkLoad();
+  if(PO.mode==='flow') await afLoad();
   if(PO.mode==='match' && (PO.mscope||'prod')==='prod' && PO.mneed==='charms'){ const { data, error } = await sb.rpc('charm_buy_list', { p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.clist = (data&&data.rows)||[]; PO.cn = data&&data.n; }
   else if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ sb.rpc('charm_buy_list', { p_limit: 0 }).then(({data}) => { if(data){ PO.cn = data.n; } }); const { data, error } = await sb.rpc('match_by_product', { p_need: PO.mneed||'all', p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.plist = (data&&data.rows)||[]; PO.pn = (data&&data.n)||{}; }
   else if(PO.mode==='match'){ const site = PO.mscope==='site'; const { data, error } = site ? await sb.rpc('site_match_list', { p_limit: 60 }) : await sb.rpc('po_match_list', { p_scope: PO.mscope||'transit', p_limit: 60 }); if(error) toast(errText(error));
@@ -3860,7 +3861,7 @@ function supHtml(){ let body = '';
       ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
     return body; }
 function renderPo(){
-  const modes = [['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Идеи и тренды'],['tracks','🚚 Треки карго']].filter(([k])=>poEdit() || k!=='new');
+  const modes = [['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Идеи и тренды'],['tracks','🚚 Треки карго']].filter(([k])=>poEdit() || k!=='new');
   if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px">${poEdit()?`<label class="btn small" style="cursor:pointer">⬆ Загрузить заказы: 1688 или Alibaba (Excel)<input type="file" id="po-1688" accept=".xlsx,.xls,.csv" hidden></label>`:''}</span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
@@ -3936,6 +3937,7 @@ function renderPo(){
   if(PO.mode==='all') body = paHtml();
   if(PO.mode==='ideas') body = piHtml();
   if(PO.mode==='tracks') body = trkHtml();
+  if(PO.mode==='flow') body = afHtml();
   if(PO.mode==='suggest'){
     const A = PO.sug, q = (PO.sq||'').trim().toLowerCase(), cat = '';
     const cats = A ? [...A.reduce((m,p)=>m.set(p.cat,(m.get(p.cat)||0)+1), new Map())].sort((a,b)=>b[1]-a[1]) : [];
@@ -4038,6 +4040,50 @@ document.addEventListener('click', async e => { if(!trkOn()) return;
 document.addEventListener('keydown', async e => { if(!trkOn() || e.key!=='Enter') return;
   if(e.target.id==='trk-scan'){ e.preventDefault(); await trkScan(e.target.value); }
   else if(e.target.id==='trk-q'){ e.preventDefault(); TRK.q = e.target.value; await trkLoad(); render(); } });
+
+/* ---------- приёмка посылок: Наташа (сверка, карточки, бренд) → Анна (название, цена, этикетки) → раскладка по магазинам → магазины подтверждают ---------- */
+const AF = { list:null, ed:{} };
+async function afLoad(){ const { data, error } = await sb.rpc('arrival_flow'); if(error) toast(errText(error)); AF.list = data||[]; }
+const afBad = n => !n || n==='Без названия' || /[一-鿿]/.test(n);
+function afStage(o){ return o.unlinked>0 ? 1 : (o.noname>0 || o.noprice>0) ? 2 : 3; }
+function afHtml(){
+  const L = AF.list; if(L===null) return '<p class="meta">Загрузка…</p>';
+  const st = [0,0,0,0]; L.forEach(o => st[afStage(o)]++);
+  const step = (n,who,what) => `<div class="card" style="flex:1;min-width:150px;padding:8px 10px"><b>${n}. ${who}</b><br><span class="meta">${what}</span><br><b>${st[n]}</b> <span class="meta">заказ(ов)</span></div>`;
+  const card = o => { const s = afStage(o), it = o.items||[], units = it.reduce((a,i)=>a+i.qty,0);
+    const chip = s===1 ? '<span class="chip warn">1 · Наташа: сверить и создать карточки</span>' : s===2 ? '<span class="chip warn">2 · Анна: название и цена</span>' : '<span class="chip ok">3 · Этикетки и раскладка по магазинам</span>';
+    let body = '';
+    if(s===1) body = `<div class="meta">Откройте коробку, сверьте с заказом 1688 (чего не хватает — напишите поставщику), для новых товаров создайте карточку: фото, категория, бренд MOON / Sunshine. Без карточки: ${o.unlinked} поз.</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start">${it.filter(i=>!i.product_id).slice(0,8).map(i=>`<span class="chip">${i.photo?`<img src="${esc(i.photo)}" alt="" style="width:22px;height:22px;object-fit:cover;border-radius:4px;vertical-align:middle"> `:''}${esc((i.title_ru||'товар').slice(0,30))} × ${i.qty}</span>`).join('')}</div>
+      <button class="btn small primary" data-flopen="${o.id}">Открыть заказ для сверки и карточек</button>`;
+    else if(s===2) body = `<div class="meta">Анна: дайте название и розничную цену — после этого можно печатать этикетки.</div>
+      ${it.filter(i=>i.product_id && (afBad(i.name) || !(+i.price>0))).map(i=>{ const e = AF.ed[i.product_id] || {}; return `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start;align-items:center">
+        ${i.photo?`<img src="${esc(i.photo)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">`:''}
+        <span class="chip">${i.brand==='moon'?'MOON':i.brand==='sunshine'?'Sunshine':'оба'}</span>
+        <input data-flname="${i.product_id}" placeholder="Название" value="${esc(e.n ?? (afBad(i.name)?'':i.name))}" style="flex:1;min-width:160px">
+        <input data-flprice="${i.product_id}" type="number" min="0" inputmode="numeric" placeholder="Цена ₸" value="${esc(e.p ?? (+i.price>0?i.price:''))}" style="width:100px">
+        <button class="btn small primary" data-flsave="${i.product_id}">Сохранить</button><span class="meta">× ${i.qty}</span></div>`; }).join('')}`;
+    else body = `<div class="meta">Всё названо и с ценами. Напечатайте этикетки (${units} шт.), затем разложите по магазинам — товар уйдёт «в пути», магазины пересчитают и подтвердят.</div>
+      <div class="row" style="gap:6px;justify-content:flex-start;flex-wrap:wrap"><button class="btn small" data-labels='${esc(JSON.stringify(it.filter(i=>i.product_id).map(i=>({n:i.name,b:i.barcode,p:+i.price,q:i.qty}))))}'>🏷 Этикетки (${units} шт.)</button>
+      <button class="btn small primary" data-flrcv="${o.id}">Разложить по магазинам →</button></div>`;
+    return `<div class="card stack" style="gap:6px;margin-bottom:8px"><div class="row" style="gap:8px;flex-wrap:wrap;justify-content:flex-start"><b>Заказ №${esc(o.number)}</b>${o.ext_no?`<span class="meta">Китай №${esc(o.ext_no)}</span>`:''}<span class="meta">${esc(o.supplier||'')}</span><span class="meta">📦 посылка в Алматы с ${dshort(o.arrived)} · трек ${esc(o.track)}</span>${chip}</div>${body}</div>`; };
+  return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">${step(1,'Наташа','сверка с заказом, карточки, фото, категория, MOON / Sunshine')}${step(2,'Анна','название и розничная цена, этикетки')}${step(3,'Раскладка','по магазинам MOON и Sunshine → магазины подтверждают приёмку')}</div>
+    ${L.length ? [1,2,3].map(n => L.filter(o=>afStage(o)===n).map(card).join('')).join('') : '<p class="meta">Пришедших и не разобранных посылок нет. Посылка появится здесь, когда её трек отсканируют в «Треках карго».</p>'}`;
+}
+async function afGoOrder(id, rcv){
+  const o = (AF.list||[]).find(x=>x.id===id); if(!o) return;
+  PO.mode = 'orders'; PO.filter = 'all'; PO.oq = String(o.number); PO.openO = PO.openO || {}; PO.openO[id] = true; PO.list = null; render(); await loadPo();
+  if(rcv){ const x = (PO.list||[]).find(z=>z.id===id); if(x) PO.rcv = { id, rate: x.currency!=='KZT' ? (+x.rate_now||+x.rate||'') : 1, qty:{} }; }
+  render();
+}
+document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const b = e.target.closest && e.target.closest('[data-flopen],[data-flrcv],[data-flsave]'); if(!b) return;
+  if(b.dataset.flopen) return afGoOrder(b.dataset.flopen, false);
+  if(b.dataset.flrcv) return afGoOrder(b.dataset.flrcv, true);
+  const id = b.dataset.flsave, n = (document.querySelector(`[data-flname="${id}"]`)||{}).value||'', pr = +((document.querySelector(`[data-flprice="${id}"]`)||{}).value||0);
+  if(!n.trim() || afBad(n.trim())) return toast('Напишите название по-русски'); if(!(pr>0)) return toast('Укажите розничную цену');
+  b.disabled = true; const { error } = await sb.rpc('product_name_price', { p_id:id, p_name:n.trim(), p_price:pr }); if(error){ b.disabled = false; return toast(errText(error)); }
+  delete AF.ed[id]; toast('Сохранено'); await afLoad(); render(); });
+document.addEventListener('input', e => { const d = e.target.dataset; if(!d) return; if(d.flname){ (AF.ed[d.flname] ||= {}).n = e.target.value; } if(d.flprice){ (AF.ed[d.flprice] ||= {}).p = e.target.value; } });
 
 /* ---------- рентабельность ---------- */
 const PF = { per:'month', from:'', to:'', data:null, costs:null, add:{ store:'', month:new Date().toISOString().slice(0,7), cat:'Аренда', amount:'', note:'' } };
