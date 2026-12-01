@@ -240,6 +240,8 @@ h2{color:#4a3230}
 /* ---------- бренды: луна (MOON) и солнце (Sunshine) ---------- */
 :root{ --moon:#a99be8; --moon-soft:#efecfb; --sunc:#f5b830; --sun-soft:#fff3d6; }
 body{background:radial-gradient(900px 500px at 105% -10%, rgba(247,194,122,.28), transparent 60%), radial-gradient(800px 500px at -10% 110%, rgba(169,155,232,.16), transparent 60%), var(--bg);background-attachment:fixed}
+#thumb-pv{position:fixed;z-index:9999;width:min(320px,70vw);max-height:70vh;object-fit:contain;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.35);background:var(--surface,#fff);pointer-events:none;display:none}
+img.thumb{-webkit-touch-callout:none}
 .thumb.br-moon{box-shadow:none;outline:3px solid var(--moon);outline-offset:1px}
 .thumb.br-sun{box-shadow:none;outline:3px solid var(--sunc);outline-offset:1px}
 .thumb.br-both{outline:3px solid var(--sunc);outline-offset:1px;box-shadow:0 0 0 7px var(--moon)}
