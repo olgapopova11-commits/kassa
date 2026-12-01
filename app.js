@@ -5439,7 +5439,7 @@ const noZh = t => t && !/[\u4e00-\u9fff]/.test(t) ? t : '';
 const poSpec = i => { const sp = i.spec||''; if(!sp) return ''; if(!/[\u4e00-\u9fff]/.test(sp)) return sp; const c = colorRu(sp), n = (sp.match(/\d+(\.\d+)?\s*(号|cm|mm|码)?/)||[])[0]; return [c, n&&n.replace('号',' размер').replace('码',' размер')].filter(Boolean).join(', '); };
 const poSupplier = o => noZh(o.supplier_ru) || noZh(o.supplier) || (o.source==='1688' ? 'Китай' : o.source==='alibaba' ? 'Alibaba' : 'поставщик не указан');
 function poItemRow(o, i){
-  const cur = CUR[o.currency||'KZT'] || '₸', open = ['ordered','transit'].includes(o.status), canLink = open && (poEdit() || (isBoss() && !isViewer()));
+  const cur = CUR[o.currency||'KZT'] || '₸', open = ['ordered','transit'].includes(o.status), canLink = (open || o.status==='received') && (poEdit() || (isBoss() && !isViewer()));
   const lnk = PO.lnk && PO.lnk.item===i.item_id;
   const cands = !i.product_id && canLink ? (i.candidates||[]) : [];
   return `<tr><td data-l="">${thumb(i)}</td><td class="mc-t">${i.product_id?`<b>${esc(i.name)}</b><br><span class="meta num">${esc(i.barcode||'')}</span>`:`<span class="chip zero">не связан</span> <b>${esc(noZh(i.title_ru)||'товар из Китая')}</b>`}
