@@ -619,3 +619,7 @@ nav.tabs:has(.more-sheet){-webkit-transform:none;transform:none}
 .st-c0{--stc:#ff9f0a}.st-c1{--stc:#0a84ff}.st-c2{--stc:#30d158}.st-c3{--stc:#bf5af2}
 .st-card.st-tot{--stc:#64d2ff;border-width:1.5px 1.5px 1.5px 5px}
 @media (max-width:600px){.st-r{grid-template-columns:minmax(0,1fr) auto 82px;gap:8px;padding:8px 10px}.st-cap{padding:0 10px 0 14px}.st-card .st-h .st-n{font-size:15px}}
+/* переключатели режимов не переносятся в «облако», а листаются вбок одной строкой */
+.seg{max-width:100%;overflow-x:auto;flex-wrap:nowrap!important;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.seg::-webkit-scrollbar{display:none}
+.seg button{white-space:nowrap;flex:0 0 auto}
