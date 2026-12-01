@@ -33,7 +33,9 @@ const isViewer = () => S.me && ['viewer','accountant'].includes(S.me.role);
 const canEdit = st => { const m = S.me; if(!m) return false; if(m.role==='owner') return true; if(m.role==='viewer') return false;
   if(m.role==='manager') return !m.store_ids || !m.store_ids.length || m.store_ids.includes(+st); return (m.store_ids||[]).includes(+st); };
 const store = () => S.allStores.find(s => s.id === S.store) || {};
-const storeName = id => { const s = S.allStores.find(x=>x.id===id); return s ? `${BRAND[s.brand]} · ${s.address}` : '—'; };
+// в названиях магазинов — бренд и улица, без номера дома: «Sunshine Гагарина»
+const street = a => String(a||'').replace(/\s*\d[\d\/\-а-яa-z]*\s*$/i,'').trim() || String(a||'');
+const storeName = id => { const s = S.allStores.find(x=>x.id===id); return s ? `${BRAND[s.brand]} ${street(s.address)}` : '—'; };
 const multiStore = () => isBoss() || (S.me && S.me.role==='purchaser');  // закуп смотрит аналитику по всей сети
 function selStores(){
   if(!multiStore()) return [S.store];
@@ -82,10 +84,10 @@ const thumbUrl = u => /\/product-photos\/base\//.test(u) ? u.replace('/product-p
   document.addEventListener('scroll', hide, true);
 })();
 // выпадающий список магазинов с галочками
-const shortStore = id => { const s = S.allStores.find(x=>x.id===id); return s ? s.address : '—'; };
+const shortStore = id => { const s = S.allStores.find(x=>x.id===id); return s ? street(s.address) : '—'; };
 const ddSummary = ids => !ids.length ? 'не выбраны' : ids.length===S.allStores.length ? 'все магазины' : ids.slice(0,2).map(shortStore).join(', ') + (ids.length>2 ? ' +' + (ids.length-2) : '');
 function storesDD(ids, attr){
-  return `<details class="dd"><summary>${esc(ddSummary(ids))}</summary><div class="dd-panel">${S.allStores.map(st=>`<label><input type="checkbox" ${attr(st.id)} ${ids.includes(st.id)?'checked':''}> ${esc(BRAND[st.brand]+' · '+st.address)}</label>`).join('')}</div></details>`;
+  return `<details class="dd"><summary>${esc(ddSummary(ids))}</summary><div class="dd-panel">${S.allStores.map(st=>`<label><input type="checkbox" ${attr(st.id)} ${ids.includes(st.id)?'checked':''}> ${esc(BRAND[st.brand]+' '+street(st.address))}</label>`).join('')}</div></details>`;
 }
 document.addEventListener('click', e => { document.querySelectorAll('details.dd[open]').forEach(d => { if(!d.contains(e.target)) d.removeAttribute('open'); }); });
 /* ---------- анимации загрузки: 12 сценок из жизни магазина в мягком рисованном стиле, каждый раз случайная ---------- */
@@ -614,7 +616,7 @@ function renderStoreBar(kassa){
     if(multiStore() && STORE_MULTI.includes(S.view)){ const sel = selStores(), all = sel.length===S.stores.length;
       h = storeFilterHtml(); }   // один выбор магазинов: сразу чипы, без отдельной кнопки-списка
     else if(!multiStore() && STORE_ONE.includes(S.view))  // у закупа «Мой день» по всей сети — выбор магазина не нужен
-      h = `<label class="store-pick"><span class="meta">Магазин</span><select id="gstore-sel" aria-label="Магазин">${S.stores.map(s=>`<option value="${s.id}" ${s.id===S.store?'selected':''}>${esc(BRAND[s.brand]+' · '+s.address)}</option>`).join('')}</select></label>`;
+      h = `<label class="store-pick"><span class="meta">Магазин</span><select id="gstore-sel" aria-label="Магазин">${S.stores.map(s=>`<option value="${s.id}" ${s.id===S.store?'selected':''}>${esc(BRAND[s.brand]+' '+street(s.address))}</option>`).join('')}</select></label>`;
   }
   setHtml(el, h); el.hidden = !h;
 }
@@ -714,7 +716,7 @@ function renderPos(){
      <div class="list">${S.found.length ? S.found.map(p=>{ const s = S.stock[p.id]||{}; const here = s[S.store] ?? null;
         return `<button class="prod" data-add="${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}${p.sku?' · '+esc(p.sku):''}</span><br>
           ${here===null?'<span class="chip">остаток…</span>':`<span class="chip ${here>0?'ok':'zero'}">здесь: ${here}</span>`}
-          ${Object.entries(s).filter(([k,v])=>+k!==S.store&&v>0).slice(0,4).map(([k,v])=>`<span class="chip">${esc((S.allStores.find(x=>x.id==k)||{}).address||k)}: ${v}</span>`).join('')}</span>
+          ${Object.entries(s).filter(([k,v])=>+k!==S.store&&v>0).slice(0,4).map(([k,v])=>`<span class="chip">${esc(street((S.allStores.find(x=>x.id==k)||{}).address)||k)}: ${v}</span>`).join('')}</span>
           <span class="price num">${fmt(p.price)}</span></button>`}).join('') : `<div class="empty">${S.q?'Ничего не найдено':'Отсканируйте штрихкод или введите название'}</div>`}</div>
    </div>
    <div class="card stack">
@@ -1095,7 +1097,7 @@ async function tcLoad(){
   TC.data = data; TC.sel = {}; TC.qty = {};
 }
 const tcKey = (p, m) => p.id+'|'+m.from+'|'+m.to;
-const tcShort = id => { const st = S.allStores.find(x=>x.id===+id); return st ? (st.brand==='moon'?'MOON ':'')+st.address : '№'+id; };
+const tcShort = id => { const st = S.allStores.find(x=>x.id===+id); return st ? (st.brand==='moon'?'MOON ':'')+street(st.address) : '№'+id; };
 function tcSelected(){ const out = []; for(const p of (TC.data&&TC.data.products)||[]) for(const m of p.moves||[]){ const k = tcKey(p, m); if(TC.sel[k]===false) continue; const q = TC.qty[k]!=null ? +TC.qty[k] : m.qty; if(q>0) out.push({ p, m, k, q }); } return out; }
 function tcHtml(){
   const D = TC.data, seg = (k, cur, arr) => `<div class="seg">${arr.map(([v,t])=>`<button data-${k}="${v}" aria-pressed="${String(cur)===String(v)}">${t}</button>`).join('')}</div>`;
@@ -1365,7 +1367,7 @@ function renderCerts(){
     <h2>Сертификаты</h2>
     <div class="filters"><input id="cc" style="flex:1" placeholder="Проверить номер сертификата"><button class="btn" id="cc-go">Проверить</button></div>
     <div class="filters">${[['active','Действующие'],['expired','Истёкшие'],['used','Использованные'],['review','⚠ Сомнительные'],['all','Все']].map(([k,v])=>`<button class="btn small ${S.cf.st===k?'primary':''}" data-cfst="${k}">${v}</button>`).join('')}
-      <select id="cf-store"><option value="">Все магазины</option>${S.allStores.map(st=>`<option value="${st.id}" ${String(S.cf.store)===String(st.id)?'selected':''}>${esc(BRAND[st.brand]+' · '+st.address)}</option>`).join('')}</select>
+      <select id="cf-store"><option value="">Все магазины</option>${S.allStores.map(st=>`<option value="${st.id}" ${String(S.cf.store)===String(st.id)?'selected':''}>${esc(BRAND[st.brand]+' '+street(st.address))}</option>`).join('')}</select>
       <input id="cf-q" placeholder="Номер, телефон, имя" value="${esc(S.cf.q)}" style="flex:1;min-width:140px"></div>
     <p class="meta">Показано: ${S.certs.length}${S.certs.length===300?' (первые 300 — уточните поиск)':''}. Старые сертификаты перенесены из Google-таблицы; срок действия — 6 месяцев от даты покупки.</p>
     ${S.certs.length?`<div class="scroll"><table><thead><tr><th>Номер</th><th>Номинал / остаток</th><th>Статус</th><th>Продан</th><th>Кто купил → кому</th><th>Где использован</th></tr></thead><tbody>
@@ -1989,7 +1991,7 @@ function renderNom(){
       <td class="num" data-l="Штрихкод">${esc(p.barcode)}${p.sku?'<br><span class="meta">арт. '+esc(p.sku)+'</span>':''}</td>
       <td class="num" data-l="Закуп">${p.cost!=null&&p.cost!==''?fmt(p.cost):'<span class="meta">—</span>'}</td>
       <td class="num" data-l="Цена">${+p.price>0?fmt(p.price):p.is_service?'<span class="meta">сумма при продаже</span>':'<span class="chip warn">нет цены</span>'}</td>
-      <td class="num" data-l="Остаток"><span class="nm-st" tabindex="0">${p.stock>0?'<span class="chip ok">есть '+p.stock+'</span>':'<span class="chip zero">нет</span>'}<span class="nm-st-pop">${S.allStores.map(st=>{ const q = +((p.by_store||{})[st.id]||0); return `<span class="row" style="gap:12px;${q?'':'opacity:.5'}"><span>${esc(BRAND[st.brand]+' · '+st.address)}</span><b class="num">${q}</b></span>`; }).join('')}</span></span>${inc&&((inc.ordered||0)+(inc.transit||0))?`<br><span class="meta">заказано ${(inc.ordered||0)+(inc.transit||0)}</span>`:''}</td>
+      <td class="num" data-l="Остаток"><span class="nm-st" tabindex="0">${p.stock>0?'<span class="chip ok">есть '+p.stock+'</span>':'<span class="chip zero">нет</span>'}<span class="nm-st-pop">${S.allStores.map(st=>{ const q = +((p.by_store||{})[st.id]||0); return `<span class="row" style="gap:12px;${q?'':'opacity:.5'}"><span>${esc(BRAND[st.brand]+' '+street(st.address))}</span><b class="num">${q}</b></span>`; }).join('')}</span></span>${inc&&((inc.ordered||0)+(inc.transit||0))?`<br><span class="meta">заказано ${(inc.ordered||0)+(inc.transit||0)}</span>`:''}</td>
       <td class="num" data-l="Продано 60 дн">${+p.sold60>0?p.sold60:'<span class="meta">—</span>'}</td>
       <td data-l="Путь" style="white-space:nowrap">${p.is_group?'<span class="meta">не для сайта</span>':L.length?['moon','sunshine'].map(sk=>{ const X = L.filter(x=>x.site===sk); return X.length ? `<a href="${esc(X[0].url)}" target="_blank" rel="noopener">${sk==='moon'?'MOON':'Sunshine'}</a>${X.length>1?` <span class="meta">· ${X.length} карточек</span>`:''}${X.some(x=>x.status==='review')?' <span class="meta">(не проверено)</span>':''}` : ''; }).filter(Boolean).join('<br>'):'<span class="chip warn">🌐 нет на сайте</span>'}${p.is_group||p.is_service?'':`<br>${p.has_buy?(p.purchase_url?`<a href="${esc(p.purchase_url)}" target="_blank" rel="noopener">🇨🇳 закуп</a>`:'<span class="meta">🇨🇳 закуп ✓</span>'):'<span class="chip warn">🇨🇳 нет закупа</span>'}`}${+p.sug>0?`<br><a href="#po/match" class="meta" data-nmmatch="1">💡 подсказок: ${p.sug}</a>`:''}</td></tr>`; }).join('') || `<tr><td colspan="${nmCanEdit()?9:8}" class="empty">Ничего не найдено</td></tr>`}</tbody></table></div>
     ${nmPagerHtml(f, D)}`}`;
@@ -2068,10 +2070,10 @@ function nmCardHtml(e, f, op){
   const R = C.row || {}, by = R.by_store || {}, inc = C.incoming || {}, Sa = C.sales || {}, M = C.moves || [], P = C.po;
   const tot = Object.values(by).reduce((a,v)=>a+(+v||0),0), way = (+inc.ordered||0) + (+inc.transit||0);
   const dt = v => v ? new Date(v).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
-  const stN = id => { const st = S.allStores.find(x=>x.id===+id); return st ? BRAND[st.brand]+' · '+st.address : 'магазин '+id; };
+  const stN = id => { const st = S.allStores.find(x=>x.id===+id); return st ? BRAND[st.brand]+' '+street(st.address) : 'магазин '+id; };
   const PST = { draft:'черновик', ordered:'заказан', transit:'в пути' };
   return `<details class="cust" data-nmdet="cstk" ${(op.cstk ?? true)?'open':''}><summary style="cursor:pointer"><b>📦 Остатки по магазинам</b> <span class="meta">— всего ${tot}${way?` · едет ${way} (заказано ${+inc.ordered||0}, в пути ${+inc.transit||0})`:''}</span></summary>
-      <div class="pc-g" style="margin-top:6px">${S.allStores.map(st=>{ const q = +(by[st.id]||0); return `<div style="${q?'':'opacity:.5'}"><span class="pc-l">${esc(BRAND[st.brand]+' · '+st.address)}</span><b class="num" style="${q<0?'color:var(--bad)':''}">${q}</b></div>`; }).join('')}</div></details>
+      <div class="pc-g" style="margin-top:6px">${S.allStores.map(st=>{ const q = +(by[st.id]||0); return `<div style="${q?'':'opacity:.5'}"><span class="pc-l">${esc(BRAND[st.brand]+' '+street(st.address))}</span><b class="num" style="${q<0?'color:var(--bad)':''}">${q}</b></div>`; }).join('')}</div></details>
     <details class="cust" data-nmdet="csal" ${(op.csal ?? !!+Sa.q90)?'open':''}><summary style="cursor:pointer"><b>💰 Продажи</b> <span class="meta">— 30 дн.: ${+Sa.q30||0} шт. на ${fmt(Sa.s30||0)} · 90 дн.: ${+Sa.q90||0} шт. на ${fmt(Sa.s90||0)} · последняя: ${Sa.last?dt(Sa.last):'не продавался'}</span></summary>
       ${(Sa.by_store||[]).length?`<div class="scroll" style="margin-top:6px"><table class="mc"><thead><tr><th>Магазин</th><th>30 дн.</th><th>90 дн.</th></tr></thead><tbody>
         ${Sa.by_store.map(b=>`<tr><td class="mc-t">${esc(stN(b.store))}</td><td class="num" data-l="30 дн.">${+b.q30} шт. · ${fmt(b.s30)}</td><td class="num" data-l="90 дн.">${+b.q90} шт. · ${fmt(b.s90)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="meta" style="margin-top:6px">За 90 дней продаж не было.</div>'}</details>
@@ -2766,7 +2768,7 @@ function wuSrvLine(){ const v = WU.srv; if(!v) return '';
 /* Wipon — одна кнопка и одна галочка: «Все данные получены» / «Получены не все» + причина простыми словами */
 function wuState(){ const v = WU.srv; if(!v) return null;
   const hm = t => t ? new Date(t).toLocaleString('ru-RU',{ day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:'Asia/Almaty' }) : '—';
-  const sn = ids => (ids||[]).map(i => { const x = S.allStores.find(s => s.id===i); return x ? (BRAND[x.brand]||'')+' '+x.address : ''; }).filter(Boolean).join(', ');
+  const sn = ids => (ids||[]).map(i => { const x = S.allStores.find(s => s.id===i); return x ? (BRAND[x.brand]||'')+' '+street(x.address) : ''; }).filter(Boolean).join(', ');
   const why = []; let bm = false;
   if(v.expired || !v.active){ why.push(v.set_at ? 'Сеанс Wipon закончился — нажмите закладку в Wipon' : 'Wipon не подключён — нажмите закладку в Wipon'); bm = true; }
   else {
@@ -2909,7 +2911,7 @@ function wiponUpHtml(kind){
   const allAt = S.allStores.map(x=>last(x.id)&&last(x.id).at).filter(Boolean).sort();
   return `<details class="card" style="margin-bottom:10px" ${WU.open===kind?'open':''} data-wuopen="${kind}"><summary><b>⬆ ${kind==='sales'?'Загрузить продажи из Wipon':'Обновить остатки из Wipon'}</b> <span class="meta">— последняя загрузка: ${allAt.length?wuDt(allAt[allAt.length-1]):'—'}</span></summary>
     <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Магазин</th><th>Последняя загрузка</th>${kind==='sales'?'<th>Продажи в Silver по</th>':''}<th>Кто загрузил</th></tr></thead><tbody>
-      ${S.allStores.map(x=>{ const l = last(x.id); return `<tr><td>${esc(BRAND[x.brand]+' · '+x.address)}</td><td class="num">${l?wuDt(l.at):'—'}</td>${kind==='sales'?`<td class="num">${l&&l.to?wuDt(l.to):'—'}</td>`:''}<td>${l&&l.by?esc(l.by):'<span class="meta">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>
+      ${S.allStores.map(x=>{ const l = last(x.id); return `<tr><td>${esc(BRAND[x.brand]+' '+street(x.address))}</td><td class="num">${l?wuDt(l.at):'—'}</td>${kind==='sales'?`<td class="num">${l&&l.to?wuDt(l.to):'—'}</td>`:''}<td>${l&&l.by?esc(l.by):'<span class="meta">—</span>'}</td></tr>`; }).join('')}</tbody></table></div>
     <div class="stack" style="margin-top:8px">
       ${kind==='sales'&&['owner','manager','purchaser'].includes(S.me.role)?`<div class="cust stack" style="gap:6px"><b>⚡ Автозагрузка прямо из кабинета Wipon — без Excel</b>
         <span class="meta">1) Нажмите «Получить закладку» и перетащите появившуюся кнопку на панель закладок Chrome. 2) Откройте console.wipon.kz и нажмите эту закладку. Чеки и возвраты за последние 3 дня сразу попадут в Silver, дальше — каждые 15 минут, а остатки по всем складам — раз в час, пока вкладка Wipon открыта. Внизу справа в Wipon видно время последней загрузки. Переключитесь в кабинете на второе ИП (внизу) хотя бы раз, пока работает закладка, — дальше оба ИП обновляются вместе. Если закладку обновили — перезагрузите страницу Wipon и нажмите её снова.</span>
@@ -3340,7 +3342,7 @@ function renderCons(){
   <p class="meta" style="margin:4px 0 10px">Консультант пользуется ботом так: вы вписываете его телефон и магазины → он открывает Telegram-бота и жмёт «Поделиться номером». Бот узнаёт его по номеру. В саму программу консультанты не входят.</p>
   <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-bottom:8px">
     <div class="seg">${[['active','Работают'],['nophone',`Без телефона${noPh?' ('+noPh+')':''}`],['notg',`Без Telegram${noTg?' ('+noTg+')':''}`],['off','Уволены'],['all','Все']].map(([k,v])=>`<button data-cnshow="${k}" aria-pressed="${CN.show===k}">${v}</button>`).join('')}</div>
-    <select id="cn-store"><option value="">Все магазины</option>${S.allStores.map(x=>`<option value="${x.id}" ${String(CN.store)===String(x.id)?'selected':''}>${esc(BRAND[x.brand]+' · '+x.address)}</option>`).join('')}</select>
+    <select id="cn-store"><option value="">Все магазины</option>${S.allStores.map(x=>`<option value="${x.id}" ${String(CN.store)===String(x.id)?'selected':''}>${esc(BRAND[x.brand]+' '+street(x.address))}</option>`).join('')}</select>
     <input id="cn-q" type="search" placeholder="Поиск по имени или телефону" value="${esc(CN.q)}" style="min-width:200px"></div>
   <details class="card emp-add" style="margin-bottom:10px"><summary>+ Добавить консультанта</summary>
     <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:8px"><input id="nc-name" placeholder="Имя и фамилия" style="min-width:180px"><input id="nc-phone" placeholder="+7 7__ ___ __ __" inputmode="tel" style="width:150px">
@@ -3566,7 +3568,7 @@ function renderPhoto(){
   $('#main').innerHTML = `${tabChild('photo')?'<button class="btn small" data-goview="nom" style="margin-bottom:8px">← Номенклатура</button>':''}<div class="row" style="flex-wrap:wrap;gap:8px"><h2 style="margin:0">📷 Фотосессия</h2>${D?`<span class="meta">без фото в наличии: <b>${D.total.toLocaleString('ru-RU')}</b>${PH.done?` · снято сегодня: <b>${PH.done}</b>`:''}</span>`:''}</div>
   <p class="meta" style="margin:4px 0 10px">Сначала идут товары, которые чаще продаются. Снимайте на светлом фоне, украшение крупно. Можно отсканировать штрихкод — откроется именно этот товар.</p>
   <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-bottom:10px">
-    <select id="ph-store"><option value="">Все магазины</option>${S.stores.map(x=>`<option value="${x.id}" ${String(PH.store)===String(x.id)?'selected':''}>${esc(BRAND[x.brand]+' · '+x.address)}</option>`).join('')}</select>
+    <select id="ph-store"><option value="">Все магазины</option>${S.stores.map(x=>`<option value="${x.id}" ${String(PH.store)===String(x.id)?'selected':''}>${esc(BRAND[x.brand]+' '+street(x.address))}</option>`).join('')}</select>
     <input id="ph-q" placeholder="Скан штрихкода или название" value="${esc(PH.q)}" style="flex:1;min-width:200px" autocomplete="off"><button class="btn" id="ph-find">Найти</button>${PH.q?'<button class="btn small" id="ph-clear">Сбросить</button>':''}</div>
   ${!D?'<div class="empty">Загружаем…</div>':!p?`<div class="card" style="text-align:center;padding:24px">${PH.q?'Такого товара без фото нет — возможно, фото уже есть':'✅ Здесь все товары с фото'}</div>`:`
   <div class="card stack" style="gap:10px;max-width:560px">
@@ -3799,7 +3801,7 @@ document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='i
 document.addEventListener('toggle', e => { const el = e.target; if(el && el.dataset && el.dataset.pisec) PI.open[el.dataset.pisec] = el.open; }, true);
 /* что дозаказать: при наведении — остаток и продажи по каждому магазину */
 function poByStore(p, k, total){ const B = p.by_store || {}, ids = Object.keys(B); if(!ids.length) return `${total}`;
-  return `<span class="nm-st" tabindex="0">${total}<span class="nm-st-pop">${S.allStores.filter(st=>B[st.id]).map(st=>{ const b = B[st.id]; return `<span class="row" style="gap:12px"><span>${esc(BRAND[st.brand]+' · '+st.address)}</span><span class="num">остаток <b>${+b.stock||0}</b> · продано <b>${+b.sold||0}</b></span></span>`; }).join('')}</span></span>`; }
+  return `<span class="nm-st" tabindex="0">${total}<span class="nm-st-pop">${S.allStores.filter(st=>B[st.id]).map(st=>{ const b = B[st.id]; return `<span class="row" style="gap:12px"><span>${esc(BRAND[st.brand]+' '+street(st.address))}</span><span class="num">остаток <b>${+b.stock||0}</b> · продано <b>${+b.sold||0}</b></span></span>`; }).join('')}</span></span>`; }
 const PO_H = (location.hash.match(/^#po\/([a-z]+)(?:\/([a-z]+))?/)||[]);
 const PO = { mode:(['new','suggest','all','ideas','sup','an','match','tracks','flow'].includes(PO_H[1])?PO_H[1]:'orders'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
 const PO_ST = { ordered:['warn','заказано'], transit:['warn','в пути'], received:['ok','получено'], cancelled:['zero','отменён'] };
@@ -4106,7 +4108,7 @@ function pfBeHtml(){
   const St = (P.stores||[]).filter(x => !(PF.sel && PF.sel.length) || PF.sel.includes(x.id));
   return `<div class="card" style="margin:12px 0"><b>Точка безубыточности — этот месяц</b>
     <div class="scroll"><table class="mc" style="margin-top:6px"><thead><tr><th>Магазин</th><th>Продано с начала месяца</th><th>Нужно продать за месяц</th></tr></thead><tbody>
-    ${St.map(x=>`<tr><td class="mc-t">${esc(BRAND[x.brand]+' · '+x.address)}</td><td class="num" data-l="С начала месяца">${fmt(x.mtd)}</td><td data-l="Безубыточность">${beCell(x)}</td></tr>`).join('')}</tbody></table></div>
+    ${St.map(x=>`<tr><td class="mc-t">${esc(BRAND[x.brand]+' '+street(x.address))}</td><td class="num" data-l="С начала месяца">${fmt(x.mtd)}</td><td data-l="Безубыточность">${beCell(x)}</td></tr>`).join('')}</tbody></table></div>
     <p class="meta" style="margin:8px 0 0">Безубыточность = (аренда, коммуналка и другие расходы из «Рентабельности» + хозрасходы магазина из журнала «Расходы магазинов», в среднем за 3 мес.) ÷ доля, что остаётся с продажи после себестоимости и налога (по продажам за 90 дней). Зарплаты пока не учтены — впишите их в расходы магазина, и точка станет точной.</p></div>`;
 }
 function renderProfit(){
@@ -4208,7 +4210,7 @@ function renderPay(){
     const shift = n => { const d = new Date(PY.day+'T12:00'); d.setDate(d.getDate()+n); return d.toLocaleDateString('sv-SE'); };
     $('#main').innerHTML = `${head}
     <div class="card stack" style="margin-top:10px;gap:10px">
-      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px"><select id="py-store">${S.stores.map(s=>`<option value="${s.id}" ${+PY.store===s.id?'selected':''}>${esc(BRAND[s.brand]+' · '+s.address)}</option>`).join('')}</select>
+      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px"><select id="py-store">${S.stores.map(s=>`<option value="${s.id}" ${+PY.store===s.id?'selected':''}>${esc(BRAND[s.brand]+' '+street(s.address))}</option>`).join('')}</select>
         <button class="btn small" data-pyday="${shift(-1)}" title="Предыдущий день">‹</button><input type="date" id="py-day" value="${PY.day}"><button class="btn small" data-pyday="${shift(1)}" title="Следующий день">›</button></div>
       <span class="meta">Правило магазина: ${esc(payRuleText((PY.rules||{})[String(PY.store)]))}</span>
       ${(PY.sheet||[]).length?`<table class="pay-tbl"><thead><tr><th>Консультант</th><th>Часы</th><th></th></tr></thead><tbody>${PY.sheet.map(w=>`<tr><td><b>${esc(w.name)}</b>${w.kind==='dress'?' <span class="chip">переодевание</span>':''}${w.status==='open'?` <span class="chip warn">на смене с ${esc(w.from||'')}</span>`:w.status==='pending'?` <span class="chip warn" title="Отмечено в Telegram, ждёт подтверждения">ждёт подтверждения</span>`:''}${w.from&&w.status!=='open'?` <span class="meta">${esc(w.from)}–${esc(w.to||'')} · Telegram</span>`:''}</td>
@@ -4387,7 +4389,7 @@ function storesHtml(P, lite){
       const g = DAY.pgrp==='brand' ? 'brand' : 'city';
       const dv = x => pm ? [+pz(x).sum||0, +pz(x).prev||0] : yd ? [+x.yday||0, +x.yday_week_ago||0] : [+x.today||0, +x.week_ago||0];
       const flags = x => (+x.returns_2d?` <span class="chip warn" title="Возвраты за 2 дня">↩ ${x.returns_2d}</span>`:'');
-      const nm = x => `<b style="font-weight:600">${esc(x.address)}</b> <span class="meta">${esc(g==='brand'?city(x):g==='city'?(BRAND[x.brand]||''):(BRAND[x.brand]||'')+' · '+city(x))}</span>${flags(x)}`;
+      const nm = x => `<b style="font-weight:600">${esc((g==='brand'?'':(BRAND[x.brand]||'')+' ')+street(x.address))}</b>${g==='brand'?` <span class="meta">${esc(city(x))}</span>`:''}${flags(x)}`;
       const tot = L => { const d = L.reduce((a,x)=>{ const [v,w] = dv(x); a[0]+=v; a[1]+=w; a[2]+=+x.mtd||0; a[3]+=+x.mtd_prev||0; const c = cashV(x); if(c!=null) a[4]+=c; return a; }, [0,0,0,0,0]); return d; };
       const groups = g==='all' ? [['', St]] : [...St.reduce((m,x)=>{ const k = g==='city' ? city(x) : (BRAND[x.brand]||x.brand); (m.get(k) || m.set(k, []).get(k)).push(x); return m; }, new Map())];
       const seg = `<div class="seg" role="group" aria-label="Группировка" style="margin:0 0 8px">${[['city','По городам'],['brand','По брендам']].map(([k,t])=>`<button data-pgrp="${k}" aria-pressed="${g===k}">${t}</button>`).join('')}</div>`;
@@ -4535,7 +4537,7 @@ function renderDay(){
   DAY.items = items;
   $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="help-open">📖 Инструкции</button><button class="btn small" id="day-ref">Обновить</button></div>
     ${own?`<div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:10px 0"><span class="meta">Посмотреть как:</span><div class="seg" style="display:inline-flex">${DAY_ROLES.map(([k,t])=>`<button data-dayrole="${k}" aria-pressed="${k===r}">${t}</button>`).join('')}</div>
-      ${r==='sell'?`<select id="day-store" aria-label="Магазин">${(S.stores||[]).map(s=>`<option value="${s.id}" ${s.id===st?'selected':''}>${esc(BRAND[s.brand]+' · '+s.address)}</option>`).join('')}</select>`:''}</div>`:''}
+      ${r==='sell'?`<select id="day-store" aria-label="Магазин">${(S.stores||[]).map(s=>`<option value="${s.id}" ${s.id===st?'selected':''}>${esc(BRAND[s.brand]+' '+street(s.address))}</option>`).join('')}</select>`:''}</div>`:''}
     ${r!=='sell'?dataHtml():''}
     <p class="meta" style="margin:4px 0 12px">${r==='sell'?'Дела по магазину '+esc(storeName(st)):r==='buy'?'Дела по закупу, по всем магазинам':'Дела по вашим магазинам'}. Нажмите «Открыть» — попадёте сразу туда, где это делается. Сделанное уходит вниз само.</p>
     ${!D?'<div class="empty">Собираем дела…</div>':`${todo.length?`<div class="stack" style="gap:8px">${todo.map(i=>`<div class="card row" style="flex-wrap:wrap;gap:10px;border-left:4px solid ${col[i.lvl]||col['']}"><div style="flex:1;min-width:220px"><b>${esc(i.t)}</b>${i.wait||i.k==='open'||i.k==='close'?'':` <span class="chip ${i.lvl==='bad'?'zero':'warn'}">${(+i.n).toLocaleString('ru-RU')}</span>`}${i.h?`<br><span class="meta">${esc(i.h)}</span>`:''}</div><button class="btn small primary" data-daygo="${esc(i.k)}" ${i.wait?'disabled':''}>Открыть →</button></div>`).join('')}</div>`
