@@ -977,7 +977,7 @@ async function loadWhSide(){
   { const { data } = await sb.rpc('receipts_transit', { p_store:null }); S.trIn = data || []; }
   if(S.wmode==='stock'){ if(!S.stockRows.length) await loadStockView(); return; }
   if(S.wmode==='requests'){ await loadReqs(); return; }
-  if(S.wmode==='transfer'){ const { data } = await sb.rpc('transfers_list', { p_store: isBoss()?null:S.store }); S.trList = data||[]; if(TC.on && !TC.data) await tcLoad(); }
+  if(S.wmode==='transfer'){ const { data } = await sb.rpc('transfers_list', { p_store: isBoss()?null:S.store }); S.trList = data||[]; if(S.me.role==='purchaser') TC.on = true; if(TC.on && !TC.data) await tcLoad(); }
   else if(S.wmode==='audit'){ await loadAudit(); }
   else { const { data } = await sb.rpc('writeoffs_list', { p_store: isBoss()?null:S.store }); S.whList = (data||[]).filter(x => x.kind === S.wmode);
     if(S.wmode==='writeoff'){ const r = await sb.rpc('writeoff_requests_list', { p_status:null }); S.woReqs = r.data||[]; } }
@@ -1027,6 +1027,7 @@ function renderWh(){
   const head = whHead(m);
   if(m==='requests') return renderReqs(head);
   if(m==='audit') return renderAudit(head);
+  if(m==='transfer' && S.me.role==='purchaser'){ TC.on = true; $('#main').innerHTML = `${head}${tcHtml()}`; return; }  // закуп смотрит сравнение остатков, перемещения создаёт менеджер
   if(m==='transfer' && !isBoss()){ $('#main').innerHTML = `${head}${renderTransfers()}`; return; }
   if(m==='transfer' && TC.on){ $('#main').innerHTML = `${head}${tcToggle()}${tcHtml()}`; return; }
   const storeSel = (id, val) => `<select id="${id}">${S.stores.map(st=>`<option value="${st.id}" ${st.id===val?'selected':''}>${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}</option>`).join('')}</select>`;
@@ -1055,7 +1056,7 @@ function renderWh(){
 }
 /* ---------- перемещения: сравнить остатки магазинов одного города и разложить товар правильно ---------- */
 const TC = { on:false, city:'', days:30, target:30, brand:'', q:'', data:null, sel:{}, qty:{}, busy:false, open:{} };
-const tcCities = () => [...new Set((isBoss() && S.me.role==='owner' ? S.allStores : S.stores).map(x => x.city))].filter(Boolean);
+const tcCities = () => [...new Set((['owner','purchaser'].includes(S.me.role) ? S.allStores : S.stores).map(x => x.city))].filter(Boolean);
 function tcToggle(){ return `<div class="seg" style="margin:0 0 10px"><button data-tcon="0" aria-pressed="${!TC.on}">✍ Новое перемещение</button><button data-tcon="1" aria-pressed="${TC.on}">⚖ Сравнить остатки магазинов</button></div>`; }
 async function tcLoad(){
   if(!TC.city || !tcCities().includes(TC.city)) TC.city = (S.allStores.find(x=>x.id===S.store)||{}).city || tcCities()[0] || 'Алматы';
@@ -1092,7 +1093,7 @@ function tcHtml(){
       <td class="num" data-l="Переместить">${m?`<input type="number" min="0" style="width:70px" data-tcqty="${esc(k)}" value="${TC.qty[k]!=null?TC.qty[k]:m.qty}" inputmode="numeric"> шт.`:'<span class="meta">не нужно</span>'}</td></tr>`; };
   const gs = [...groups].sort((a,b)=>b[1].length-a[1].length);
   return ctl + `<div class="card row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;position:sticky;top:0;z-index:3"><span style="flex:1;min-width:200px">${gs.length?`Предложено: <b>${D.moves}</b> перемещений товара, <b>${D.qty}</b> шт. · выбрано <b>${pcs}</b> шт. в <b>${docs}</b> документ(ах)`:'Перемещать нечего — остатки распределены ровно'}</span>
-      <button class="btn primary" id="tc-go" ${pcs?'':'disabled'}>${TC.creating?'Создаём…':'Создать перемещения'}</button></div>
+      ${S.me.role==='purchaser' ? '<span class="meta">Только просмотр — перемещения создаёт менеджер</span>' : `<button class="btn primary" id="tc-go" ${pcs?'':'disabled'}>${TC.creating?'Создаём…':'Создать перемещения'}</button>`}</div>
     ${gs.map(([g, L])=>{ const [f, t] = g.split('>'), n = L.reduce((a,x)=>a+(TC.sel[tcKey(x.p,x.m)]===false?0:(TC.qty[tcKey(x.p,x.m)]!=null?+TC.qty[tcKey(x.p,x.m)]:x.m.qty)),0);
       return `<details class="card" style="margin-bottom:8px;padding:8px 12px" ${TC.open[g]||gs.length===1?'open':''} data-tcgrp="${g}"><summary style="cursor:pointer;font-weight:600">${esc(tcShort(f))} → ${esc(tcShort(t))} <span class="meta">· ${L.length} поз. · ${n} шт.</span></summary>
         <div class="row" style="justify-content:flex-start;gap:6px;margin:6px 0"><button class="btn small" data-tcall="${g}" data-v="1">Отметить все</button><button class="btn small" data-tcall="${g}" data-v="0">Снять все</button></div>
