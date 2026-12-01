@@ -933,7 +933,7 @@ function renderStock(head){
   const act = key => String(S.stockSort)===String(key);
   const arrow = key => !act(key) ? '↕' : key==='name' ? (S.stockDir==='asc'?'Я→А':'А→Я') : (S.stockDir==='asc'?'↑':'↓');
   const th = (key, label) => `<th><button class="btn small" data-ssort="${key}" style="${act(key)?'background:var(--ink);color:var(--surface)':''}">${label} ${arrow(key)}</button></th>`;
-  $('#main').innerHTML = `${head||'<h2>Остатки по магазинам</h2>'}${wiponUpHtml('stock')}
+  $('#main').innerHTML = `${head||'<h2>Остатки по магазинам</h2>'}${wiponUpHtml('stock')}${stkVisHtml()}
     <div class="filters"><input id="stq" style="flex:1;min-width:200px" placeholder="Название, штрихкод или артикул" value="${esc(S.stockQ)}">
       ${(()=>{ const o=S.fopts||{categories:[],materials:[],colors:[]}, f=S.stockF||{}; const sel=(k,ph,items)=>`<select data-stf="${k}" aria-label="${ph}"><option value="">${ph}</option>${items.map(([v,t])=>`<option value="${esc(v)}" ${String(f[k]||'')===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select>`;
         return sel('category','Все категории',(o.categories||[]).map(c=>[c.id,c.name])) + sel('material','Все материалы',(o.materials||[]).map(m=>[m,m])) + sel('color','Все цвета',(o.colors||[]).map(m=>[m,m]))
@@ -1583,13 +1583,13 @@ function renderSalesAn(){
     </div>
     ${days.length?revenueChart(days):''}
     <div class="grid2" style="margin-top:16px"><div>
-      <h2>По магазинам</h2><div class="scroll"><table><thead><tr><th>Магазин</th><th>Выручка</th><th>Чеков</th><th>Средний чек</th><th>Возвратов</th></tr></thead><tbody>
-      ${Object.entries(A.byStore).sort((a,b)=>b[1].revenue-a[1].revenue).map(([id,v])=>`<tr><td>${esc(storeName(+id))}</td><td class="num">${fmt(v.revenue)}</td><td class="num">${v.checks}</td><td class="num">${fmt(v.checks?v.revenue/v.checks:0)}</td><td class="num">${v.returns}</td></tr>`).join('') || '<tr><td colspan="5" class="meta">Продаж за период нет</td></tr>'}</tbody></table></div>
-      <h2 style="margin-top:16px">Способы оплаты</h2><div class="scroll"><table><tbody>
-      ${Object.entries(A.byPay).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${PAY[k]||k}</td><td class="num">${fmt(v)}</td><td class="num meta">${A.revenue?Math.round(v/A.revenue*100):0}%</td></tr>`).join('') || '<tr><td class="meta">—</td></tr>'}</tbody></table></div>
+      <h2>По магазинам</h2>${(()=>{ const E = Object.entries(A.byStore).sort((a,b)=>b[1].revenue-a[1].revenue), mx = Math.max(1, ...E.map(([,v])=>v.revenue)), tot = E.reduce((a,[,v])=>a+v.revenue,0)||1;
+        return E.length ? `<div class="stack" style="gap:8px">${E.map(([id,v])=>`<div title="${esc(storeName(+id))}: выручка ${fmt(v.revenue)}, чеков ${v.checks}, средний чек ${fmt(v.checks?v.revenue/v.checks:0)}, возвратов ${v.returns}" style="cursor:help"><div class="row" style="justify-content:space-between;gap:6px"><b>${esc(storeName(+id))}</b><span class="num"><b>${shortNum(v.revenue)} ₸</b> <span class="meta">${Math.round(v.revenue/tot*100)}% · ${v.checks} чек. · ср. ${shortNum(v.checks?v.revenue/v.checks:0)}</span></span></div><div style="height:12px;border-radius:6px;background:var(--soft,rgba(127,127,127,.12));overflow:hidden;margin-top:3px"><div style="width:${Math.max(2,Math.round(v.revenue/mx*100))}%;height:100%;background:var(--accent,#6b5bd6)"></div></div></div>`).join('')}</div>` : '<p class="meta">Продаж за период нет</p>'; })()}
+      <h2 style="margin-top:16px">Способы оплаты</h2>${(()=>{ const E = Object.entries(A.byPay).sort((a,b)=>b[1]-a[1]), tot = E.reduce((a,[,v])=>a+v,0)||1, C = ['#6b5bd6','#2a8','#e0a020','#d44','#38c','#999'];
+        return E.length ? `<div style="display:flex;height:22px;border-radius:11px;overflow:hidden">${E.map(([k,v],i)=>`<div title="${esc(PAY[k]||k)}: ${fmt(v)} (${Math.round(v/tot*100)}%)" style="width:${v/tot*100}%;background:${C[i%C.length]}"></div>`).join('')}</div><div class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-start;margin-top:6px">${E.map(([k,v],i)=>`<span class="meta"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${C[i%C.length]}"></span> ${esc(PAY[k]||k)} <b>${Math.round(v/tot*100)}%</b> · ${shortNum(v)}</span>`).join('')}</div>` : '<p class="meta">—</p>'; })()}
     </div><div>
-      <h2>Топ-10 товаров</h2><div class="scroll"><table><thead><tr><th>Товар</th><th>Шт.</th><th>Сумма</th></tr></thead><tbody>
-      ${Object.values(A.byProd).sort((a,b)=>b.sum-a.sum).slice(0,10).map(p=>`<tr><td>${esc(p.name)}</td><td class="num">${p.qty}</td><td class="num">${fmt(p.sum)}</td></tr>`).join('') || '<tr><td colspan="3" class="meta">—</td></tr>'}</tbody></table></div>
+      <h2>Топ-10 товаров</h2>${(()=>{ const T = Object.values(A.byProd).sort((a,b)=>b.sum-a.sum).slice(0,10), mx = Math.max(1, ...T.map(p=>p.sum));
+        return T.length ? `<div class="stack" style="gap:6px">${T.map((p,i)=>`<div title="${esc(p.name)}: ${p.qty} шт. на ${fmt(p.sum)}"><div class="row" style="justify-content:space-between;gap:6px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${i+1}.</b> ${esc(p.name)}</span><span class="num meta" style="white-space:nowrap">${p.qty} шт. · <b>${shortNum(p.sum)}</b></span></div><div style="height:8px;border-radius:4px;background:var(--soft,rgba(127,127,127,.12));overflow:hidden;margin-top:2px"><div style="width:${Math.max(2,Math.round(p.sum/mx*100))}%;height:100%;background:#e0a020"></div></div></div>`).join('')}</div>` : '<p class="meta">—</p>'; })()}
     </div></div>
     ${trendsHtml()}
     <p class="meta">Считается по всем чекам: новой кассы и истории из Wipon с 1 января 2026.</p>`}`;
@@ -4290,6 +4290,16 @@ function dayRevHtml(){ if(DREV.data===null && !DREV.busy){ DREV.busy = true; day
   ${DREV.data===null?'<p class="meta">Загружаем выручку…</p>':days.length?revenueChart(days):'<p class="meta">Продаж за период нет</p>'}`; }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-drevst],[data-drevd]'); if(!b) return;
   if(b.dataset.drevst) DREV.st = b.dataset.drevst; else DREV.days = +b.dataset.drevd; DREV.data = null; render(); });
+/* «Остатки»: наглядно — сколько товара в каждом магазине, залежи и что заканчивается */
+const STV = { data:null, busy:false };
+function stkVisHtml(){ if(!STV.data && !STV.busy){ STV.busy = true; sb.rpc('stock_by_store').then(({data}) => { STV.data = data||[]; STV.busy = false; render(); }); }
+  const L = STV.data; if(!L || !L.length) return '';
+  const mx = Math.max(1, ...L.map(x=>+x.retail||0)), tot = L.reduce((a,x)=>a+(+x.retail||0),0);
+  return `<details class="card" open style="margin:8px 0"><summary style="cursor:pointer"><b>📦 Товар по магазинам: ${shortNum(tot)} ₸ в рознице</b> <span class="meta">— наведите на полоску</span></summary>
+  <div class="stack" style="gap:8px;margin-top:8px">${L.map(x=>`<div title="${esc(storeName(+x.store))}: ${(+x.units).toLocaleString('ru-RU')} шт. на ${fmt(x.retail)} в рознице${x.cost!=null?', '+fmt(x.cost)+' по себестоимости':''}. Залежи: ${x.dead} тов., заканчиваются ходовые: ${x.low} тов." style="cursor:help">
+    <div class="row" style="justify-content:space-between;gap:6px;flex-wrap:wrap"><b>${esc(storeName(+x.store))}</b><span class="num"><b>${shortNum(+x.retail||0)} ₸</b> <span class="meta">${(+x.units).toLocaleString('ru-RU')} шт.</span></span></div>
+    <div style="height:12px;border-radius:6px;background:var(--soft,rgba(127,127,127,.12));overflow:hidden;margin-top:3px"><div style="width:${Math.max(2,Math.round((+x.retail||0)/mx*100))}%;height:100%;background:#38c"></div></div>
+    <div class="row" style="gap:6px;justify-content:flex-start;margin-top:3px">${x.low?`<span class="chip warn">🛒 заканчиваются ${x.low}</span>`:''}${x.dead?`<span class="chip zero">🧊 залежи ${x.dead}</span>`:''}</div></div>`).join('')}</div></details>`; }
 async function loadDay(){
   if(!DAY.role || S.me.role==='owner') DAY.role = dayDefRole();
   // сводку показываем сразу из прошлого раза, свежую грузим параллельно с делами (раньше шло по очереди и долго)
