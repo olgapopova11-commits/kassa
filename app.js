@@ -943,7 +943,7 @@ const WH = {
   transfer:  { t:'Перемещение', boss:false, hint:'Создаёт перемещение менеджер. Товар списывается в магазине-отправителе сразу, а в магазине-получателе — когда там нажмут «Принять».' },
   audit:     { t:'Ревизия', boss:false, hint:'Сканируйте товар на полке — каждое сканирование +1. Продажи во время ревизии учитываются. Закрывает менеджер.' },
 };
-function whModes(){ return Object.entries(WH).filter(([k,v]) => k==='stock' ? S.canStock : !S.whStockOnly && (!v.boss || isBoss())); }
+function whModes(){ return Object.entries(WH).filter(([k,v]) => k==='stock' ? S.canStock : !S.whStockOnly && (!v.boss || isBoss() || (k==='receipt' && S.me && S.me.role==='purchaser'))); }  // закуп принимает товар от поставщика
 function newDoc(mode){ return { mode, store:S.store, to:(S.stores.find(x=>x.id!==S.store)||{}).id, supplier:'', note:'', reason:'', items:[] }; }
 async function loadReqs(){ const { data, error } = await sb.rpc('requests_list', { p_status: S.reqSt||'pending' }); if(error) toast(errText(error)); S.reqs = data||[]; if((S.reqSt||'pending')==='pending') setReqBadge(S.reqs.length); }
 function setReqBadge(n){ S.reqCount=n; renderNav(); }
@@ -1042,7 +1042,7 @@ function renderWh(){
       ${m==='capitalize'||m==='receipt'?`<label>Комментарий<input id="d-note" placeholder="необязательно" value="${esc(d.note)}"></label>`:''}
     </div>
     ${docSearchHtml()}
-    ${(m==='receipt'||m==='capitalize')&&isBoss()&&!isViewer()?(S.dnew?dnewHtml():`<button class="btn small" id="dn-open" style="align-self:flex-start">+ Новый товар (нет в базе)</button>`):''}
+    ${(m==='receipt'||m==='capitalize')&&(isBoss()&&!isViewer()||S.me.role==='purchaser')?(S.dnew?dnewHtml():`<button class="btn small" id="dn-open" style="align-self:flex-start">+ Новый товар (нет в базе)</button>`):''}
     ${d.items.length?`<div class="scroll"><table class="wh-items"><thead><tr><th></th><th>Товар</th><th>Кол-во</th>${m==='receipt'?'<th>Закуп, ₸</th>':''}<th>Розница</th><th></th></tr></thead><tbody>
       ${d.items.map((i,n)=>`<tr><td>${thumb(i)}</td><td>${esc(i.name)}<br><span class="meta num">${esc(i.barcode)}</span></td>
         <td><input type="number" min="1" id="dqty-${n}" data-dqty="${n}" value="${i.qty}" inputmode="numeric"></td>
@@ -2763,7 +2763,7 @@ document.addEventListener('click', async e => { const t = e.target.closest && e.
 /* один блок «Данные» на главной: Wipon + Китай + Alibaba, одна кнопка, короткие статусы; с расширением — автообновление раз в час */
 const SYNC = { busy:false, res:(() => { try{ return JSON.parse(localStorage.getItem('silver_sync_res')) || {}; }catch(_){ return {}; } })() };
 const syncSave = (k, ok, text) => { SYNC.res[k] = { ok, at:Date.now(), text:String(text||'').replace(/^Silver:?\s*/,'').slice(0,140) }; try{ localStorage.setItem('silver_sync_res', JSON.stringify(SYNC.res)); }catch(_){ } };
-const syncKinds = () => ['owner','purchaser'].includes(S.me && S.me.role) ? ['wipon','china','alibaba','sheet','site'] : ['wipon'];
+const syncKinds = () => ['owner','manager','purchaser'].includes(S.me && S.me.role) ? ['wipon','china','alibaba','sheet','site'] : ['wipon'];
 /* рабочая база Google и сайты Tilda — обновляет сервер (catalog_sync), потом сам ищет совпадения по фото */
 const CSY = { last:null };
 const WORK_SHEET = { id:'1vX72QJqy8k6PltM6hC5bH_qkZN0gwIbU9KcM0sco-yg', gid:'890474029' };   // «Рабочая База данных товаров», лист «база» — только чтение
@@ -2826,7 +2826,7 @@ function dataHtml(){
     ${extOn()?'':`<div class="meta" style="margin-top:6px"><a href="silver-ext.zip" download onclick="toast(EXT_HINT)">Установить расширение Silver</a> — один раз, чтобы всё обновлялось само.</div>`}</div>`;
 }
 function chinaHtml(){
-  if(!S.me || !['owner','purchaser'].includes(S.me.role)) return '';
+  if(!S.me || !['owner','manager','purchaser'].includes(S.me.role)) return '';
   if(!CHN.last) cnLoad();
   const L = CHN.last && !CHN.last.none ? new Date(CHN.last.created_at).toLocaleDateString('ru-RU',{ day:'2-digit', month:'2-digit', timeZone:'Asia/Almaty' }) : null;
   let had = false; try{ had = !!localStorage.getItem('silver_cn_bm'); }catch(_){ }
@@ -3750,7 +3750,7 @@ function piHtml(){
         ${(d.stop||[]).length?`<div class="label" style="margin-top:8px">Не дозаказывать</div>${li(d.stop, x=>`<li><b>${esc(x.name)}</b> — ${esc(x.why||'')}</li>`)}`:''}
         ${(d.supplier_tips||[]).length?`<div class="label">Как выбрать хорошего поставщика</div>${li(d.supplier_tips, x=>`<li>${esc(x)}</li>`)}`:''}
         ${(d.sources||[]).length?`<details><summary class="meta" style="cursor:pointer">Источники трендов (${d.sources.length})</summary>${li(d.sources, x=>`<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`)}</details>`:''}`; })();
-  const canRun = S.me && ['owner','purchaser'].includes(S.me.role);
+  const canRun = S.me && ['owner','manager','purchaser'].includes(S.me.role);
   const cats = T && T.cats || [], bands = T && T.bands || [];
   return `<div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px 14px;margin-bottom:10px">
       <span class="row" style="gap:6px"><span class="meta">Бренд:</span>${segB('pibrand', PI.brand, [['','Все'],['moon','MOON'],['sunshine','Sunshine']])}</span>
@@ -3834,8 +3834,8 @@ function renderPo(){
         ${PO.rcv&&PO.rcv.id===o.id?poRcvHtml(o):''}
         <div class="row" style="flex-wrap:wrap;margin-top:6px"><span class="meta">${open?`${o.currency&&o.currency!=='KZT'?'курс '+o.currency+' '+(+o.rate).toFixed(2)+' · ':''}${+o.cargo?'доставка по Китаю '+(+o.cargo).toLocaleString('ru-RU')+' '+(CUR[o.currency]||'₸')+' · ':''}+${o.delivery_pct??10}% до Казахстана`:''}</span>
           <span>${poEdit()&&o.status==='ordered'?`<button class="btn small" data-postatus="${o.id}:transit">Отправлен — в пути</button>`:''}
-          ${isBoss()&&!isViewer()&&['ordered','transit'].includes(o.status)&&!(PO.rcv&&PO.rcv.id===o.id)?`<button class="btn small primary" data-poreceive="${o.id}">Получить на склад</button>`:''}
-          ${isBoss()&&!isViewer()&&['ordered','transit'].includes(o.status)?`<button class="btn small" data-poarch="${o.id}" title="Заказ уже принят и оприходован раньше — убрать из ожидаемых, остатки не меняются">Отметить как уже принятый</button>`:''}
+          ${poBulkOk()&&['ordered','transit'].includes(o.status)&&!(PO.rcv&&PO.rcv.id===o.id)?`<button class="btn small primary" data-poreceive="${o.id}">Получить на склад</button>`:''}
+          ${poBulkOk()&&['ordered','transit'].includes(o.status)?`<button class="btn small" data-poarch="${o.id}" title="Заказ уже принят и оприходован раньше — убрать из ожидаемых, остатки не меняются">Отметить как уже принятый</button>`:''}
           ${poEdit()&&['ordered','transit'].includes(o.status)?`<button class="btn small" data-postatus="${o.id}:cancelled">Отменить</button>`:''}</span></div></div>`; }).join('')}
     ${F&&F.length>L.length?`<button class="btn" id="po-more" style="width:100%">Показать ещё (${F.length-L.length})</button>`:''}`;
   }
@@ -5494,7 +5494,7 @@ function poCreateHtml(o, i){
 
 document.addEventListener('input', e => { if(e.target.id==='pm-sq'){ PO.sq = e.target.value; clearTimeout(PO.sqT); PO.sqT = setTimeout(async()=>{ if(PO.sq.trim().length<2) return; const { data } = await sb.rpc('site_search', { p_q: PO.sq.trim() }); PO.sfound = data || []; render(); const el = $('#pm-sq'); if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 350); return; } if(e.target.id==='pm-q'){ PO.mq = e.target.value; clearTimeout(PO.mqT); PO.mqT = setTimeout(async()=>{ PO.plist = null; await loadPo(); render(); }, 400); return; } if(S.view==='po' && e.target.id==='po-oq'){ PO.oq = e.target.value; PO.lim = 40; clearTimeout(PO.oqT); PO.oqT = setTimeout(render, 250); } });
 
-const poBulkOk = () => isBoss() && !isViewer();
+const poBulkOk = () => S.me && ['owner','manager','purchaser'].includes(S.me.role);  // приёмку заказов проводят владелец, менеджер и закуп
 
 /* ---------- Liquid Glass: «капля» выделения перетекает к выбранному пункту во всех переключателях ---------- */
 const LG = { prev: {}, t: 0, enter: false };
