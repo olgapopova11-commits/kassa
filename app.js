@@ -3783,7 +3783,7 @@ document.addEventListener('toggle', e => { const el = e.target; if(el && el.data
 function poByStore(p, k, total){ const B = p.by_store || {}, ids = Object.keys(B); if(!ids.length) return `${total}`;
   return `<span class="nm-st" tabindex="0">${total}<span class="nm-st-pop">${S.allStores.filter(st=>B[st.id]).map(st=>{ const b = B[st.id]; return `<span class="row" style="gap:12px"><span>${esc(BRAND[st.brand]+' · '+st.address)}</span><span class="num">остаток <b>${+b.stock||0}</b> · продано <b>${+b.sold||0}</b></span></span>`; }).join('')}</span></span>`; }
 const PO_H = (location.hash.match(/^#po\/([a-z]+)(?:\/([a-z]+))?/)||[]);
-const PO = { mode:(['new','suggest','all','ideas','sup','an','match'].includes(PO_H[1])?PO_H[1]:'orders'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
+const PO = { mode:(['new','suggest','all','ideas','sup','an','match','tracks'].includes(PO_H[1])?PO_H[1]:'orders'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
 const PO_ST = { ordered:['warn','заказано'], transit:['warn','в пути'], received:['ok','получено'], cancelled:['zero','отменён'] };
 const poNew = () => ({ supplier:'', store:S.store, eta:'', cargo:'', note:'', items:[], cur:'CNY', rate:'', pct:10 });
 const CUR = { KZT:'₸', CNY:'¥', USD:'$', RUB:'₽' };
@@ -3796,6 +3796,7 @@ async function loadPo(){
   if(S.view==='site') return loadChain();
   if(!PO.fx){ const r = await sb.rpc('fx_current'); PO.fx = r.data || {}; }
   if(PO.mode==='orders'){ const { data, error } = await sb.rpc('po_list', { p_status: PO.filter==='all'?null:PO.filter }); if(error) toast(errText(error)); PO.list = data||[];
+    { const tr = PO.list.map(o=>o.track).filter(Boolean); if(tr.length){ const r = await sb.rpc('cargo_map', { p_tracks:tr }); PO.cargo = r.data||{}; } }
     // китайские названия переводим сами в фоне (встроенный переводчик Chrome) — кнопка не нужна
     if(!PO.trAuto && 'Translator' in self && PO.list.some(o=>(o.supplier&&/[\u4e00-\u9fff]/.test(o.supplier)&&!o.supplier_ru)||(o.items||[]).some(i=>i.supplier_title&&!i.title_ru))){ PO.trAuto = true; translate1688(true); } }
   if(PO.mode==='new'){ const { data, error } = await sb.rpc('buy_list_get'); if(error) toast(errText(error)); PO.blist = data||[]; }
@@ -3804,6 +3805,7 @@ async function loadPo(){
     if(k===[PO.sdays, PO.sbrand, PO.sper, PO.smode].join('|')) PO.sug = data||[]; }
   if(PO.mode==='all'){ const k = [PA.brand, PA.per].join('|'); PA.list = null; const { data, error } = await sb.rpc('po_stock_all', { p_brand:PA.brand||null, p_sales_days:PA.per||30 }); if(error) toast(errText(error)); if(k===[PA.brand, PA.per].join('|')) PA.list = data||[]; }
   if(PO.mode==='ideas') await piLoad();
+  if(PO.mode==='tracks') await trkLoad();
   if(PO.mode==='match' && (PO.mscope||'prod')==='prod' && PO.mneed==='charms'){ const { data, error } = await sb.rpc('charm_buy_list', { p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.clist = (data&&data.rows)||[]; PO.cn = data&&data.n; }
   else if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ sb.rpc('charm_buy_list', { p_limit: 0 }).then(({data}) => { if(data){ PO.cn = data.n; } }); const { data, error } = await sb.rpc('match_by_product', { p_need: PO.mneed||'all', p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.plist = (data&&data.rows)||[]; PO.pn = (data&&data.n)||{}; }
   else if(PO.mode==='match'){ const site = PO.mscope==='site'; const { data, error } = site ? await sb.rpc('site_match_list', { p_limit: 60 }) : await sb.rpc('po_match_list', { p_scope: PO.mscope||'transit', p_limit: 60 }); if(error) toast(errText(error));
@@ -3834,7 +3836,7 @@ function supHtml(){ let body = '';
       ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
     return body; }
 function renderPo(){
-  const modes = [['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Идеи и тренды']].filter(([k])=>poEdit() || k!=='new');
+  const modes = [['orders','Заказы'],['new','🛒 Выбранное на заказ'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Идеи и тренды'],['tracks','🚚 Треки карго']].filter(([k])=>poEdit() || k!=='new');
   if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px">${poEdit()?`<label class="btn small" style="cursor:pointer">⬆ Загрузить заказы: 1688 или Alibaba (Excel)<input type="file" id="po-1688" accept=".xlsx,.xls,.csv" hidden></label>`:''}</span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
@@ -3855,7 +3857,7 @@ function renderPo(){
     ${!L?'<div class="empty">Загружаем…</div>':!L.length?'<div class="empty">Заказов нет</div>':L.map(o=>{ const goods=(o.items||[]).reduce((a,i)=>a+i.qty*(+i.unit_cost||0),0), units=(o.items||[]).reduce((a,i)=>a+i.qty,0);
       const nl = (o.items||[]).filter(i=>!i.product_id).length, open = (PO.openO||{})[o.id] || (PO.rcv&&PO.rcv.id===o.id);
       return `<div class="card" style="margin-bottom:8px;padding:10px 12px"><div class="row" style="flex-wrap:wrap;gap:6px"><b>${poBulkOk()&&['ordered','transit'].includes(o.status)?`<input type="checkbox" data-posel="${o.id}" ${(PO.sel||{})[o.id]?'checked':''} style="margin-right:6px" aria-label="Выбрать заказ">`:''}№${o.number} · ${esc(poSupplier(o))} → ${o.store?esc(storeName(o.store)):'<span class="meta">магазин при приёмке</span>'}</b><span class="chip ${PO_ST[o.status][0]}">${PO_ST[o.status][1]}${o.status==='received'&&!o.receipt_id&&o.source==='1688'?' · история':''}</span></div>
-        <div class="meta">${dshort(o.created_at)}${o.source==='1688'?' · Китай №'+esc(o.ext_no):o.source==='alibaba'?' · Alibaba №'+esc(o.ext_no):''}${o.track?' · трек '+esc(o.track):''}${o.eta?' · ждём к '+dshort(o.eta):''}${o.received_at?' · получен '+dshort(o.received_at):''}${noZh(o.note)&&!/Китай №/.test(o.note)?' · '+esc(o.note):''}</div>
+        <div class="meta">${dshort(o.created_at)}${o.source==='1688'?' · Китай №'+esc(o.ext_no):o.source==='alibaba'?' · Alibaba №'+esc(o.ext_no):''}${o.track?' · трек '+esc(o.track)+(()=>{ const c = (PO.cargo||{})[trkOk(o.track)]; return !c ? '' : c.arrived ? ' · 📦 посылка в Алматы '+dshort(c.arrived) : c.sent ? ' · 🚚 карго в пути с '+dshort(c.sent) : ''; })():''}${o.eta?' · ждём к '+dshort(o.eta):''}${o.received_at?' · получен '+dshort(o.received_at):''}${noZh(o.note)&&!/Китай №/.test(o.note)?' · '+esc(o.note):''}</div>
         <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:6px;justify-content:flex-start"><button class="btn small" data-poopen="${o.id}" style="border:0;background:none;padding:0;font-weight:600">${open?'▾':'▸'} ${(o.items||[]).length} поз. · ${units} шт. · ${fmt(goods)}</button>
           ${nl?`<span class="chip zero">не связано: ${nl}</span>`:''}${!open?`<span style="display:flex;gap:3px">${(o.items||[]).slice(0,10).map(i=>thumb(i)).join('')}${(o.items||[]).length>10?`<span class="meta">+${(o.items||[]).length-10}</span>`:''}</span>`:''}</div>
         ${open?`<div class="scroll" style="margin-top:6px"><table class="mc"><tbody>${(o.items||[]).map(i=>poItemRow(o,i)).join('')}</tbody></table></div>`:''}
@@ -3909,6 +3911,7 @@ function renderPo(){
   }
   if(PO.mode==='all') body = paHtml();
   if(PO.mode==='ideas') body = piHtml();
+  if(PO.mode==='tracks') body = trkHtml();
   if(PO.mode==='suggest'){
     const A = PO.sug, q = (PO.sq||'').trim().toLowerCase(), cat = '';
     const cats = A ? [...A.reduce((m,p)=>m.set(p.cat,(m.get(p.cat)||0)+1), new Map())].sort((a,b)=>b[1]-a[1]) : [];
@@ -3945,6 +3948,64 @@ function renderPo(){
   if(PO.mode==='suggest'||PO.mode==='all') body = `<div class="seg" style="display:inline-flex;margin-bottom:10px"><button data-pomode="suggest" aria-pressed="${PO.mode==='suggest'}">Только что дозаказать</button><button data-pomode="all" aria-pressed="${PO.mode==='all'}">Все остатки</button></div>` + body;
   $('#main').innerHTML = (S.view==='site' ? chainHead() : head) + body;
 }
+
+/* ---------- треки карго: отправка из Китая (файлы из WhatsApp «Карго») → приход в Алматы (скан) ---------- */
+const TRK = { st:'transit', q:'', list:null, stats:null, msg:'' };
+async function trkLoad(){
+  const [a, b] = await Promise.all([sb.rpc('cargo_list', { p_status:TRK.st, p_q:TRK.q.trim()||null, p_limit:300 }), sb.rpc('cargo_stats')]);
+  if(a.error) toast(errText(a.error)); TRK.list = a.data||[]; TRK.stats = b.data||{};
+}
+// дата отправки берётся из имени файла (…2026-11-30.xlsx), иначе — сегодня
+function trkFileDate(name){ const m = String(name).match(/(20\d\d)[-._](\d{1,2})[-._](\d{1,2})/); if(m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  const r = String(name).match(/(\d{1,2})[-._](\d{1,2})[-._](20\d\d)/); if(r) return `${r[3]}-${r[2].padStart(2,'0')}-${r[1].padStart(2,'0')}`; return new Date().toLocaleDateString('sv-SE'); }
+const TRK_RU = 'ЙЦУКЕНГШЩЗФЫВАПРОЛДЯЧСМИТЬ', TRK_EN = 'QWERTYUIOPASDFGHJKLZXCVBNM';
+const trkOk = v => { const t = String(v??'').replace(/\s/g,'').toUpperCase().replace(/[А-ЯЁ]/g, c => { const i = TRK_RU.indexOf(c); return i<0 ? c : TRK_EN[i]; }); return /^[A-Z]{0,4}\d{8,20}$/.test(t) ? t : null; };
+async function trkUpload(files, kind){
+  await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  const out = []; TRK.msg = 'Загружаю…'; render();
+  for(const f of files){ try{
+    const wb = XLSX.read(await f.arrayBuffer(), { type:'array', raw:false });
+    const tr = new Set(); wb.SheetNames.forEach(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header:1, raw:false, defval:null }).forEach(row => (row||[]).forEach(c => { const t = trkOk(c); if(t) tr.add(t); })));
+    if(!tr.size){ out.push(`${f.name}: треков не найдено`); continue; }
+    if(kind==='sent'){ const d = trkFileDate(f.name); const { data, error } = await sb.rpc('cargo_sent_upload', { p_tracks:[...tr], p_date:d, p_file:f.name });
+      out.push(error ? `${f.name}: ${errText(error)}` : `${f.name}: ${tr.size} треков, отправка ${dshort(d)}, новых ${data.new}`); }
+    else { const { data, error } = await sb.rpc('cargo_arrive', { p_tracks:[...tr], p_date:null });
+      out.push(error ? `${f.name}: ${errText(error)}` : `${f.name}: принято ${data.all}${data.unknown?`, из них ${data.unknown} не было в отправке`:''}`); }
+  }catch(e){ out.push(`${f.name}: не удалось прочитать файл`); } }
+  TRK.msg = out.join(' · '); await trkLoad(); render();
+}
+async function trkScan(v){
+  const t = trkOk(v); if(!t){ TRK.msg = 'Это не похоже на трек'; return render(); }
+  const { data, error } = await sb.rpc('cargo_arrive', { p_tracks:[t], p_date:null });
+  TRK.msg = error ? errText(error) : `✅ ${t} — получено${data.unknown?' (этого трека не было в отправке)':''}`;
+  await trkLoad(); render(); const el = document.getElementById('trk-scan'); if(el){ el.value=''; el.focus(); }
+}
+function trkHtml(){
+  const s = TRK.stats||{}, L = TRK.list, ed = poEdit() || ['owner','manager','purchaser'].includes(S.me.role);
+  const seg = [['transit',`🚚 В пути (${s.transit||0})`],['received',`✅ Получено (${s.received||0})`],['unknown',`❓ Принято без отправки (${s.unknown||0})`],['all','Все']];
+  const row = r => `<div class="card row" style="gap:10px;flex-wrap:wrap;padding:10px 12px">
+    <b style="font-family:monospace;min-width:150px">${esc(r.track)}</b>
+    <span class="chip ${r.status==='received'?'':'warn'}">${r.status==='received'?'получено':r.status==='transit'?'в пути':'нет в отправке'}</span>
+    <span class="meta" style="flex:1">${r.sent?'отправлено '+dshort(r.sent):''}${r.arrived?' · пришло '+dshort(r.arrived)+(r.who?' ('+esc(r.who)+')':''):''}${r.days!=null?` · в пути ${r.days} дн.`:''}${r.po?' · заказ '+esc(r.po.number||r.po.ext_no||'')+(r.po.supplier?' · '+esc(r.po.supplier):''):''}</span>
+    ${ed&&r.arrived?`<button class="btn small" data-trkundo="${esc(r.track)}">отменить приход</button>`:''}</div>`;
+  return `${ed?`<div class="card" style="margin-bottom:10px">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <label class="btn small primary" style="cursor:pointer">⬆ Отправка из Китая: файлы из группы «Карго» (можно несколько)<input type="file" id="trk-sent" accept=".xlsx,.xls,.csv" multiple hidden></label>
+        <label class="btn small" style="cursor:pointer">⬆ Приход: файл сканов<input type="file" id="trk-arr" accept=".xlsx,.xls,.csv" multiple hidden></label></div>
+      <div class="row" style="gap:8px;margin-top:8px"><input id="trk-scan" placeholder="Приход в Алматы: отсканируйте трек и Enter" style="flex:1" autocomplete="off"></div>
+      <div class="meta" style="margin-top:6px">Дата отправки берётся из названия файла. Скан трека отмечает посылку полученной сегодня.</div>
+      ${TRK.msg?`<div class="meta" style="margin-top:6px">${esc(TRK.msg)}</div>`:''}</div>`:''}
+    ${s.late?`<div class="card meta" style="margin-bottom:8px">⚠ ${s.late} посылок в пути больше 3 недель</div>`:''}
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><div class="seg" style="display:inline-flex;flex-wrap:wrap">${seg.map(([k,v])=>`<button data-trkst="${k}" aria-pressed="${TRK.st===k}">${v}</button>`).join('')}</div>
+      <input id="trk-q" placeholder="Поиск по треку" value="${esc(TRK.q)}" style="max-width:220px"></div>
+    ${L===null?'<p class="meta">Загрузка…</p>':L.length?L.map(row).join(''):'<p class="meta">Пусто</p>'}`;
+}
+document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='tracks') return;
+  const a = e.target.closest && e.target.closest('[data-trkst]'); if(a){ TRK.st = a.dataset.trkst; TRK.list = null; render(); await trkLoad(); render(); return; }
+  const u = e.target.closest && e.target.closest('[data-trkundo]'); if(u){ const { error } = await sb.rpc('cargo_undo_arrive', { p_track:u.dataset.trkundo }); if(error) toast(errText(error)); await trkLoad(); render(); } });
+document.addEventListener('keydown', async e => { if(S.view!=='po' || PO.mode!=='tracks' || e.key!=='Enter') return;
+  if(e.target.id==='trk-scan'){ e.preventDefault(); await trkScan(e.target.value); }
+  else if(e.target.id==='trk-q'){ e.preventDefault(); TRK.q = e.target.value; await trkLoad(); render(); } });
 
 /* ---------- рентабельность ---------- */
 const PF = { per:'month', from:'', to:'', data:null, costs:null, add:{ store:'', month:new Date().toISOString().slice(0,7), cat:'Аренда', amount:'', note:'' } };
@@ -4729,6 +4790,8 @@ document.addEventListener('change', async e => {
     if(+st !== main && i){ const others = Object.entries(A).filter(([s])=>+s!==main).reduce((a,[,v])=>a+(+v||0),0); A[main] = Math.max(0, i.qty - others); }
     render(); }
   if(t.id==='po-1688' && t.files[0]){ import1688(t.files[0]); t.value=''; }
+  if(t.id==='trk-sent' && t.files.length){ trkUpload([...t.files], 'sent'); t.value=''; }
+  if(t.id==='trk-arr' && t.files.length){ trkUpload([...t.files], 'arr'); t.value=''; }
   if(t.dataset && t.dataset.porcvqty && PO.rcv){ PO.rcv.qty[t.dataset.porcvqty] = Math.max(0, +t.value||0); render(); }
   if(t.id==='py-official'){ PYF.official = t.checked; render(); }
   if(t.id==='py-month'){ PY.month = t.value || PY.month; PY.open=null; await loadPay(); render(); }
