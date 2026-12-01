@@ -5270,7 +5270,7 @@ function cycleHtml(M){
   return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px">
     ${box('1. Заказ в пути', mm(O.cost), O.n ? `в среднем ${nf(O.days)} дн. · ${nf(O.n)} заказов` : 'заказов нет')}
     ${box('2. В магазинах', mm(T.cost), T.days!=null ? `запас на ${nf(T.days)} дн. продаж` : 'по себестоимости', true)}
-    ${box('3. Продажа', mm(Sa.rev_m), `в месяц · маржа ${mm(Sa.margin_m)}`)}
+    ${box('3. Продажа', Sa.rev_m==null ? '—' : mm(Sa.rev_m), Sa.rev_m==null ? 'выручка для этой роли скрыта' : `в месяц · маржа ${mm(Sa.margin_m)}`)}
     ${box('4. Отдача', M.gmroi!=null ? String(M.gmroi).replace('.', ',')+' ₸' : '—', 'маржи в год на 1 ₸ в товаре')}
   </div>
   <div class="meta" style="margin:6px 0 0">Деньги идут по кругу: заказ → магазин → продажа → новый заказ.${full?` Сейчас полный круг занимает около ${nf(full)} дней.`:''} Суммы — по себестоимости, продажи — в среднем за 3 месяца.</div>
