@@ -3800,7 +3800,7 @@ document.addEventListener('toggle', e => { const el = e.target; if(el && el.data
 function poByStore(p, k, total){ const B = p.by_store || {}, ids = Object.keys(B); if(!ids.length) return `${total}`;
   return `<span class="nm-st" tabindex="0">${total}<span class="nm-st-pop">${S.allStores.filter(st=>B[st.id]).map(st=>{ const b = B[st.id]; return `<span class="row" style="gap:12px"><span>${esc(BRAND[st.brand]+' '+street(st.address))}</span><span class="num">остаток <b>${+b.stock||0}</b> · продано <b>${+b.sold||0}</b></span></span>`; }).join('')}</span></span>`; }
 const PO_H = (location.hash.match(/^#po\/([a-z]+)(?:\/([a-z]+))?/)||[]);
-const PO = { mode:(['new','suggest','all','ideas','sup','an','match','tracks','flow'].includes(PO_H[1])?PO_H[1]:'tracks'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
+const PO = { mode:(['new','suggest','all','ideas','sup','an','match','tracks','flow'].includes(PO_H[1])?PO_H[1]:'orders'), mscope:(PO_H[2]||'prod'), mneed:'china', filter:'open', list:null, sug:null, an:null, anPer:'month', q:'', found:[], d:null, sbrand:'', sper:30, sdays:30, smode:'recent' };
 const PO_ST = { ordered:['warn','заказано'], transit:['warn','в пути'], received:['ok','получено'], cancelled:['zero','отменён'] };
 const poNew = () => ({ supplier:'', store:S.store, eta:'', cargo:'', note:'', items:[], cur:'CNY', rate:'', pct:10 });
 const CUR = { KZT:'₸', CNY:'¥', USD:'$', RUB:'₽' };
@@ -3822,7 +3822,7 @@ async function loadPo(){
     if(k===[PO.sdays, PO.sbrand, PO.sper, PO.smode].join('|')) PO.sug = data||[]; }
   if(PO.mode==='all'){ const k = [PA.brand, PA.per].join('|'); PA.list = null; const { data, error } = await sb.rpc('po_stock_all', { p_brand:PA.brand||null, p_sales_days:PA.per||30 }); if(error) toast(errText(error)); if(k===[PA.brand, PA.per].join('|')) PA.list = data||[]; }
   if(PO.mode==='ideas') await piLoad();
-  if(PO.mode==='tracks') await trkLoad();
+  if(PO.mode==='tracks' || (PO.mode==='orders' && PO.osub==='trk')) await trkLoad();
   if(PO.mode==='flow') await afLoad();
   if(PO.mode==='match' && (PO.mscope||'prod')==='prod' && PO.mneed==='charms'){ const { data, error } = await sb.rpc('charm_buy_list', { p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.clist = (data&&data.rows)||[]; PO.cn = data&&data.n; }
   else if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ sb.rpc('charm_buy_list', { p_limit: 0 }).then(({data}) => { if(data){ PO.cn = data.n; } }); const { data, error } = await sb.rpc('match_by_product', { p_need: PO.mneed||'all', p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.plist = (data&&data.rows)||[]; PO.pn = (data&&data.n)||{}; }
@@ -3853,10 +3853,10 @@ function supHtml(){ let body = '';
         <td class="mc-a" style="white-space:nowrap">${s.shop_url||s.url?`<a class="btn small" href="${esc(s.shop_url||s.url)}" target="_blank" rel="noopener">Магазин ↗</a> `:''}<button class="btn small" data-supoq="${esc(s.name)}" title="Заказы этого поставщика">Заказы</button> ${poEdit()?`<button class="btn small" data-supedit="${esc(s.name)}">✎</button>`:''}</td></tr>`).join('')}</tbody></table></div>
       ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
     return body; }
-const poModes = () => [['tracks','🚚 Трекинг'],['flow','📦 Приёмка посылок'],['orders','Заказы'],['new','🛒 К заказу'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Тренды']].filter(([k])=>poEdit() || k!=='new');
+const poModes = () => [['orders','🚚 Заказы и треки'],['flow','📦 Приёмка посылок'],['new','🛒 К заказу'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Тренды']].filter(([k])=>poEdit() || k!=='new');
 function renderPo(){
   const modes = poModes();
-  if(PO.mode==='an') PO.mode = 'sup';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
+  if(PO.mode==='an') PO.mode = 'sup'; if(PO.mode==='tracks'){ PO.mode = 'orders'; PO.osub = 'trk'; }  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px"></span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
   <div class="seg" style="display:inline-flex;margin-bottom:10px;flex-wrap:wrap">${modes.map(([k,v])=>`<button data-pomode="${k}" aria-pressed="${PO.mode===k||(k==='suggest'&&PO.mode==='all')}">${v}</button>`).join('')}${tabHas('site')?'<button data-goview="site" aria-pressed="false">🔗 Связи</button>':''}</div>`;
@@ -3927,7 +3927,9 @@ function renderPo(){
   }
   if(PO.mode==='all') body = paHtml();
   if(PO.mode==='ideas') body = piHtml();
-  if(PO.mode==='tracks') body = trkHtml();
+  if(PO.mode==='orders'){ const ed = poEdit() || ['owner','manager','purchaser'].includes(S.me.role);
+    body = `<div class="seg" style="display:inline-flex;margin-bottom:8px"><button data-posub="ord" aria-pressed="${PO.osub!=='trk'}">Заказы</button><button data-posub="trk" aria-pressed="${PO.osub==='trk'}">Треки карго</button></div>`
+      + (PO.osub==='trk' ? trkHtml() : (ed?`<div class="row" style="gap:8px;margin-bottom:8px"><input id="trk-scan" placeholder="📦 Пришла посылка: отсканируйте трек и Enter — заказ уйдёт в «Приёмку посылок»" style="flex:1" autocomplete="off"></div>${TRK.msg?`<div class="meta" style="margin-bottom:8px">${esc(TRK.msg)}</div>`:''}`:'') + body); }
   if(PO.mode==='flow') body = afHtml();
   if(PO.mode==='suggest'){
     const A = PO.sug, q = (PO.sq||'').trim().toLowerCase(), cat = '';
@@ -4024,7 +4026,7 @@ function trkHtml(){
       <input id="trk-q" placeholder="Поиск по треку" value="${esc(TRK.q)}" style="max-width:220px"></div>
     ${L===null?'<p class="meta">Загрузка…</p>':L.length?L.map(row).join(''):'<p class="meta">Пусто</p>'}`;
 }
-const trkOn = () => (S.view==='po' && PO.mode==='tracks') || (S.view==='wh' && S.wmode==='tracks');
+const trkOn = () => (S.view==='po' && (PO.mode==='tracks' || PO.mode==='orders')) || (S.view==='wh' && S.wmode==='tracks');
 document.addEventListener('click', async e => { if(!trkOn()) return;
   const a = e.target.closest && e.target.closest('[data-trkst]'); if(a){ TRK.st = a.dataset.trkst; TRK.list = null; render(); await trkLoad(); render(); return; }
   const u = e.target.closest && e.target.closest('[data-trkundo]'); if(u){ const { error } = await sb.rpc('cargo_undo_arrive', { p_track:u.dataset.trkundo }); if(error) toast(errText(error)); await trkLoad(); render(); } });
@@ -4668,6 +4670,7 @@ document.addEventListener('click', async e => {
     const { error } = await sb.rpc('site_link_set', { p_site:site, p_uid:+uid, p_product: d.nmlink?S.nm.ed.id:null, p_status: d.nmlink?'confirmed':'rejected' });
     if(error) toast(errText(error)); else { toast(d.nmlink?'Связано с сайтом':'Отвязано'); S.nm.sq=''; S.nm.sfound=[]; await loadNom(); const fr=S.nm.data.rows.find(r=>r.id===S.nm.ed.id); if(fr) nmOpen(fr); else render(); } }
   else if(d.wook||d.wono){ t.disabled=true; const { data, error } = await sb.rpc('decide_writeoff', { p_id:d.wook||d.wono, p_approve:!!d.wook, p_note:null }); if(error){ toast(errText(error)); t.disabled=false; return; } toast(data); await loadWhSide(); render(); }
+  else if(d.posub){ PO.osub=d.posub; render(); await loadPo(); render(); }
   else if(d.pomode){ PO.mode=d.pomode; if(S.view!=='po') S.view='po'; render(); await loadPo(); render(); }
   else if(d.nattrok){ const p = {}; document.querySelectorAll('[data-nattr]').forEach(x => { const k = x.dataset.nattr; p[k] = k==='hypo' ? (x.value===''?null:x.value==='true') : x.value.trim(); });
     t.disabled = true; const { data, error } = await sb.rpc('product_attrs_ok', { p_id:d.nattrok, p_attrs:p }); if(error){ t.disabled=false; return toast(errText(error)); }
