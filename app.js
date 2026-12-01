@@ -966,6 +966,7 @@ const WH = {
   capitalize:{ t:'Оприходование', boss:true, hint:'Излишки и найденный товар без поставщика.' },
   writeoff:  { t:'Списание', boss:false, hint:'Брак, потеря, подарок. Причина обязательна. Списание сначала уходит на подтверждение директору (Астана — Ирине Николаевне) и проводится только после «Списать».' },
   transfer:  { t:'Перемещение', boss:false, hint:'Создаёт перемещение менеджер. Товар списывается в магазине-отправителе сразу, а в магазине-получателе — когда там нажмут «Принять».' },
+  tracks:    { t:'Треки карго', boss:false, hint:'Посылки из Китая: загрузите файлы отправки из группы «Карго», а при приходе в Алматы сканируйте треки — статус обновится сразу.' },
   audit:     { t:'Ревизия', boss:false, hint:'Сканируйте товар на полке — каждое сканирование +1. Продажи во время ревизии учитываются. Закрывает менеджер.' },
 };
 function whModes(){ return Object.entries(WH).filter(([k,v]) => k==='stock' ? (S.canStock && (S.whStockOnly || !tabHas('nom'))) : !S.whStockOnly && (!v.boss || isBoss() || (k==='receipt' && S.me && S.me.role==='purchaser'))); }  // закуп принимает товар от поставщика
@@ -1002,6 +1003,7 @@ async function loadWhSide(){
   { const { data } = await sb.rpc('receipts_transit', { p_store:null }); S.trIn = data || []; }
   if(S.wmode==='stock'){ if(!S.stockRows.length) await loadStockView(); return; }
   if(S.wmode==='requests'){ await loadReqs(); return; }
+  if(S.wmode==='tracks'){ await trkLoad(); return; }
   if(S.wmode==='transfer'){ const { data } = await sb.rpc('transfers_list', { p_store: isBoss()?null:S.store }); S.trList = data||[]; if(S.me.role==='purchaser') TC.on = true; if(TC.on && !TC.data) await tcLoad(); }
   else if(S.wmode==='audit'){ await loadAudit(); }
   else { const { data } = await sb.rpc('writeoffs_list', { p_store: isBoss()?null:S.store }); S.whList = (data||[]).filter(x => x.kind === S.wmode);
@@ -1029,7 +1031,7 @@ function docSearchHtml(ph){
   return `<div class="row"><input id="dq" style="flex:1" placeholder="${ph||'Скан штрихкода или название'}" value="${esc(S.dq)}" autocomplete="off" ${S.view==='wh'&&S.wmode==='audit'&&auScanMode()?'inputmode="none"':''}><button class="btn" id="dq-add">Добавить</button></div>
     ${S.dfound.length?`<div class="list">${S.dfound.slice(0,10).map(p=>`<button class="prod" data-dadd="${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}</span></span><span class="price num">${fmt(p.price)}</span></button>`).join('')}</div>`:''}`;
 }
-const WH_ICO = { stock:'📦', requests:'📨', receipt:'📥', capitalize:'➕', writeoff:'🗑', transfer:'🔁', audit:'📋' };
+const WH_ICO = { tracks:'🚚', stock:'📦', requests:'📨', receipt:'📥', capitalize:'➕', writeoff:'🗑', transfer:'🔁', audit:'📋' };
 function whCss(){ if(document.getElementById('wh-css')) return; const st = document.createElement('style'); st.id = 'wh-css'; st.textContent = `
   .wh-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px}.wh-tabs button{border:1px solid var(--line);background:var(--card,transparent);border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit;color:inherit}
   .wh-tabs button[aria-pressed="true"]{background:var(--accent,#222);color:var(--accent-fg,#fff);border-color:transparent}
@@ -1052,6 +1054,7 @@ function renderWh(){
   const head = whHead(m);
   if(m==='requests') return renderReqs(head);
   if(m==='audit') return renderAudit(head);
+  if(m==='tracks'){ $('#main').innerHTML = head + trkHtml(); return; }
   if(m==='transfer' && S.me.role==='purchaser'){ TC.on = true; $('#main').innerHTML = `${head}${tcHtml()}`; return; }  // закуп смотрит сравнение остатков, перемещения создаёт менеджер
   if(m==='transfer' && !isBoss()){ $('#main').innerHTML = `${head}${renderTransfers()}`; return; }
   if(m==='transfer' && TC.on){ $('#main').innerHTML = `${head}${tcToggle()}${tcHtml()}`; return; }
@@ -4021,10 +4024,11 @@ function trkHtml(){
       <input id="trk-q" placeholder="Поиск по треку" value="${esc(TRK.q)}" style="max-width:220px"></div>
     ${L===null?'<p class="meta">Загрузка…</p>':L.length?L.map(row).join(''):'<p class="meta">Пусто</p>'}`;
 }
-document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='tracks') return;
+const trkOn = () => (S.view==='po' && PO.mode==='tracks') || (S.view==='wh' && S.wmode==='tracks');
+document.addEventListener('click', async e => { if(!trkOn()) return;
   const a = e.target.closest && e.target.closest('[data-trkst]'); if(a){ TRK.st = a.dataset.trkst; TRK.list = null; render(); await trkLoad(); render(); return; }
   const u = e.target.closest && e.target.closest('[data-trkundo]'); if(u){ const { error } = await sb.rpc('cargo_undo_arrive', { p_track:u.dataset.trkundo }); if(error) toast(errText(error)); await trkLoad(); render(); } });
-document.addEventListener('keydown', async e => { if(S.view!=='po' || PO.mode!=='tracks' || e.key!=='Enter') return;
+document.addEventListener('keydown', async e => { if(!trkOn() || e.key!=='Enter') return;
   if(e.target.id==='trk-scan'){ e.preventDefault(); await trkScan(e.target.value); }
   else if(e.target.id==='trk-q'){ e.preventDefault(); TRK.q = e.target.value; await trkLoad(); render(); } });
 
