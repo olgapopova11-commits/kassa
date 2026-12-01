@@ -34,13 +34,14 @@ const canEdit = st => { const m = S.me; if(!m) return false; if(m.role==='owner'
   if(m.role==='manager') return !m.store_ids || !m.store_ids.length || m.store_ids.includes(+st); return (m.store_ids||[]).includes(+st); };
 const store = () => S.allStores.find(s => s.id === S.store) || {};
 const storeName = id => { const s = S.allStores.find(x=>x.id===id); return s ? `${BRAND[s.brand]} · ${s.address}` : '—'; };
+const multiStore = () => isBoss() || (S.me && S.me.role==='purchaser');  // закуп смотрит аналитику по всей сети
 function selStores(){
-  if(!isBoss()) return [S.store];
+  if(!multiStore()) return [S.store];
   if(!S.sel) S.sel = ls.get('kassa_sel', null) || S.stores.map(s=>s.id);
   return S.sel.filter(id => S.stores.some(s=>s.id===id));
 }
 function storeFilterHtml(){
-  if(!isBoss()) return `<div class="meta">${esc(storeName(S.store))}</div>`;
+  if(!multiStore()) return `<div class="meta">${esc(storeName(S.store))}</div>`;
   const sel = selStores(), all = sel.length === S.stores.length;
   const groups = [['all','Все'],['moon','Все MOON'],['sunshine','Все Sunshine'],['Алматы','Алматы'],['Астана','Астана']];
   return `<div class="filters" style="align-items:center">
@@ -524,7 +525,7 @@ async function boot(){
   }
   const st = await sb.from('stores').select('*').eq('active', true).order('id');
   S.allStores = st.data || [];
-  S.stores = ['owner','manager','viewer'].includes(me.role) ? S.allStores : S.allStores.filter(s => (me.store_ids||[]).includes(s.id));
+  S.stores = ['owner','manager','viewer','purchaser'].includes(me.role) ? S.allStores : S.allStores.filter(s => (me.store_ids||[]).includes(s.id));
   if(!S.stores.length){
     $('#app').innerHTML = `<div class="login card"><h2>Магазин не назначен</h2><p>${esc(me.full_name)}, менеджер должен открыть вам доступ к магазину.</p><button class="btn" id="out">Выйти</button></div>`;
     $('#out').onclick = async()=>{ await sb.auth.signOut(); renderLogin(); }; return;
@@ -542,7 +543,7 @@ async function boot(){
 function renderShell(){
   const tabs = [['pos','Продажа'],['shifts','Смены'],['cash','Расходы'],['sales','Чеки и возвраты'],['stock','Остатки'],['wh','Склад'],['certs','Сертификаты']];
   if(isBoss()) { tabs.splice(1,0,['analytics','Аналитика']); tabs.push(['bonus','Бонусные карты']); tabs.push(['nom','Номенклатура']); tabs.push(['site','Цепочка товаров']); tabs.push(['emps','Сотрудники']); }
-  if(S.me.role==='purchaser'){ tabs.push(['nom','Номенклатура']); tabs.push(['site','Цепочка товаров']); }  // базу товаров и сайт ведёт закуп
+  if(S.me.role==='purchaser'){ tabs.splice(1,0,['analytics','Аналитика']); tabs.push(['nom','Номенклатура']); tabs.push(['site','Цепочка товаров']); }  // базу товаров и сайт ведёт закуп
   // настройка владельца: какие вкладки видит каждая роль
   const acc = (S.tabAccess||{})[S.me.role];
   if(S.me.role !== 'owner' && Array.isArray(acc)){ const keep = tabs.filter(([v]) => acc.includes(v)); tabs.splice(0, tabs.length, ...keep); }
@@ -610,9 +611,9 @@ const STORE_MULTI = ['sales','analytics','shifts','cash','profit','pay','flow'],
 function renderStoreBar(kassa){
   const el = $('#storebar'); if(!el) return; let h = '';
   if(!kassa && S.stores && S.stores.length > 1){
-    if(isBoss() && STORE_MULTI.includes(S.view)){ const sel = selStores(), all = sel.length===S.stores.length;
+    if(multiStore() && STORE_MULTI.includes(S.view)){ const sel = selStores(), all = sel.length===S.stores.length;
       h = storeFilterHtml(); }   // один выбор магазинов: сразу чипы, без отдельной кнопки-списка
-    else if(!isBoss() && STORE_ONE.includes(S.view) && !(S.me.role==='purchaser' && S.view==='day'))  // у закупа «Мой день» по всей сети — выбор магазина не нужен
+    else if(!multiStore() && STORE_ONE.includes(S.view))  // у закупа «Мой день» по всей сети — выбор магазина не нужен
       h = `<label class="store-pick"><span class="meta">Магазин</span><select id="gstore-sel" aria-label="Магазин">${S.stores.map(s=>`<option value="${s.id}" ${s.id===S.store?'selected':''}>${esc(BRAND[s.brand]+' · '+s.address)}</option>`).join('')}</select></label>`;
   }
   setHtml(el, h); el.hidden = !h;
