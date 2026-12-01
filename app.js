@@ -969,7 +969,7 @@ const WH = {
   tracks:    { t:'Треки карго', boss:false, hint:'Посылки из Китая: загрузите файлы отправки из группы «Карго», а при приходе в Алматы сканируйте треки — статус обновится сразу.' },
   audit:     { t:'Ревизия', boss:false, hint:'Сканируйте товар на полке — каждое сканирование +1. Продажи во время ревизии учитываются. Закрывает менеджер.' },
 };
-function whModes(){ return Object.entries(WH).filter(([k,v]) => k==='stock' ? (S.canStock && (S.whStockOnly || !tabHas('nom'))) : !S.whStockOnly && (!v.boss || isBoss() || (k==='receipt' && S.me && S.me.role==='purchaser'))); }  // закуп принимает товар от поставщика
+function whModes(){ return Object.entries(WH).filter(([k,v]) => k==='tracks' ? false : k==='stock' ? (S.canStock && (S.whStockOnly || !tabHas('nom'))) : !S.whStockOnly && (!v.boss || isBoss() || (k==='receipt' && S.me && S.me.role==='purchaser'))); }  // закуп принимает товар от поставщика
 function newDoc(mode){ return { mode, store:S.store, to:(S.stores.find(x=>x.id!==S.store)||{}).id, supplier:'', note:'', reason:'', items:[] }; }
 async function loadReqs(){ const { data, error } = await sb.rpc('requests_list', { p_status: S.reqSt||'pending' }); if(error) toast(errText(error)); S.reqs = data||[]; if((S.reqSt||'pending')==='pending') setReqBadge(S.reqs.length); }
 function setReqBadge(n){ S.reqCount=n; renderNav(); }
