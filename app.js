@@ -648,6 +648,25 @@ function render(){
   if(y0 && Math.abs(scrollY - y0) > 2) scrollTo(0, y0);  // перерисовка не должна сбрасывать прокрутку
 }
 
+/* ---------- где товар: заказан в Китае → карго → Алматы → едет в магазин / между городами ---------- */
+const PIPE = { html:'' };
+async function pipeShow(pid){
+  PIPE.html = '<span class="meta">Смотрю, где товар…</span>'; render();
+  const { data:d, error } = await sb.rpc('product_pipeline', { p_product:pid });
+  if(error || !d){ PIPE.html = esc(error ? errText(error) : 'Нет данных'); return render(); }
+  const ln = [], ds = x => x ? dshort(x) : '';
+  (d.orders||[]).forEach(o => ln.push(o.stage==='almaty' ? `📦 ${o.qty} шт. — посылка уже в Алматы (${ds(o.arrived)}), ждёт приёмки и раскладки по магазинам`
+    : o.stage==='cargo' ? `🚚 ${o.qty} шт. — едет карго из Китая в Алматы, отправлено ${ds(o.sent)}${o.sent?` (${Math.round((Date.now()-new Date(o.sent))/864e5)} дн. в пути)`:''}`
+    : o.stage==='china' ? `🇨🇳 ${o.qty} шт. — продавец отправил, едет до склада карго в Китае` : `🛒 ${o.qty} шт. — заказано ${ds(o.created)}, продавец ещё не отправил`));
+  (d.receipts||[]).forEach(r => ln.push(`🏬 ${r.qty} шт. — едет в ${esc(r.city)}, ${esc(r.store)}: ждёт пересчёта и подтверждения магазина (с ${ds(r.created)})`));
+  (d.transfers||[]).forEach(t => ln.push(`↔ ${t.qty} шт. — перемещение ${esc(t.from_city)} → ${esc(t.to_city)}, ${esc(t.to)} (отправлено ${ds(t.sent)})`));
+  const st = (d.stock||[]).filter(x=>x.qty>0).map(x=>`${esc(x.store)}: ${x.qty}`).join(' · ');
+  PIPE.html = `<b>${esc(d.name)}</b><span class="meta">${st?'Сейчас в магазинах: '+st:'Сейчас в магазинах нет'}</span>${ln.length?ln.map(x=>`<span>${x}</span>`).join(''):'<span class="meta">В пути ничего нет и в заказах не значится</span>'}`;
+  render();
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-pipe],[data-pipeclose]'); if(!b) return; e.preventDefault();
+  if(b.dataset.pipeclose){ PIPE.html = ''; render(); } else pipeShow(b.dataset.pipe); });
+
 /* ---------- продажа ---------- */
 function lineDisc(l){ const base=l.price*l.qty, v=+l.dv||0; return Math.round(l.dt==='pct' ? base*Math.min(v,100)/100 : Math.min(v, base)); }
 function totals(){
@@ -690,6 +709,8 @@ function renderPos(){
    <div>
      <div class="row" style="flex-wrap:wrap;gap:8px"><h2>Товары</h2><span class="meta">${S.catalog.length.toLocaleString('ru-RU')} в каталоге</span><span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">${S.catalog.filter(a=>a[7]).map(a=>`<button class="btn small" data-svc="${a[0]}">${/доставк/i.test(a[3])?'🚚':'🛎'} ${esc(a[3])}</button>`).join('')}<button class="btn small" id="c-open">🎁 Продать сертификат</button></span></div>
      <div class="row"><input id="q" style="flex:1" placeholder="Штрихкод, артикул или название" value="${esc(S.q)}" autocomplete="off"><button class="btn" id="q-add">Добавить</button></div>
+     ${S.found.length?`<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start;margin:4px 0"><span class="meta">🚚 Где товар, едет ли:</span>${S.found.slice(0,3).map(p=>`<button class="btn small" data-pipe="${p.id}">${esc(String(p.name).slice(0,28))}</button>`).join('')}</div>`:''}
+     ${PIPE.html?`<div class="card stack" style="margin:6px 0;gap:4px">${PIPE.html}<button class="btn small" data-pipeclose="1" style="align-self:flex-start">Закрыть</button></div>`:''}
      <div class="list">${S.found.length ? S.found.map(p=>{ const s = S.stock[p.id]||{}; const here = s[S.store] ?? null;
         return `<button class="prod" data-add="${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}${p.sku?' · '+esc(p.sku):''}</span><br>
           ${here===null?'<span class="chip">остаток…</span>':`<span class="chip ${here>0?'ok':'zero'}">здесь: ${here}</span>`}
