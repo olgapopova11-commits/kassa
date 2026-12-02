@@ -568,7 +568,7 @@ async function catsList() { const c = await loadCats(); const all = [...new Set(
 
 async function viewOps() {
   const o = S.ops;
-  let q = sb.from('fin_tx').select('id,d,amount,category,note,account,src').order('d', { ascending: false }).order('id', { ascending: false }).limit(300);
+  let q = sb.from('fin_tx').select('id,d,amount,category,note,account,src').eq('excluded', false).order('d', { ascending: false }).order('id', { ascending: false }).limit(300);
   if (o.month) { const [y, m] = o.month.split('-').map(Number); const to = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; q = q.gte('d', o.month + '-01').lt('d', to); }
   if (o.cat) q = q.ilike('category', o.cat);
   if (o.q) q = q.ilike('note', '%' + o.q + '%');
@@ -685,7 +685,7 @@ async function viewImport() {
     const noCat = inc.filter((r) => !r.category).length;
     const open = I.open !== false;
     html += `<div class="card" data-f="${f}"><h2 class="click" data-tog="${f}" style="cursor:pointer">${open ? '▾' : '▸'} ${esc(I.fileName)}</h2>
-    <div class="row">${I.kind === 'journal' ? '<span class="chip ok">финка — категории из файла</span>' : `<label>Счёт <select data-acc="${f}"><option value="">— выберите —</option>${accOpts}</select></label>`}
+    <div class="row">${I.kind === 'journal' ? `<span class="chip ok">${I.biz ? 'архив магазинов — пойдёт во вкладку «Бизнес», только до 2026 года' : 'финка — категории из файла'}</span>` : `<label>Счёт <select data-acc="${f}"><option value="">— выберите —</option>${accOpts}</select></label>`}
     ${usd ? `<label>Курс ${esc(acc.currency)} <input type="text" data-rate="${f}" inputmode="decimal" value="${I.rate || ''}" style="width:90px"></label>` : ''}
     <span class="muted">${I.rows.length} операций · новых ${I.rows.filter((r) => !r.dup).length} · уже загружено ${I.rows.filter((r) => r.dup).length}</span></div>
     ${I.info && I.info.bank ? `<p class="note">Определено: ${esc(I.info.bank)}${I.info.ident ? ' · ' + esc(I.info.ident) : ''}</p>` : ''}
@@ -743,8 +743,10 @@ async function startImport(files) {
       let account = '';
       if (parsed.kind === 'journal') account = 'Журнал';
       else if (parsed.info && parsed.info.ident) { const b = B.find((b) => (b.ident || '').split(' ').includes(parsed.info.ident)); if (b) account = b.account; }
+      const biz = parsed.kind === 'journal' && /sun\s*shine|moon|мун|саншайн/i.test(file.name);
+      if (biz) parsed.tx = parsed.tx.filter((t) => t.date < '2026-01-01');
       const I = {
-        fileName: file.name, kind: parsed.kind, info: parsed.info, account, rate: null, open: files.length === 1,
+        fileName: file.name, kind: parsed.kind, biz, info: parsed.info, account, rate: null, open: files.length === 1,
         rows: parsed.tx.map((t) => { const g = parsed.kind === 'journal' ? { category: t.category, how: '' } : guessCategory(t.desc, rules, hist); const old = parsed.kind !== 'journal' && t.date < CUTOFF; return { ...t, ...g, include: !old, old }; })
       };
       await markDups(I);
@@ -781,7 +783,7 @@ async function saveImport(I, btn) {
   for (const r of sel) {
     const amount = Math.round(r.amount * rate * 100) / 100;
     const note = r.desc + (rate !== 1 ? ` (${acc.currency} ${fmt(r.amount, 2)} по ${rate})` : '');
-    out.push({ d: r.date, amount, category: r.category || '', note, account: I.kind === 'journal' ? '' : I.account, src, hash: r.hash });
+    out.push({ d: r.date, amount, category: (I.biz ? 'бизнес: ' : '') + (r.category || ''), note, account: I.kind === 'journal' ? '' : I.account, src: I.biz ? 'biz-journal' : src, hash: r.hash });
     if (acc && acc.kind === 'ip' && amount < 0 && !SKIP.has(r.category)) out.push({ d: r.date, amount: -amount, category: 'продажи', note: 'под расход с ' + I.account + ': ' + r.desc, account: I.account, src, hash: r.hash + '|ip' });
   }
   const { data: batch } = await sb.from('fin_batches').insert({ file_name: I.fileName, account: I.account || 'Журнал', rows_total: I.rows.length, rows_dup: I.rows.filter((r) => r.dup).length }).select('id').single();
