@@ -195,7 +195,7 @@ function monthBars(vals, mEnd, sel, opts = {}) {
   return `<svg viewBox="0 0 ${w} ${h + (opts.labels ? 14 : 0)}" width="100%" preserveAspectRatio="none" style="display:block">${r}</svg>`;
 }
 const PAL = ['#f0932b', '#4a69bd', '#9b59b6', '#e84393', '#16a085', '#e1b382', '#2e86de', '#eb4d4b', '#6ab04c', '#a4b0be'];
-const MODES = { fam: ['Семья', ['Семья', 'Проекты'], -1], biz: ['Бизнес', ['Бизнес', 'Астана'], -1], inc: ['Доходы', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи'], 1] };
+const MODES = { fam: ['Расходы семьи', ['Семья', 'Проекты'], -1], biz: ['Расходы бизнеса', ['Бизнес', 'Астана'], -1], inc: ['Доходы', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи'], 1] };
 function arc(cx, cy, r0, r1, a0, a1) {
   const p = (r, a) => [cx + r * Math.sin(a), cy - r * Math.cos(a)]; const big = a1 - a0 > Math.PI ? 1 : 0;
   const [x0, y0] = p(r1, a0), [x1, y1] = p(r1, a1), [x2, y2] = p(r0, a1), [x3, y3] = p(r0, a0);
@@ -242,7 +242,7 @@ async function viewHome() {
   <div class="seg">${Object.entries(MODES).map(([k, [n]]) => `<button data-mode="${k}" class="${k === mode ? 'on' : ''}">${n}</button>`).join('')}</div>
   <div class="grid2"><div class="card picker"><div class="yrs">${years.map((yy) => `<button data-y="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div><div class="pk-main">
     <div class="mnav"><button id="mp">←</button><b>${MONF[m - 1][0].toUpperCase() + MONF[m - 1].slice(1)} ${y}</b><button id="mn" ${y === lastY && m === lastM ? 'disabled' : ''}>→</button></div>
-    <div class="donut"><svg viewBox="0 0 240 240">${donut}</svg><div class="donut-c"><div class="muted" style="font-size:12px">${mName.toLowerCase()}</div><div class="donut-v">${tg(total)}</div>${dp !== null ? `<div class="${(dp > 0) === (sign < 0) ? 'bad' : 'good'}" style="font-size:12px">${dp > 0 ? '+' : '−'}${Math.abs(dp)}% к ${MON[prevM.m - 1]}</div>` : ''}</div></div>
+    <div class="donut"><svg viewBox="0 0 240 240">${donut}</svg><div class="donut-c"><div class="muted" style="font-size:12px">${mName.toLowerCase()} за ${MONF[m - 1]}</div><div class="donut-v">${tg(total)}</div>${dp !== null ? `<div class="${(dp > 0) === (sign < 0) ? 'bad' : 'good'}" style="font-size:12px">${dp > 0 ? '+' : '−'}${Math.abs(dp)}% к ${MON[prevM.m - 1]}</div>` : ''}</div></div>
     <div class="mbars">${bars}</div>
   </div></div>
   <div class="card"><h2>Категории</h2>${list || '<div class="muted">Нет данных за этот месяц</div>'}</div></div>
