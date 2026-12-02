@@ -334,7 +334,7 @@ async function viewOps() {
   <p class="note">${data.length === 300 ? 'Показаны последние 300 — уточните фильтр. ' : ''}Сумма показанного: ${fmt(sum)} ₸</p></div>
   <div class="card"><h2>Добавить вручную</h2><div class="row"><input type="date" id="ad" value="${new Date().toISOString().slice(0, 10)}"><input type="text" id="aa" inputmode="decimal" placeholder="Сумма, минус — расход" style="width:170px">${catInput('', 'id="ac" placeholder="категория"')}<input type="text" id="an" placeholder="Описание" style="flex:1;min-width:140px"><button class="btn sm" id="ab">Добавить</button></div></div>
   <div class="card"><div class="tw"><table><thead><tr><th>Дата</th><th>Сумма</th><th>Категория</th><th style="text-align:left">Описание</th><th></th></tr></thead><tbody>
-  ${data.map((r) => `<tr><td>${new Date(r.d).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td class="${r.amount < 0 ? 'bad' : 'good'}">${fmt(r.amount)}</td><td>${catInput(r.category, `data-id="${r.id}"`)}</td><td class="l">${esc(r.note)}${r.account ? ` <span class="chip">${esc(r.account)}</span>` : ''}</td><td><button class="btn sm sec" data-del="${r.id}" title="Удалить">✕</button></td></tr>`).join('')}
+  ${data.map((r) => `<tr><td>${new Date(r.d).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td class="${r.amount < 0 ? 'bad' : 'good'}">${fmt(r.amount)}</td><td><span class="chip">${esc(r.category || '—')}</span></td><td class="l">${esc(r.note)}${r.account ? ` <span class="chip">${esc(r.account)}</span>` : ''}</td><td><button class="btn sm sec" data-del="${r.id}" title="Удалить">✕</button></td></tr>`).join('')}
   </tbody></table></div></div>`;
   const reload = () => { S.ops = { month: $('#fm').value, cat: $('#fc').value.trim(), q: $('#fq').value.trim() }; viewOps(); };
   $('#fm').onchange = reload; $('#fc').onchange = reload; $('#fq').onchange = reload;
@@ -345,10 +345,6 @@ async function viewOps() {
     const { error } = await sb.from('fin_tx').insert({ d: $('#ad').value, amount, category: cat, note: $('#an').value.trim(), src: 'manual' });
     if (error) return toast(errText(error)); invalidate(); toast('Добавлено'); viewOps();
   };
-  document.querySelectorAll('input.cat[data-id]').forEach((inp) => inp.onchange = async () => {
-    const { error } = await sb.from('fin_tx').update({ category: inp.value.trim().toLowerCase() }).eq('id', inp.dataset.id);
-    if (error) return toast(errText(error)); invalidate(); toast('Категория изменена');
-  });
   document.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
     if (!confirm('Удалить операцию?')) return;
     const { error } = await sb.from('fin_tx').delete().eq('id', b.dataset.del);
