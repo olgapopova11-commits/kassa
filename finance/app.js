@@ -100,8 +100,9 @@ const ICON = {
   import: '<rect x="4" y="3" width="13" height="18" rx="2.5" fill="currentColor" opacity=".85"/><path d="M14 12h7m-3-3 3 3-3 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   set: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.2-.6a7 7 0 0 0-.7-1.7l1.1-2-1.8-1.8-2 1.1a7 7 0 0 0-1.7-.7L13 3.6h-2l-.6 2.2a7 7 0 0 0-1.7.7l-2-1.1-1.8 1.8 1.1 2a7 7 0 0 0-.7 1.7L3 12v2l2.2.6c.2.6.4 1.2.7 1.7l-1.1 2 1.8 1.8 2-1.1c.5.3 1.1.5 1.7.7l.6 2.2h2l.6-2.2c.6-.2 1.2-.4 1.7-.7l2 1.1 1.8-1.8-1.1-2c.3-.5.5-1.1.7-1.7L21 14z" fill="currentColor"/>'
 };
+ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['ops', 'Журнал'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['set', 'Настройки']];
+const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
@@ -114,8 +115,48 @@ function render() {
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-cap': viewCapTable }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, air: viewAirbnb, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
+}
+
+/* ---------- Airbnb ---------- */
+async function viewAirbnb() {
+  const [rows, { data: CAP, error }] = await Promise.all([loadMonthly(), sb.from('fin_capital').select('item,value').ilike('item', 'Квартира %')]);
+  if (error) throw error;
+  S.airT ||= 20; const T = S.airT;
+  let last = 0; for (const r of rows) if (/^аренда \d+$/.test(r.category)) last = Math.max(last, r.y * 12 + r.m);
+  const win = (n) => (r) => { const k = r.y * 12 + r.m; return k > last - n && k <= last; };
+  const sum = (f) => rows.filter(f).reduce((a, r) => a + +r.amount, 0);
+  const rent12 = sum((r) => /^аренда \d+$/.test(r.category) && win(12)(r)), cost12 = -sum((r) => (r.category === 'уборка' || r.category === 'аренда квартир') && win(12)(r));
+  const ratio = rent12 > 0 ? Math.min(0.6, Math.max(0, cost12 / rent12)) : 0;
+  const flats = CAP.map((c) => { const n = (c.item.match(/\d+/) || [])[0]; return { n, value: +c.value }; }).filter((f) => f.n && f.value > 0).sort((a, b) => a.n - b.n);
+  for (const f of flats) {
+    const is = (r) => r.category === 'аренда ' + f.n;
+    f.r3 = sum((r) => is(r) && win(3)(r)) / 3; f.r12 = sum((r) => is(r) && win(12)(r));
+    f.netY = T / 100 * f.value; f.grossY = f.netY / (1 - ratio);
+    f.net3 = f.r3 * (1 - ratio); f.yield = f.value ? f.net3 * 12 / f.value * 100 : 0;
+    f.hist = []; for (let i = 11; i >= 0; i--) { const k = last - i; f.hist.push({ k, v: sum((r) => is(r) && r.y * 12 + r.m === k) }); }
+  }
+  const tot = { value: flats.reduce((a, f) => a + f.value, 0), r3: flats.reduce((a, f) => a + f.r3, 0), grossY: flats.reduce((a, f) => a + f.grossY, 0) };
+  const lm = ((last - 1) % 12);
+  const card = (f) => { const need = f.grossY / 12, pc = need ? f.r3 / need * 100 : 0, ok = pc >= 100; const mx = Math.max(need, ...f.hist.map((h) => h.v), 1);
+    return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Квартира ${f.n}</h2><span class="chip ${ok ? 'ok' : ''}" style="${ok ? '' : 'background:#fde8e8;color:var(--bad)'}">${f.r3 ? `сейчас ${f.yield.toFixed(1)}% годовых` : 'пока не сдаётся'}</span></div>
+      <div class="muted" style="font-size:12px;margin:2px 0 10px">стоимость ${tg(f.value)}</div>
+      <div class="air3"><div><span>в месяц</span><b>${tg(need)}</b></div><div><span>в неделю</span><b>${tg(f.grossY / 52)}</b></div><div><span>в сутки</span><b>${tg(f.grossY / 365)}</b></div></div>
+      <div class="inc-h" style="margin-top:12px"><span>Факт, среднее за 3 мес</span><b>${tg(f.r3)} · ${Math.round(pc)}% от нужного</b></div>
+      <div class="inc-b"><i style="width:${Math.min(100, pc)}%;background:${ok ? 'var(--good)' : pc >= 70 ? '#f0932b' : 'var(--bad)'}"></i></div>
+      <div class="muted" style="font-size:12px;margin-top:4px">${ok ? `выше цели на ${tg(f.r3 - need)} в месяц` : `не хватает ${tg(need - f.r3)} в месяц`} · при загрузке 70% ночь должна стоить ${tg(f.grossY / 365 / 0.7)}</div>
+      <div class="airbars">${f.hist.map((h) => `<span title="${MONF[(h.k - 1) % 12]}: ${tg(h.v)}"><i style="height:${Math.max(2, h.v / mx * 100)}%;background:${h.v >= need ? 'var(--good)' : '#b8c7f0'}"></i><em>${MON[(h.k - 1) % 12][0]}</em></span>`).join('')}<u style="bottom:${14 + need / mx * 46}px"></u></div></div>`; };
+  $('#view').innerHTML = `<div class="top"><h1>Airbnb</h1><div class="row"><span class="muted">Цель, % в год</span><div class="yrow">${[10, 15, 20, 25].map((t) => `<button data-airt="${t}" class="${t === T ? 'on' : ''}">${t}%</button>`).join('')}</div></div></div>
+  <div class="kpis">
+    <div class="kpi accent"><div class="l">Чтобы квартиры давали ${T}% в год</div><div class="v">${tg(tot.grossY / 12)}</div><div class="n">аренды в месяц со всех квартир</div></div>
+    <div class="kpi"><div class="l">Сейчас приносят</div><div class="v">${tg(tot.r3)}</div><div class="n muted">в месяц, среднее за 3 мес · ${tot.grossY ? Math.round(tot.r3 / (tot.grossY / 12) * 100) : 0}% от цели</div></div>
+    <div class="kpi"><div class="l">Фактическая доходность</div><div class="v">${tot.value ? (tot.r3 * (1 - ratio) * 12 / tot.value * 100).toFixed(1) : 0}%</div><div class="n muted">годовых после расходов, на ${tg(tot.value)} вложений</div></div>
+    <div class="kpi"><div class="l">Расходы на квартиры</div><div class="v">${Math.round(ratio * 100)}%</div><div class="n muted">от аренды: уборка, стирка, комиссии — за 12 мес</div></div>
+  </div>
+  <div class="grid2">${flats.map(card).join('')}</div>
+  <p class="note">Как считается: прибыль ${T}% в год = ${T}% от стоимости квартиры с листа «Капитал». К ней прибавлены расходы (${Math.round(ratio * 100)}% от аренды, поровну на все квартиры — в журнале уборка не разбита по квартирам). «В сутки» — если квартира занята каждый день. Столбики — аренда по месяцам за год, линия — нужный уровень; последний месяц в данных — ${MONF[lm]}.</p>`;
+  document.querySelectorAll('[data-airt]').forEach((b) => b.onclick = () => { S.airT = +b.dataset.airt; viewAirbnb(); });
 }
 
 /* ---------- Таблицы «как раньше» ---------- */

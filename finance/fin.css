@@ -156,3 +156,11 @@ input.big{width:100%;font-size:26px;font-weight:700;padding:10px 12px;border-rad
 .old tr.net td{background:#1d1d2b;color:#fff}.old tr.net td.neg{color:#ff9d9d}
 .old td.neg{color:var(--bad)}.old td.tot{font-weight:650;background:#fafafd}
 .old tr.g0 td.tot,.old tr.g1 td.tot,.old tr.g2 td.tot{background:inherit}
+.air3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.air3>div{background:#f4f3fe;border-radius:12px;padding:10px 12px}.air3 span{display:block;font-size:12px;color:var(--mut)}.air3 b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.airbars{position:relative;display:flex;gap:4px;height:74px;margin-top:14px;align-items:flex-end}
+.airbars span{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px}
+.airbars i{display:block;width:100%;border-radius:4px 4px 0 0;max-height:46px}.airbars span{padding-top:14px}
+.airbars em{font-style:normal;font-size:10px;color:var(--mut);height:12px}
+.airbars u{position:absolute;left:0;right:0;border-top:2px dashed #6c5ce7;opacity:.6}
+@media (max-width:520px){.air3 b{font-size:14px}}
