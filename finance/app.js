@@ -563,7 +563,7 @@ async function viewHome() {
   const y = S.year || lastY, m = S.month || lastM;
   const years = Object.keys(A).map(Number).sort((a, b) => b - a);
   if (S.tab === 'biz') { homeBusiness(A, y, m, lastY, lastM, years, `<div class="top"><h1>Бизнес</h1></div>`); bindPicker(y, m, lastY, lastM, viewHome); }
-  else homeMain(A, y, m, lastY, lastM, years);
+  else { const fy = years.filter((yy) => totSum(A, yy, TOTALS[0][1], 1, 12) || totSum(A, yy, TOTALS[1][1], 1, 12)); homeMain(A, fy.includes(y) ? y : fy[0], m, lastY, lastM, fy); }
 }
 
 
