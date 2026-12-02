@@ -436,11 +436,39 @@ function donutSvg(items, total) {
   return `<svg viewBox="0 0 240 240">${items.map((c, i) => { const a1 = a0 + c.v / total * Math.PI * 2; const d = arc(120, 120, 74, 112, a0 + gap / 2, Math.max(a0 + gap / 2 + 0.001, a1 - gap / 2)); const mid = (a0 + a1) / 2; a0 = a1; const pc = c.v / total * 100;
     return `<path d="${d}" fill="${c.c || PAL[i % PAL.length]}"><title>${esc(c.n)}: ${tg(c.v)}</title></path>${pc >= 6 ? `<text x="${120 + 93 * Math.sin(mid)}" y="${120 - 93 * Math.cos(mid) + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${Math.round(pc)}%</text>` : ''}`; }).join('')}</svg>`;
 }
+
+/* операции по строке обзора: нажали на «Дом» — видим, из чего он состоит */
+async function showLineTx(line, secs, y, m0, m1) {
+  const cats = await loadCats();
+  const list = cats.filter((c) => { const w = where(c, y); return w && secs.includes(w[0]) && w[1] === line; });
+  const from = `${y}-${String(m0).padStart(2, '0')}-01`, to = new Date(Date.UTC(y, m1, 0)).toISOString().slice(0, 10);
+  const box = document.createElement('div'); box.className = 'modal'; document.body.appendChild(box);
+  box.onclick = (e) => { if (e.target === box) box.remove(); };
+  box.innerHTML = `<div class="sheet" style="max-width:640px"><div class="sheet-h"><b>${esc(line)}</b><button class="x" data-x>✕</button></div><p class="muted">Загружаю…</p></div>`;
+  box.querySelector('[data-x]').onclick = () => box.remove();
+  const { data, error } = list.length ? await sb.from('fin_tx').select('d,amount,category,note,account').eq('excluded', false).in('category', list).gte('d', from).lte('d', to).order('d', { ascending: false }).order('id', { ascending: false }).limit(1000) : { data: [], error: null };
+  if (error) { box.remove(); return toast(errText(error)); }
+  const sum = data.reduce((a, r) => a + +r.amount, 0);
+  const per = m0 === m1 ? `${MONF[m0 - 1]} ${y}` : `${MONF[m0 - 1]} – ${MONF[m1 - 1]} ${y}`;
+  const big = [...data].sort((a, b) => a.amount - b.amount);
+  box.querySelector('.sheet').innerHTML = `<div class="sheet-h"><b>${esc(line)} · ${per}</b><button class="x" data-x>✕</button></div>
+    <div class="jf-s" style="margin-bottom:8px"><span>Операций: <b>${data.length}</b></span><span>Итого: <b>${fmt(sum)} ₸</b></span>${list.length > 1 ? `<span>Категории: ${list.map((c) => esc(c.replace(/^бизнес: /, ''))).join(', ')}</span>` : ''}</div>
+    <div class="seg sm" style="margin-bottom:8px;max-width:none"><button data-so="d" class="on">По дате</button><button data-so="a">Самые крупные</button></div>
+    <div class="jl" id="ltx"></div>
+    ${data.length && data[0].note === '' && data.every((r) => !r.note) ? '<p class="note">У этих записей нет описаний — они внесены в журнал одной суммой.</p>' : ''}
+    <button class="btn sec" id="toops" style="width:100%;margin-top:10px">Открыть в журнале</button>`;
+  const draw = (arr) => { box.querySelector('#ltx').innerHTML = arr.map((r) => `<div class="jr" style="grid-template-columns:44px 1fr auto"><span class="jd">${r.d.slice(8, 10)}.${r.d.slice(5, 7)}</span><span class="jn" style="white-space:normal">${esc(r.note || '—')}${list.length > 1 ? ` <i>· ${esc(r.category.replace(/^бизнес: /, ''))}</i>` : ''}${r.account && r.account !== 'journal' ? ` <i>· ${esc(r.account)}</i>` : ''}</span><b class="ja ${r.amount < 0 ? 'bad' : 'good'}">${r.amount > 0 ? '+' : ''}${fmt(r.amount)}</b></div>`).join('') || '<p class="muted" style="padding:10px">Нет операций</p>'; };
+  draw(data);
+  box.querySelectorAll('[data-so]').forEach((b) => b.onclick = () => { box.querySelectorAll('[data-so]').forEach((x) => x.classList.toggle('on', x === b)); draw(b.dataset.so === 'a' ? big : data); });
+  box.querySelector('[data-x]').onclick = () => box.remove();
+  box.querySelector('#toops').onclick = () => { S.ops = { from, to, cat: list.length === 1 ? list[0] : '', arch: list.some((c) => c.startsWith('бизнес: ')) }; box.remove(); S.tab = 'ops'; render(); };
+}
+
 function catRows(items, total, avg, sign) {
   return items.map((c, i) => { const av = avg.get(c.n) || 0; const share = total ? c.v / total : 0; const r = 15, L = 2 * Math.PI * r; const diff = av ? Math.round((c.v / av - 1) * 100) : null;
-    return `<div class="ct"><svg width="38" height="38" viewBox="0 0 38 38"><circle cx="19" cy="19" r="${r}" fill="none" stroke="#eee" stroke-width="4"/><circle cx="19" cy="19" r="${r}" fill="none" stroke="${c.c || PAL[i % PAL.length]}" stroke-width="4" stroke-dasharray="${share * L} ${L}" transform="rotate(-90 19 19)" stroke-linecap="round"/><text x="19" y="23" text-anchor="middle" font-size="10" font-weight="600" fill="#1c1c1e">${Math.round(share * 100)}</text></svg>
+    return `<div class="ct ${c.n !== 'Остальное' ? 'clk' : ''}" ${c.n !== 'Остальное' ? `data-line="${esc(c.n)}"` : ''}><svg width="38" height="38" viewBox="0 0 38 38"><circle cx="19" cy="19" r="${r}" fill="none" stroke="#eee" stroke-width="4"/><circle cx="19" cy="19" r="${r}" fill="none" stroke="${c.c || PAL[i % PAL.length]}" stroke-width="4" stroke-dasharray="${share * L} ${L}" transform="rotate(-90 19 19)" stroke-linecap="round"/><text x="19" y="23" text-anchor="middle" font-size="10" font-weight="600" fill="#1c1c1e">${Math.round(share * 100)}</text></svg>
       <div class="ct-m"><div class="ct-n">${esc(c.n)}</div><div class="ct-s muted">${av ? `в среднем ${tg(av)}` : ''}${diff !== null && Math.abs(diff) >= 5 ? ` · <span class="${(diff > 0) === (sign < 0) ? 'bad' : 'good'}">${diff > 0 ? '+' : '−'}${Math.abs(diff)}%</span>` : ''}</div></div>
-      <div class="ct-v">${tg(c.v)}</div></div>`; }).join('');
+      <div class="ct-v">${tg(c.v)}${c.n !== 'Остальное' ? ' <span class="muted">›</span>' : ''}</div></div>`; }).join('');
 }
 function avg6(A, y, m, mode) { const avg = new Map(); let yy = y, mm = m; for (let i = 0; i < 6; i++) { mm--; if (!mm) { mm = 12; yy--; } for (const c of catsFor(A, yy, mm, mode)) avg.set(c.n, (avg.get(c.n) || 0) + c.v / 6); } return avg; }
 function lineChart(series, opts) {
@@ -504,6 +532,7 @@ function homeFamily(A, y, m, lastY, lastM, years, head) {
       <div class="legend"><span><i style="background:#6c5ce7"></i>${y}</span><span><i style="background:#c3c5d4"></i>${y - 1}</span></div>
       ${lineChart([{ name: String(y - 1), color: '#c3c5d4', vals: cum(y - 1), w: 2, dots: false }, { name: String(y), color: '#6c5ce7', vals: cum(y) }], { labels: MON, slots: 12 })}</div>
   </div>`;
+  document.querySelectorAll('[data-line]').forEach((b) => b.onclick = () => showLineTx(b.dataset.line, ['Семья'], y, P.m0, ME));
 }
 
 function homeBusiness(A, y, m, lastY, lastM, years, head) {
@@ -543,11 +572,12 @@ function homeBusiness(A, y, m, lastY, lastM, years, head) {
     ${yearMonthPicker(A, y, m, lastY, lastM, years, hist, `<div class="donut">${donutSvg(expMon.slice(0, 9).map((c) => ({ ...c, c: expColors.get(c.n) })), expMonTot)}<div class="donut-c"><div class="muted" style="font-size:12px">расходы бизнеса ${P.short}</div><div class="donut-v">${tg(expMonTot)}</div>${r ? `<div class="muted" style="font-size:12px">${Math.round(expMonTot / r * 100)}% от выручки</div>` : ''}</div></div><p class="note" style="text-align:center;margin:0">Столбики внизу — сколько денег осталось по месяцам</p>`)}
     <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Куда уходит выручка ${P.short}</h2></div>
       <p class="note" style="margin:0 0 10px">Выручка ${P.short}: <b>${tg(revP)}</b>. Проценты — доля от неё.</p>
-      ${expList.map((e) => `<div class="inc-r"><div class="inc-h"><span><i style="background:${expColors.get(e.n)}"></i>${esc(e.n)}</span><b>${tg(e.v)} · ${revP ? Math.round(e.v / revP * 100) : 0}%</b></div><div class="inc-b"><i style="width:${revP ? Math.min(100, e.v / revP * 100) : 0}%;background:${expColors.get(e.n)}"></i></div></div>`).join('') || '<div class="muted">Расходов нет</div>'}
+      ${expList.map((e) => `<div class="inc-r clk" data-line="${esc(e.n)}"><div class="inc-h"><span><i style="background:${expColors.get(e.n)}"></i>${esc(e.n)}</span><b>${tg(e.v)} · ${revP ? Math.round(e.v / revP * 100) : 0}%</b></div><div class="inc-b"><i style="width:${revP ? Math.min(100, e.v / revP * 100) : 0}%;background:${expColors.get(e.n)}"></i></div></div>`).join('') || '<div class="muted">Расходов нет</div>'}
       <div class="inc-r"><div class="inc-h"><span><i style="background:${profP >= 0 ? '#16a085' : '#eb4d4b'}"></i><b>${profP >= 0 ? 'Остаётся денег' : 'Потратили больше, чем пришло'}</b></span><b class="${profP >= 0 ? 'good' : 'bad'}">${tg(profP)} · ${revP ? Math.round(profP / revP * 100) : 0}%</b></div><div class="inc-b"><i style="width:${revP ? Math.min(100, Math.abs(profP) / revP * 100) : 0}%;background:${profP >= 0 ? '#16a085' : '#eb4d4b'}"></i></div></div></div>
   </div>
   <div class="card"><h2>Выручка и остаток денег по месяцам</h2><div class="legend"><span><i style="background:#b8c7f0"></i>Выручка</span><span><i style="background:#16a085"></i>Осталось денег</span></div>${cols}</div>
   <p class="note">${y < 2026 ? 'До 2026 года — по архиву «SunShine и Moon Финка» (продажи и расходы магазинов). ' : 'С 2026 года — по журналу: выручка — деньги, которые пришли из магазинов на карты. '}«Осталось денег» — выручка минус все оплаты бизнеса плюс ваша доля Астаны. Это движение денег, а не рентабельность: закуп здесь считается в месяц оплаты, а не по себестоимости проданного товара, поэтому по одному месяцу о прибыльности судить нельзя.</p>`;
+  document.querySelectorAll('[data-line]').forEach((b) => b.onclick = () => showLineTx(b.dataset.line, [BS(y)], y, P.m0, ME));
 }
 
 /* ---------- Остатки ---------- */
