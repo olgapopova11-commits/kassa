@@ -531,7 +531,7 @@ function homeMain(A, y, m, lastY, lastM, years) {
   const E = (yy) => totSum(A, yy, TOTALS[0][1], m0, ME), X = (yy) => -totSum(A, yy, TOTALS[1][1], m0, ME);
   const inc = E(y), exp = X(y), net = inc - exp, incP = E(y - 1), expP = X(y - 1), netP = incP - expP;
   const cmp = (a, b, goodUp) => { if (!b) return '<span class="muted">прошлого года нет</span>'; const d = a - b; const good = goodUp ? d >= 0 : d <= 0; return `<span class="${good ? 'good' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${tg(Math.abs(d))}</span> <span class="muted">${P.isY ? `к ${y - 1} году` : `к тому же месяцу ${y - 1}`}</span>`; };
-  S.mopen ||= 'exp'; const open = S.mopen;
+  S.mainOpen ||= 'exp'; const open = S.mainOpen;
   const maxMonth = y === lastY ? lastM : 12;
   const picker = `<div class="card per"><div class="per-r"><button data-pall>Все годы</button>${years.map((yy) => `<button data-py="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div>
     <div class="per-r"><button data-pm="0" class="${P.isY ? 'on' : ''}">Весь год</button>${MON.map((mm, i) => `<button data-pm="${i + 1}" class="${!P.isY && m === i + 1 ? 'on' : ''}" ${i + 1 > maxMonth ? 'disabled' : ''}>${mm}</button>`).join('')}</div></div>`;
@@ -560,7 +560,7 @@ function homeMain(A, y, m, lastY, lastM, years) {
   document.querySelector('[data-pall]').onclick = () => { S.per = 'multi'; S.yset = [...years]; viewHome(); };
   document.querySelectorAll('[data-py]').forEach((b) => b.onclick = () => { const yy = +b.dataset.py; S.year = yy; S.per = 'y'; if (yy === lastY) S.month = Math.min(m, lastM); viewHome(); });
   document.querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => { const mm = +b.dataset.pm; if (!mm) S.per = 'y'; else { S.per = 'm'; S.month = mm; S.year = y; } viewHome(); });
-  document.querySelectorAll('[data-mo]').forEach((b) => b.onclick = () => { S.mopen = S.mopen === b.dataset.mo ? 'none' : b.dataset.mo; viewHome(); });
+  document.querySelectorAll('[data-mo]').forEach((b) => b.onclick = () => { S.mainOpen = S.mainOpen === b.dataset.mo ? 'none' : b.dataset.mo; viewHome(); });
   document.querySelectorAll('[data-line]').forEach((b) => b.onclick = () => showLineTx(b.dataset.line, ['Семья'], y, m0, ME));
   document.querySelectorAll('[data-isec]').forEach((b) => b.onclick = () => { const secs = b.dataset.isec.split('|'); const lines = secs.flatMap((sc) => Object.keys((A[y] || {})[sc] || {})); showLineTx(b.dataset.iname, secs, y, m0, ME, lines); });
 }
@@ -573,7 +573,7 @@ function homeMulti(A, lastY, lastM, years) {
   const inc = YS.reduce((a, y) => a + E(y), 0), exp = YS.reduce((a, y) => a + X(y), 0), net = inc - exp;
   const lbl = all ? `за все годы (${YS[0]}–${YS[YS.length - 1]})` : `за ${YS.join(', ')}`;
   const avg = (v) => `<span class="muted">в среднем ${tg(v / YS.length)} в год</span>`;
-  S.mopen ||= 'exp'; const open = S.mopen;
+  S.mainOpen ||= 'exp'; const open = S.mainOpen;
   const big = (k, title, v, c) => `<button class="bk ${open === k ? 'on' : ''}" data-mo="${k}"><span class="bk-t">${title}</span><span class="bk-v ${k === 'net' ? (v >= 0 ? 'good' : 'bad') : ''}">${k === 'net' && v > 0 ? '+' : ''}${tg(v)}</span><span class="bk-c">${c}</span><span class="bk-more">${open === k ? 'скрыть ▲' : 'подробнее ▼'}</span></button>`;
   let detail = '';
   const perYear = (f, color, name) => lineChart([{ name, color, vals: YS.map((y) => ({ x: String(y), v: f(y) })) }], { labels: YS });
@@ -598,7 +598,7 @@ function homeMulti(A, lastY, lastM, years) {
   $('[data-pall]').onclick = () => { S.yset = [...years]; viewHome(); };
   $('[data-pone]').onclick = () => { S.per = 'y'; S.year = YS[YS.length - 1]; viewHome(); };
   document.querySelectorAll('[data-pt]').forEach((b) => b.onclick = () => { const yy = +b.dataset.pt; const set = new Set(all ? [] : S.yset); if (set.has(yy)) set.delete(yy); else set.add(yy); S.yset = set.size ? [...set] : [...years]; viewHome(); });
-  document.querySelectorAll('[data-mo]').forEach((b) => b.onclick = () => { S.mopen = S.mopen === b.dataset.mo ? 'none' : b.dataset.mo; viewHome(); });
+  document.querySelectorAll('[data-mo]').forEach((b) => b.onclick = () => { S.mainOpen = S.mainOpen === b.dataset.mo ? 'none' : b.dataset.mo; viewHome(); });
   document.querySelectorAll('[data-line]').forEach((b) => b.onclick = () => showLineTx(b.dataset.line, ['Семья'], YS, 1, 12));
   document.querySelectorAll('[data-isec]').forEach((b) => b.onclick = () => { const secs = b.dataset.isec.split('|'); const lines = [...new Set(YS.flatMap((y) => secs.flatMap((sc) => Object.keys((A[y] || {})[sc] || {}))))]; showLineTx(b.dataset.iname, secs, YS, 1, 12, lines); });
 }
@@ -707,7 +707,7 @@ async function viewMoney() {
   const live = B.filter((r) => r.kind !== 'ip' && !/не в остатках/i.test(r.grp)); const money = live.reduce((a, r) => a + +r.value, 0);
   const dt = (d) => d ? new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') : '';
   const head = `<div class="top"><h1>Капитал</h1></div><div class="seg"><button data-mv="cap" class="${S.mview === 'cap' ? 'on' : ''}">Весь капитал</button><button data-mv="acc" class="${S.mview === 'acc' ? 'on' : ''}">Деньги на счетах</button></div>`;
-  S.mopen ||= new Set();
+  if (!(S.mopen instanceof Set)) S.mopen = new Set();
   const groupList = (groups, total, kind) => groups.map((g, i) => { const open = S.mopen.has(kind + g.name); const sh = total ? g.sum / total * 100 : 0;
     return `<div class="cg"><div class="cg-h click" data-g="${esc(kind + g.name)}"><i style="background:${g.c || PAL[i % PAL.length]}"></i><span class="cg-n">${esc(g.name)}</span><span class="cg-p muted">${g.sum > 0 ? Math.round(sh) + '%' : ''}</span><b class="${g.sum < 0 ? 'bad' : ''}">${tg(g.sum)}</b><span class="cg-t">${open ? '▾' : '▸'}</span></div>
       ${open ? `<div class="cg-l">${g.rows.map((r) => `<div><span>${esc(r.n)}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}</span><span>${tg(r.v)}${r.d ? ` <span class="muted">${dt(r.d)}</span>` : ''}</span></div>`).join('')}</div>` : ''}</div>`; }).join('');
