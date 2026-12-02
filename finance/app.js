@@ -1159,3 +1159,16 @@ async function viewSet() {
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') renderLogin(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 boot();
+
+/* свайп от левого края открывает меню, свайп влево — закрывает */
+(function () {
+  if (window.__finSwipe) return; window.__finSwipe = true;
+  let x0 = null, y0 = 0, edge = false;
+  document.addEventListener('touchstart', (e) => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; edge = x0 < 40; }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (x0 === null) return; const t = e.changedTouches[0]; const dx = t.clientX - x0, dy = Math.abs(t.clientY - y0); const open = document.body.classList.contains('nav-open'); x0 = null;
+    if (dy > Math.abs(dx) * 0.7) return;
+    if (!open && edge && dx > 50) document.body.classList.add('nav-open');
+    else if (open && dx < -50) document.body.classList.remove('nav-open');
+  }, { passive: true });
+})();
