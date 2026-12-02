@@ -93,6 +93,7 @@ function renderMsg(html, withLogout) {
 
 /* ---------- каркас ---------- */
 const ICON = {
+  story: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H11v17H5.5A1.5 1.5 0 0 1 4 18.5z" fill="currentColor" opacity=".85"/><path d="M13 3h5.5A1.5 1.5 0 0 1 20 4.5v14a1.5 1.5 0 0 1-1.5 1.5H13z" fill="currentColor" opacity=".5"/>',
   biz: '<rect x="3" y="8" width="18" height="12" rx="2.5" fill="currentColor" opacity=".85"/><path d="M8 8V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V8" fill="none" stroke="currentColor" stroke-width="2"/>',
   rec: '<path d="M4 12.5l4.5 4.5L20 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   home: '<path d="M12 3a9 9 0 1 0 9 9h-9z" fill="currentColor"/><path d="M14 1.1V10h8.9A9 9 0 0 0 14 1.1z" fill="currentColor" opacity=".55"/>',
@@ -105,7 +106,7 @@ const ICON = {
 ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
 ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
+const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], ['story', 'Наша история'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
@@ -119,7 +120,7 @@ function render() {
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, biz: viewHome, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, story: viewStory, biz: viewHome, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
 }
 
@@ -217,6 +218,32 @@ async function viewRec() {
     for (const c of ch) { const { error } = await sb.from('fin_balances').update({ value: c.value, as_of: today }).eq('account', c.account); if (error) return toast(errText(error)); }
     S.balances = null; toast('Наличные сохранены'); viewRec();
   };
+}
+
+
+/* ---------- Наша история: по финке с 2020 года ---------- */
+const STORY = {
+  2020: ['Начало учёта', 'С июля 2020 года всё записано в финку. Капитал за полгода вырос с 33 до 85 миллионов. Главным источником стал Sunshine: семье он дал 39,6 млн, а продажи магазинов за год — почти 130 млн. Параллельно отдавали долг ТФС (17,3 млн) и вложили 21,2 млн в Forever.'],
+  2021: ['Год, когда капитал почти утроился', 'Капитал вырос с 90 до 249 миллионов. Продажи магазинов — 232 млн, Sunshine дал семье 76 млн. Самый большой расход года — ипотека, 48,3 млн. Закрыли долг ТФС, Forever вернул вложенные 21,2 млн, впервые появились акции и доход из Астаны — 10,6 млн. Купили машину.'],
+  2022: ['Два магазина работают на семью', 'Капитал — с 257 до 431 миллиона. Sunshine дал 104 млн, Forever — 28 млн, Астана — 14,8 млн. На ипотеку ушло ещё 34,6 млн. Вложили 14,75 млн в Адеми и дали папе 12,4 млн — они вернулись в следующем году.'],
+  2023: ['Расширение', 'Капитал — с 458 до 640 миллионов, продажи магазинов — 451 млн. Вложились в склад (29,3 млн) и новую машину (19,8 млн). Семья стала тратить заметно больше — 44,7 млн за год, вдвое больше, чем годом раньше.'],
+  2024: ['Появился Moon', 'Капитал — с 641 до 833 миллионов. Moon за первый год дал семье 131,5 млн — больше, чем Sunshine (97 млн). Продажи магазинов — 572 млн. Крупно гасили ипотеку — 92,3 млн. Купили первую квартиру под Airbnb (52 млн). 90 млн вложили в онкоцентр, 42,9 млн дали в долг Лизе.'],
+  2025: ['Первый миллиард', 'В декабре капитал перешагнул миллиард: с 839 млн до 1 037 млн. Главное событие года — квартиры для Airbnb: на покупку ушло 214,5 млн и ещё ремонт. В акции вложили 103 млн. Онкоцентр вернул 90 млн, Лиза начала возвращать долг. Продажи магазинов — 641 млн, Moon дал 113 млн, Sunshine — 80,5 млн.'],
+  2026: ['Квартиры начали работать', 'Капитал — с 1 055 до 1 197 миллионов (на 2 декабря). С этого года бизнес и семья ведутся в одном журнале: продажи магазинов за 11 месяцев — 558 млн. Квартиры принесли около 53 млн аренды. Лёша ведёт три своих проекта — приложение, футбол и Sam Lincoln. Идёт ремонт 39-й квартиры, а Гагарину и Республику решили закрыть после 8 марта.']
+};
+async function viewStory() {
+  const { data: H, error } = await sb.from('fin_capital_hist').select('d,total').order('d'); if (error) throw error;
+  const byY = {}; for (const h of H) { const y = +h.d.slice(0, 4); (byY[y] ||= []).push(h); }
+  const ys = Object.keys(STORY).map(Number);
+  const pts = ys.map((y) => { const a = byY[y] || []; return { y, first: a.length ? +a[0].total : null, last: a.length ? +a[a.length - 1].total : null }; });
+  const chart = lineChart([{ name: 'Капитал', color: '#6c5ce7', vals: pts.map((p) => ({ x: String(p.y), v: p.last })) }], { labels: pts.map((p) => p.y) });
+  $('#view').innerHTML = `<div class="top"><h1>Наша история</h1></div>
+  <div class="card"><h2>Капитал на конец каждого года</h2>${chart}<p class="note" style="margin:6px 0 0">С ${fmt(pts[0].first / 1e6, 0)} млн в июле 2020 до ${fmt(pts[pts.length - 1].last / 1e6, 0)} млн сейчас — в ${Math.round(pts[pts.length - 1].last / pts[0].first)} раз.</p></div>
+  <div class="story">${pts.slice().reverse().map((p) => { const [t, txt] = STORY[p.y]; const k = p.first ? p.last / p.first : null;
+    return `<div class="card st"><div class="st-y">${p.y}</div><div><h2 style="margin:0 0 4px">${t}</h2>
+      <div class="st-k"><span>было <b>${fmt(p.first / 1e6, 0)} млн</b></span><span>стало <b>${fmt(p.last / 1e6, 0)} млн</b></span>${k ? `<span class="good">+${fmt((p.last - p.first) / 1e6, 0)} млн</span>` : ''}</div>
+      <p style="margin:8px 0 0;line-height:1.55">${txt}</p></div></div>`; }).join('')}</div>
+  <p class="note">Написано по финке «Кудренко семейный бюджет», архиву магазинов и листу «Капитал». Суммы округлены.</p>`;
 }
 
 /* ---------- Таблицы «как раньше» ---------- */
