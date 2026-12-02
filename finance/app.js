@@ -467,17 +467,18 @@ function donutSvg(items, total) {
 
 /* операции по строке обзора: нажали на «Дом» — видим, из чего он состоит */
 async function showLineTx(line, secs, y, m0, m1, lines = null) {
-  const cats = await loadCats();
-  const list = cats.filter((c) => { const w = where(c, y); return w && secs.includes(w[0]) && (lines ? lines.includes(w[1]) : w[1] === line); });
-  const from = `${y}-${String(m0).padStart(2, '0')}-01`, to = new Date(Date.UTC(y, m1, 0)).toISOString().slice(0, 10);
+  const cats = await loadCats(); const YS = Array.isArray(y) ? y : [y]; const y0 = Math.min(...YS), y1 = Math.max(...YS);
+  const list = cats.filter((c) => YS.some((yy) => { const w = where(c, yy); return w && secs.includes(w[0]) && (lines ? lines.includes(w[1]) : w[1] === line); }));
+  const from = `${y0}-${String(m0).padStart(2, '0')}-01`, to = new Date(Date.UTC(y1, m1, 0)).toISOString().slice(0, 10);
   const box = document.createElement('div'); box.className = 'modal'; document.body.appendChild(box);
   box.onclick = (e) => { if (e.target === box) box.remove(); };
   box.innerHTML = `<div class="sheet" style="max-width:640px"><div class="sheet-h"><b>${esc(line)}</b><button class="x" data-x>✕</button></div><p class="muted">Загружаю…</p></div>`;
   box.querySelector('[data-x]').onclick = () => box.remove();
-  const { data, error } = list.length ? await sb.from('fin_tx').select('d,amount,category,note,account').eq('excluded', false).in('category', list).gte('d', from).lte('d', to).order('d', { ascending: false }).order('id', { ascending: false }).limit(1000) : { data: [], error: null };
+  const { data, error } = list.length ? await sb.from('fin_tx').select('d,amount,category,note,account').eq('excluded', false).in('category', list).gte('d', from).lte('d', to).order('d', { ascending: false }).order('id', { ascending: false }).limit(YS.length > 1 ? 5000 : 1000) : { data: [], error: null };
   if (error) { box.remove(); return toast(errText(error)); }
+  if (YS.length > 1) { const keep = data.filter((r) => YS.includes(+r.d.slice(0, 4))); data.length = 0; data.push(...keep); }
   const sum = data.reduce((a, r) => a + +r.amount, 0);
-  const per = m0 === m1 ? `${MONF[m0 - 1]} ${y}` : `${MONF[m0 - 1]} – ${MONF[m1 - 1]} ${y}`;
+  const per = YS.length > 1 ? `${YS.length === y1 - y0 + 1 ? y0 + '–' + y1 : YS.join(', ')}` : m0 === m1 ? `${MONF[m0 - 1]} ${y}` : `${MONF[m0 - 1]} – ${MONF[m1 - 1]} ${y}`;
   const big = [...data].sort((a, b) => a.amount - b.amount);
   box.querySelector('.sheet').innerHTML = `<div class="sheet-h"><b>${esc(line)} · ${per}</b><button class="x" data-x>✕</button></div>
     <div class="jf-s" style="margin-bottom:8px"><span>Операций: <b>${data.length}</b></span><span>Итого: <b>${fmt(sum)} ₸</b></span>${list.length > 1 ? `<span>Категории: ${list.map((c) => esc(c.replace(/^бизнес: /, ''))).join(', ')}</span>` : ''}</div>
@@ -525,13 +526,14 @@ async function viewHome() {
 
 /* ---------- Главное: три ответа — заработали, потратили, капитал ---------- */
 function homeMain(A, y, m, lastY, lastM, years) {
+  if (S.per === 'multi') return homeMulti(A, lastY, lastM, years);
   S.per ||= 'm'; const P = period(y, m, lastY, lastM), ME = P.mEnd, m0 = P.m0;
   const E = (yy) => totSum(A, yy, TOTALS[0][1], m0, ME), X = (yy) => -totSum(A, yy, TOTALS[1][1], m0, ME);
   const inc = E(y), exp = X(y), net = inc - exp, incP = E(y - 1), expP = X(y - 1), netP = incP - expP;
   const cmp = (a, b, goodUp) => { if (!b) return '<span class="muted">прошлого года нет</span>'; const d = a - b; const good = goodUp ? d >= 0 : d <= 0; return `<span class="${good ? 'good' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${tg(Math.abs(d))}</span> <span class="muted">${P.isY ? `к ${y - 1} году` : `к тому же месяцу ${y - 1}`}</span>`; };
   S.mopen ||= 'exp'; const open = S.mopen;
   const maxMonth = y === lastY ? lastM : 12;
-  const picker = `<div class="card per"><div class="per-r">${years.map((yy) => `<button data-py="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div>
+  const picker = `<div class="card per"><div class="per-r"><button data-pall>Все годы</button>${years.map((yy) => `<button data-py="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div>
     <div class="per-r"><button data-pm="0" class="${P.isY ? 'on' : ''}">Весь год</button>${MON.map((mm, i) => `<button data-pm="${i + 1}" class="${!P.isY && m === i + 1 ? 'on' : ''}" ${i + 1 > maxMonth ? 'disabled' : ''}>${mm}</button>`).join('')}</div></div>`;
   const big = (k, title, v, c, sub) => `<button class="bk ${open === k ? 'on' : ''}" data-mo="${k}"><span class="bk-t">${title}</span><span class="bk-v ${k === 'net' ? (v >= 0 ? 'good' : 'bad') : ''}">${k === 'net' && v > 0 ? '+' : ''}${tg(v)}</span><span class="bk-c">${c}</span>${sub ? `<span class="bk-s">${sub}</span>` : ''}<span class="bk-more">${open === k ? 'скрыть ▲' : 'подробнее ▼'}</span></button>`;
   let detail = '';
@@ -555,12 +557,52 @@ function homeMain(A, y, m, lastY, lastM, years) {
   $('#view').innerHTML = `<div class="top"><h1>Главное</h1></div>${picker}
   <div class="bks">${big('inc', 'Заработали ' + P.short, inc, cmp(inc, incP, true))}${big('exp', 'Потратили на семью ' + P.short, exp, cmp(exp, expP, false))}${big('net', 'Капитал вырос ' + P.short, net, cmp(net, netP, true), inc > 0 && net > 0 ? `откладываем ${Math.round(net / inc * 100)}% от заработанного` : net < 0 ? 'потратили больше, чем заработали' : '')}</div>
   ${detail}`;
+  document.querySelector('[data-pall]').onclick = () => { S.per = 'multi'; S.yset = [...years]; viewHome(); };
   document.querySelectorAll('[data-py]').forEach((b) => b.onclick = () => { const yy = +b.dataset.py; S.year = yy; S.per = 'y'; if (yy === lastY) S.month = Math.min(m, lastM); viewHome(); });
   document.querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => { const mm = +b.dataset.pm; if (!mm) S.per = 'y'; else { S.per = 'm'; S.month = mm; S.year = y; } viewHome(); });
   document.querySelectorAll('[data-mo]').forEach((b) => b.onclick = () => { S.mopen = S.mopen === b.dataset.mo ? 'none' : b.dataset.mo; viewHome(); });
   document.querySelectorAll('[data-line]').forEach((b) => b.onclick = () => showLineTx(b.dataset.line, ['Семья'], y, m0, ME));
   document.querySelectorAll('[data-isec]').forEach((b) => b.onclick = () => { const secs = b.dataset.isec.split('|'); const lines = secs.flatMap((sc) => Object.keys((A[y] || {})[sc] || {})); showLineTx(b.dataset.iname, secs, y, m0, ME, lines); });
 }
+
+/* Главное за несколько лет: «Все годы», нажатие на год добавляет или убирает его */
+function homeMulti(A, lastY, lastM, years) {
+  S.yset = (S.yset || years).filter((y) => years.includes(y)); if (!S.yset.length) S.yset = [...years];
+  const YS = [...S.yset].sort((a, b) => a - b), all = YS.length === years.length;
+  const E = (yy) => totSum(A, yy, TOTALS[0][1], 1, 12), X = (yy) => -totSum(A, yy, TOTALS[1][1], 1, 12);
+  const inc = YS.reduce((a, y) => a + E(y), 0), exp = YS.reduce((a, y) => a + X(y), 0), net = inc - exp;
+  const lbl = all ? `за все годы (${YS[0]}–${YS[YS.length - 1]})` : `за ${YS.join(', ')}`;
+  const avg = (v) => `<span class="muted">в среднем ${tg(v / YS.length)} в год</span>`;
+  S.mopen ||= 'exp'; const open = S.mopen;
+  const big = (k, title, v, c) => `<button class="bk ${open === k ? 'on' : ''}" data-mo="${k}"><span class="bk-t">${title}</span><span class="bk-v ${k === 'net' ? (v >= 0 ? 'good' : 'bad') : ''}">${k === 'net' && v > 0 ? '+' : ''}${tg(v)}</span><span class="bk-c">${c}</span><span class="bk-more">${open === k ? 'скрыть ▲' : 'подробнее ▼'}</span></button>`;
+  let detail = '';
+  const perYear = (f, color, name) => lineChart([{ name, color, vals: YS.map((y) => ({ x: String(y), v: f(y) })) }], { labels: YS });
+  if (open === 'inc') {
+    const parts = INC.map(([n, secs], i) => ({ n, secs, v: YS.reduce((a, y) => a + totSum(A, y, secs, 1, 12), 0), c: PAL[i] })); const mx = Math.max(1, ...parts.map((x) => Math.abs(x.v)));
+    detail = `<div class="grid2"><div class="card"><h2>Откуда пришло ${lbl}</h2>${parts.map((x) => `<div class="inc-r clk" data-isec="${esc(x.secs.join('|'))}" data-iname="${esc(x.n)}"><div class="inc-h"><span><i style="background:${x.c}"></i>${x.n}</span><b>${tg(x.v)} <span class="muted">›</span></b></div><div class="inc-b"><i style="width:${Math.max(0, x.v) / mx * 100}%;background:${x.c}"></i></div></div>`).join('')}</div>
+      <div class="card"><h2>Заработали по годам</h2>${perYear(E, '#16a085', 'Заработали')}</div></div>`;
+  } else if (open === 'exp') {
+    const m = new Map(); for (const y of YS) for (const c of catsFor(A, y, 12, 'fam', 1)) m.set(c.n, (m.get(c.n) || 0) + c.v);
+    const cats = [...m].map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v); const total = cats.reduce((a, c) => a + c.v, 0);
+    const top = cats.slice(0, 10); const rest = cats.slice(10).reduce((a, c) => a + c.v, 0); if (rest > 0) top.push({ n: 'Остальное', v: rest });
+    detail = `<div class="grid2"><div class="card"><h2>Потратили на семью по годам</h2>${perYear(X, '#eb4d4b', 'Потратили')}</div>
+      <div class="card"><h2>На что ушло ${lbl}</h2><p class="note" style="margin-top:-6px">Нажмите на статью — покажу операции.</p>${catRowsCmp(top, total, new Map())}</div></div>`;
+  } else {
+    detail = `<div class="card"><h2>Насколько вырос капитал за каждый год</h2><p class="note" style="margin-top:-6px">Заработали минус потратили на семью.</p>${perYear((y) => E(y) - X(y), '#6c5ce7', 'Капитал вырос')}</div>`;
+  }
+  $('#view').innerHTML = `<div class="top"><h1>Главное</h1></div>
+  <div class="card per"><div class="per-r"><button data-pall class="${all ? 'on' : ''}">Все годы</button>${years.map((yy) => `<button data-pt="${yy}" class="${YS.includes(yy) ? 'on' : ''}">${yy}</button>`).join('')}</div>
+    <div class="per-r" style="align-items:center"><button data-pone>← Один год</button><span class="muted" style="font-size:12.5px">Нажимайте на годы, чтобы добавить или убрать их</span></div></div>
+  <div class="bks">${big('inc', 'Заработали ' + lbl, inc, avg(inc))}${big('exp', 'Потратили на семью ' + lbl, exp, avg(exp))}${big('net', 'Капитал вырос ' + lbl, net, avg(net))}</div>
+  ${detail}`;
+  $('[data-pall]').onclick = () => { S.yset = [...years]; viewHome(); };
+  $('[data-pone]').onclick = () => { S.per = 'y'; S.year = YS[YS.length - 1]; viewHome(); };
+  document.querySelectorAll('[data-pt]').forEach((b) => b.onclick = () => { const yy = +b.dataset.pt; const set = new Set(all ? [] : S.yset); if (set.has(yy)) set.delete(yy); else set.add(yy); S.yset = set.size ? [...set] : [...years]; viewHome(); });
+  document.querySelectorAll('[data-mo]').forEach((b) => b.onclick = () => { S.mopen = S.mopen === b.dataset.mo ? 'none' : b.dataset.mo; viewHome(); });
+  document.querySelectorAll('[data-line]').forEach((b) => b.onclick = () => showLineTx(b.dataset.line, ['Семья'], YS, 1, 12));
+  document.querySelectorAll('[data-isec]').forEach((b) => b.onclick = () => { const secs = b.dataset.isec.split('|'); const lines = [...new Set(YS.flatMap((y) => secs.flatMap((sc) => Object.keys((A[y] || {})[sc] || {}))))]; showLineTx(b.dataset.iname, secs, YS, 1, 12, lines); });
+}
+
 function catRowsCmp(items, total, prev) {
   return items.map((c, i) => { const share = total ? c.v / total : 0; const pv = prev.get(c.n); const d = pv ? Math.round((c.v / pv - 1) * 100) : null; const clk = c.n !== 'Остальное';
     return `<div class="inc-r ${clk ? 'clk' : ''}" ${clk ? `data-line="${esc(c.n)}"` : ''}><div class="inc-h"><span><i style="background:${PAL[i % PAL.length]}"></i>${esc(c.n)}</span><b>${tg(c.v)}${clk ? ' <span class="muted">›</span>' : ''}</b></div><div class="inc-b"><i style="width:${share * 100}%;background:${PAL[i % PAL.length]}"></i></div><div class="muted" style="font-size:12px">${Math.round(share * 100)}% расходов${pv ? ` · было ${tg(pv)}${d !== null && Math.abs(d) >= 5 ? ` · <span class="${d > 0 ? 'bad' : 'good'}">${d > 0 ? '+' : '−'}${Math.abs(d)}%</span>` : ''}` : ''}</div></div>`; }).join('');
