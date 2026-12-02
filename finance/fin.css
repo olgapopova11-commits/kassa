@@ -261,3 +261,11 @@ input,select,textarea{background:#1c1c27;color:var(--fg);border-color:#383844}
 .yl{font-size:12px;font-weight:600;white-space:nowrap}.yl.good{color:var(--good)}.yl.bad{color:var(--bad)}
 
 .nav-h.click{cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px}.nav-h.click:hover{background:var(--line)}.side nav button[hidden]{display:none}
+
+/* река денег и карта капитала */
+.rivercard{padding:18px 18px 14px}.rv-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:12px}.rv-h h2{margin:0}.rv-h span{font-size:12.5px}
+.river{display:block;overflow:visible}.river .rv-n{font-size:12.5px;font-weight:600;fill:var(--fg);paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.river .rv-v{font-size:11.5px;fill:var(--mut);paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.rv-clk{cursor:pointer}.rv-clk:hover .rv-n{fill:var(--acc)}
+.capmap{position:relative;border-radius:14px;overflow:hidden}.cm{position:absolute;box-sizing:border-box;border:1px solid var(--card);color:#fff;padding:6px 8px;overflow:hidden;display:flex;flex-direction:column;gap:1px}
+.cm span{font-size:11.5px;line-height:1.2;opacity:.95;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm b{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}

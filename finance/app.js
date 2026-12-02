@@ -593,6 +593,7 @@ function homeMain(A, y, m, lastY, lastM, years) {
       ${money !== null ? `<p style="margin:8px 0 0">Сейчас на всех счетах и в наличных: <b>${tg(money)}</b>. Всё имущество — во вкладке «Капитал».</p>` : ''}</div>`;
   }
   $('#view').innerHTML = `<div class="top"><h1>Главное</h1></div>${picker}
+  ${riverCard(A, [[y, m0, ME]], P.short)}
   <div class="bks">${big('inc', 'Заработали ' + P.short, inc, cmp(inc, incP, true))}${big('exp', 'Потратили на семью ' + P.short, exp, cmp(exp, expP, false))}${big('net', 'Капитал вырос ' + P.short, net, cmp(net, netP, true), inc > 0 && net > 0 ? `откладываем ${Math.round(net / inc * 100)}% от заработанного` : net < 0 ? 'потратили больше, чем заработали' : '')}</div>
   ${detail}`;
   document.querySelector('[data-pall]').onclick = () => { S.per = 'multi'; S.yset = [...years]; viewHome(); };
@@ -631,6 +632,7 @@ function homeMulti(A, lastY, lastM, years) {
   $('#view').innerHTML = `<div class="top"><h1>Главное</h1></div>
   <div class="card per"><div class="per-r"><button data-pall class="${all ? 'on' : ''}">Все годы</button>${years.map((yy) => `<button data-pt="${yy}" class="${YS.includes(yy) ? 'on' : ''}">${yy}</button>`).join('')}</div>
     <div class="per-r" style="align-items:center"><button data-pone>← Один год</button><span class="muted" style="font-size:12.5px">Нажимайте на годы, чтобы добавить или убрать их</span></div></div>
+  ${riverCard(A, YS.map((yy) => [yy, 1, 12]), lbl)}
   <div class="bks">${big('inc', 'Заработали ' + lbl, inc, avg(inc))}${big('exp', 'Потратили на семью ' + lbl, exp, avg(exp))}${big('net', 'Капитал вырос ' + lbl, net, avg(net))}</div>
   ${detail}`;
   $('[data-pall]').onclick = () => { S.yset = [...years]; viewHome(); };
@@ -643,7 +645,46 @@ function homeMulti(A, lastY, lastM, years) {
 
 function catRowsCmp(items, total, prev) {
   return items.map((c, i) => { const share = total ? c.v / total : 0; const pv = prev.get(c.n); const d = pv ? Math.round((c.v / pv - 1) * 100) : null; const clk = c.n !== 'Остальное';
-    return `<div class="inc-r ${clk ? 'clk' : ''}" ${clk ? `data-line="${esc(c.n)}"` : ''}><div class="inc-h"><span><i style="background:${PAL[i % PAL.length]}"></i>${esc(c.n)}</span><b>${tg(c.v)}${clk ? ' <span class="muted">›</span>' : ''}</b></div><div class="inc-b"><i style="width:${share * 100}%;background:${PAL[i % PAL.length]}"></i></div><div class="muted" style="font-size:12px">${Math.round(share * 100)}% расходов${pv ? ` · было ${tg(pv)}${d !== null && Math.abs(d) >= 5 ? ` · <span class="${d > 0 ? 'bad' : 'good'}">${d > 0 ? '+' : '−'}${Math.abs(d)}%</span>` : ''}` : ''}</div></div>`; }).join('');
+    return `<div class="inc-r ${clk ? 'clk' : ''}" ${clk ? `data-line="${esc(c.n)}"` : ''}><div class="inc-h"><span><i style="background:${PAL[i % PAL.length]}"></i>${emo(c.n)}${esc(c.n)}</span><b>${tg(c.v)}${clk ? ' <span class="muted">›</span>' : ''}</b></div><div class="inc-b"><i style="width:${share * 100}%;background:${PAL[i % PAL.length]}"></i></div><div class="muted" style="font-size:12px">${Math.round(share * 100)}% расходов${pv ? ` · было ${tg(pv)}${d !== null && Math.abs(d) >= 5 ? ` · <span class="${d > 0 ? 'bad' : 'good'}">${d > 0 ? '+' : '−'}${Math.abs(d)}%</span>` : ''}` : ''}</div></div>`; }).join('');
+}
+
+
+/* ---------- Река денег: откуда пришли и куда ушли ---------- */
+const EMO = { 'Продукты': '🛒', 'Кафе': '☕', 'Дом': '🏠', 'Няня': '🧸', 'Луна': '🎒', 'Здоровье': '💊', 'Развлечения': '🎟', 'Машина': '🚗', 'Транспорт': '🚕', 'Одежда': '👗', 'Подарки': '🎁', 'Красота': '💄', 'Электроника': '📱', 'Ипотека': '🏦', 'Бизнес Алматы': '💍', 'Астана, ваша доля': '🏙', 'Квартиры': '🔑', 'Зарплата и бонусы': '💵', 'Отложили': '🌱', 'Из накоплений': '🏺', 'Остальное': '•' };
+const emo = (n) => EMO[n] ? EMO[n] + ' ' : '';
+const short = (v) => Math.abs(v) >= 1e6 ? fmt(v / 1e6, Math.abs(v) < 1e7 ? 1 : 0) + ' млн' : fmt(Math.round(v / 1e3)) + ' тыс';
+function moneyRiver(A, ranges) {
+  const SRC_C = ['#7b61ff', '#2e86de', '#16a085', '#f0932b'];
+  let left = INC.map(([n, secs], i) => ({ n, v: ranges.reduce((a, [y, a1, b1]) => a + totSum(A, y, secs, a1, b1), 0), c: SRC_C[i] }));
+  const m = new Map(); for (const [y, a1, b1] of ranges) for (const c of catsFor(A, y, b1, 'fam', a1)) m.set(c.n, (m.get(c.n) || 0) + c.v);
+  const cats = [...m].map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v);
+  let right = cats.slice(0, 6).map((c, i) => ({ ...c, c: PAL[i % PAL.length], line: c.n })); const rest = cats.slice(6).reduce((a, c) => a + c.v, 0); if (rest > 0) right.push({ n: 'Остальное', v: rest, c: '#a4b0be' });
+  for (const l of left.filter((l) => l.v < 0)) right.push({ n: l.n.split(',')[0].replace(' Алматы', '') + ' ушёл в минус', v: -l.v, c: '#eb4d4b' });
+  left = left.filter((l) => l.v > 0);
+  const L = left.reduce((a, x) => a + x.v, 0), R = right.reduce((a, x) => a + x.v, 0);
+  if (L > R) right.push({ n: 'Отложили', v: L - R, c: '#16a085', save: true }); else if (R > L) left.push({ n: 'Из накоплений', v: R - L, c: '#b9a27a' });
+  const T = Math.max(L, R); if (!(T > 0)) return '';
+  const narrow = window.innerWidth < 700; const W = narrow ? 360 : 720, H = narrow ? 430 : 380, bw = 10, gap = narrow ? 7 : 9;
+  const lay = (arr) => { const minH = 16; const free = H - gap * (arr.length - 1); let hs = arr.map((x) => x.v / T * free); const add = hs.reduce((a, h) => a + Math.max(0, minH - h), 0); const big = hs.reduce((a, h) => a + (h > minH ? h - minH : 0), 0); hs = hs.map((h) => h < minH ? minH : h - (big ? (h - minH) / big * add : 0)); let y = 0; arr.forEach((x, i) => { x.y = y; x.h = hs[i]; y += hs[i] + gap; x.o = 0; }); };
+  lay(left); lay(right);
+  let rib = '';
+  for (const l of left) for (const r of right) { const f = l.v * r.v / T; const hl = f / l.v * l.h, hr = f / r.v * r.h; const y0 = l.y + l.o, y1 = r.y + r.o; l.o += hl; r.o += hr; const x0 = bw, x1 = W - bw, mx = W / 2;
+    rib += `<path d="M${x0},${y0.toFixed(1)}C${mx},${y0.toFixed(1)} ${mx},${y1.toFixed(1)} ${x1},${y1.toFixed(1)}L${x1},${(y1 + hr).toFixed(1)}C${mx},${(y1 + hr).toFixed(1)} ${mx},${(y0 + hl).toFixed(1)} ${x0},${(y0 + hl).toFixed(1)}Z" fill="${r.save ? r.c : l.c}" opacity="${r.save ? 0.42 : 0.2}"/>`; }
+  const lab = (x, side) => { const tx = side ? W - bw - 7 : bw + 7, anc = side ? 'end' : 'start', cy = x.y + x.h / 2; const two = x.h >= 30;
+    return `<g ${x.line ? `data-line="${esc(x.line)}" class="rv-clk"` : ''}><rect x="${side ? W - bw : 0}" y="${x.y.toFixed(1)}" width="${bw}" height="${x.h.toFixed(1)}" rx="4" fill="${x.c}"/>${x.line ? `<rect x="${W / 2}" y="${x.y.toFixed(1)}" width="${W / 2}" height="${x.h.toFixed(1)}" fill="transparent"/>` : ''}
+      <text x="${tx}" y="${(two ? cy - 3 : cy + 4).toFixed(1)}" text-anchor="${anc}" class="rv-n">${emo(x.n)}${esc(x.n)}${two ? '' : ' · ' + short(x.v)}</text>${two ? `<text x="${tx}" y="${(cy + 13).toFixed(1)}" text-anchor="${anc}" class="rv-v">${short(x.v)} · ${Math.round(x.v / T * 100)}%</text>` : ''}</g>`; };
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" class="river" role="img" aria-label="Откуда пришли деньги и куда ушли">${rib}${left.map((x) => lab(x, 0)).join('')}${right.map((x) => lab(x, 1)).join('')}</svg>`;
+}
+const riverCard = (A, ranges, lbl) => { const r = moneyRiver(A, ranges); return r ? `<div class="card rivercard"><div class="rv-h"><h2>Река денег ${lbl}</h2><span class="muted">слева — откуда пришли, справа — куда ушли</span></div>${r}</div>` : ''; };
+
+/* карта капитала: площадь плитки = сумма */
+function capMap(groups, total) {
+  if (!window.d3) return '';
+  const W = Math.max(300, Math.min(1000, ($('#view') || document.body).clientWidth - 40)), H = window.innerWidth < 700 ? 340 : 320;
+  const root = d3.treemap().size([W, H]).paddingInner(2).paddingOuter(0).paddingTop(0).round(true)(d3.hierarchy({ children: groups.filter((g) => g.sum > 0).map((g) => ({ g, children: g.rows.filter((r) => r.v > 0).map((r) => ({ r, g })) })) }).sum((d) => d.r ? d.r.v : 0).sort((a, b) => b.value - a.value));
+  return `<div class="capmap" style="height:${H}px">${root.leaves().map((l) => { const w = l.x1 - l.x0, h = l.y1 - l.y0, d = l.data; const nm = d.r.n.replace(/ \(вкладка.*\)$/, '').replace('Все счета', 'Деньги');
+    return `<div class="cm" title="${esc(nm)}: ${tg(d.r.v)}" style="left:${l.x0 / W * 100}%;top:${l.y0}px;width:${w / W * 100}%;height:${h}px;background:${d.g.c}">${w > 62 && h > 30 ? `<span>${esc(nm)}</span>${h > 46 ? `<b>${short(d.r.v)}</b>` : ''}` : ''}</div>`; }).join('')}</div>
+    <div class="legend" style="margin:8px 0 12px">${groups.filter((g) => g.sum > 0).map((g) => `<span><i style="background:${g.c}"></i>${esc(g.name)} ${Math.round(g.sum / total * 100)}%</span>`).join('')}</div>`;
 }
 
 const INC = [['Бизнес Алматы', ['Бизнес']], ['Астана, ваша доля', ['Астана']], ['Квартиры', ['Квартиры']], ['Зарплата и бонусы', ['Доходы семьи']]];
@@ -740,7 +781,7 @@ function groupBars(B) {
 async function viewMoney() {
   const [B, { data: CAP, error: e1 }, { data: HIST, error: e2 }, MROWS] = await Promise.all([loadBalances(true), sb.from('fin_capital').select('*').eq('hidden', false).order('sort'), sb.from('fin_capital_hist').select('d,total').order('d'), loadMonthly()]);
   if (e1 || e2) throw (e1 || e2);
-  await applyGold(CAP);
+  await applyGold(CAP); await loadD3().catch(() => {});
   S.mview ||= 'cap';
   const live = B.filter((r) => r.kind !== 'ip' && !/не в остатках/i.test(r.grp)); const money = live.reduce((a, r) => a + +r.value, 0);
   const dt = (d) => d ? new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') : '';
@@ -784,7 +825,7 @@ async function viewMoney() {
       <div class="kpi"><div class="l">С начала года</div><div class="v" style="font-size:20px">${ch(+last.total, yStart && +yStart.total)}</div><div class="n muted">на ${dt(yStart && yStart.d)}: ${tg(yStart && +yStart.total)}</div></div>
       <div class="kpi"><div class="l">За год</div><div class="v" style="font-size:20px">${ch(+last.total, yearAgo && +yearAgo.total)}</div><div class="n muted">${yearAgo ? Math.round((+last.total / +yearAgo.total - 1) * 100) + '% роста' : ''}</div></div></div>
     <div class="grid2 wide-r"><div class="card"><h2>Где лежит капитал</h2>
-      <div class="stack">${pos.map((g) => `<i style="flex:${g.sum};background:${g.c}" title="${esc(g.name)}: ${tg(g.sum)}"></i>`).join('')}</div>
+      ${capMap(groups, total) || `<div class="stack">${pos.map((g) => `<i style="flex:${g.sum};background:${g.c}" title="${esc(g.name)}: ${tg(g.sum)}"></i>`).join('')}</div>`}
       ${groupList(groups, total, 'c:')}<p class="note">Процент в год: квартиры — чистая аренда за последние 12 месяцев к цене квартиры; деньги — проценты и бонусы; бизнес — сколько денег осталось от магазинов за 12 месяцев к стоимости бизнеса и товара; акции, форекс, крипта — изменение по сверкам с учётом пополнений. Своя квартира, дача, гараж и машина доход не приносят. Нажмите на строку — откроется состав. Цены квартир, ТМЗ и акций — с листа «Капитал» на ${dt(last.d)}; деньги — по счетам сейчас.</p></div>
       <div class="card"><h2>Капитал с 2020 года</h2>${chart}<p class="note">По сверкам листа «Капитал». Наведите на линию — покажет дату и сумму.</p></div></div>`;
   } else {
