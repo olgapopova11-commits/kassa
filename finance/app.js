@@ -578,7 +578,7 @@ async function viewOps() {
   const [{ data, error }, dl] = await Promise.all([q, catsList()]);
   if (error) throw error;
   const sum = data.reduce((a, r) => a + +r.amount, 0);
-  $('#view').innerHTML = `${dl}<div class="top"><h1>Журнал</h1><button class="btn" id="addbtn">+ Добавить запись</button></div>
+  $('#view').innerHTML = `${dl}<div class="top"><h1>Журнал</h1><button class="btn" id="addbtn">+ Записать наличные</button></div>
   <div class="card"><div class="row"><input type="month" id="fm" value="${o.month}"><input type="text" id="fc" list="cats" placeholder="Категория" value="${esc(o.cat)}" style="width:150px"><input type="text" id="fq" placeholder="Поиск в описании" value="${esc(o.q)}" style="flex:1;min-width:140px"><button class="btn sm sec" id="fx">Сброс</button></div>
   <p class="note">${data.length === 300 ? 'Показаны последние 300 — уточните фильтр. ' : ''}Сумма показанного: ${fmt(sum)} ₸</p></div>
   <div class="card"><div class="tw"><table><thead><tr><th>Дата</th><th>Сумма</th><th>Категория</th><th style="text-align:left">Описание</th><th></th></tr></thead><tbody>
@@ -600,21 +600,18 @@ function addRecord() {
   let cat = '', sign = -1, cash = true;
   const box = document.createElement('div'); box.className = 'modal'; document.body.appendChild(box);
   const draw = () => {
-    box.innerHTML = `<div class="sheet"><div class="sheet-h"><b>Записать</b><button class="x" data-x>✕</button></div>
+    box.innerHTML = `<div class="sheet"><div class="sheet-h"><b>Записать наличные</b><button class="x" data-x>✕</button></div>
     <div class="seg" style="margin-bottom:10px;max-width:none"><button data-s="-1" class="${sign < 0 ? 'on' : ''}">Потратили</button><button data-s="1" class="${sign > 0 ? 'on' : ''}">Получили</button></div>
     <input type="text" id="ra" inputmode="decimal" placeholder="Сколько, ₸" class="big" value="${box.dataset.a || ''}">
     <div class="frm-l">На что</div>
     <div class="sub">${QUICK[sign].map((c) => `<button data-q="${c}" class="${c === cat ? 'on' : ''}">${cap(c)}</button>`).join('')}<button data-other class="${cat && !QUICK[sign].includes(cat) ? 'on' : ''}">${cat && !QUICK[sign].includes(cat) ? cap(cat) : 'Другое…'}</button></div>
-    <div class="frm-l">Чем</div>
-    <div class="seg" style="max-width:none;margin-bottom:6px"><button data-cash="1" class="${cash ? 'on' : ''}">Наличными</button><button data-cash="0" class="${!cash ? 'on' : ''}">Картой или переводом</button></div>
-    <div class="muted" style="font-size:12px">${cash ? 'Остаток «Наличные» изменится сам.' : 'Операции по картам лучше не вводить руками — они придут из выписки. Записывайте так только то, чего в выписке не будет.'}</div>
+    <div class="muted" style="font-size:12px;margin-top:10px">Здесь записываем только наличные — остаток «Наличные» изменится сам. Карты и счета приходят из выписок.</div>
     <div class="frm"><label>Когда</label><input type="date" id="rd" value="${box.dataset.d || new Date().toISOString().slice(0, 10)}"></div>
     <div class="frm"><label>Заметка</label><input type="text" id="rn" placeholder="необязательно" value="${esc(box.dataset.n || '')}"></div>
     <button class="btn" id="rsave" style="width:100%;margin-top:12px">Записать</button></div>`;
     const keep = () => { box.dataset.a = $('#ra').value; box.dataset.d = $('#rd').value; box.dataset.n = $('#rn').value; };
     box.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { keep(); sign = +b.dataset.s; cat = ''; draw(); });
     box.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { keep(); cat = b.dataset.q; draw(); });
-    box.querySelectorAll('[data-cash]').forEach((b) => b.onclick = () => { keep(); cash = b.dataset.cash === '1'; draw(); });
     box.querySelector('[data-other]').onclick = async () => { keep(); const c = await pickCategory(cat); if (c) cat = c; draw(); };
     box.querySelector('[data-x]').onclick = () => box.remove();
     $('#rsave').onclick = async () => {
