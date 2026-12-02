@@ -34,6 +34,7 @@ const FIXED = {
 function where(cat, y) {
   cat = (cat || '').toLowerCase().trim();
   if (cat.startsWith('бизнес: ')) { const c = cat.slice(8); if (['дивиденды', 'кредит', 'зп у', 'еда', 'общие'].includes(c)) return null; return ['БизнесАрхив', c === 'продажи' ? 'Выручка' : (FIXED[c] ? FIXED[c][1] : c[0].toUpperCase() + c.slice(1))]; }
+  if (cat === 'аренда' && y < 2026) return ['Бизнес', 'Аренда склада'];
   if (FIXED[cat]) return FIXED[cat];
   let m = cat.match(/^аренда (\d+)$/); if (m) return ['Квартиры', 'Аренда · кв ' + m[1]];
   m = cat.match(/^ремонт (\d+)$/); if (m) return ['Вложения', 'Ремонт · кв ' + m[1]];
@@ -99,21 +100,91 @@ const ICON = {
   import: '<rect x="4" y="3" width="13" height="18" rx="2.5" fill="currentColor" opacity=".85"/><path d="M14 12h7m-3-3 3 3-3 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   set: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.2-.6a7 7 0 0 0-.7-1.7l1.1-2-1.8-1.8-2 1.1a7 7 0 0 0-1.7-.7L13 3.6h-2l-.6 2.2a7 7 0 0 0-1.7.7l-2-1.1-1.8 1.8 1.1 2a7 7 0 0 0-.7 1.7L3 12v2l2.2.6c.2.6.4 1.2.7 1.7l-1.1 2 1.8 1.8 2-1.1c.5.3 1.1.5 1.7.7l.6 2.2h2l.6-2.2c.6-.2 1.2-.4 1.7-.7l2 1.1 1.8-1.8-1.1-2c.3-.5.5-1.1.7-1.7L21 14z" fill="currentColor"/>'
 };
-const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['ops', 'Журнал'], null, ['import', 'Импорт выписок'], ['set', 'Настройки']];
+ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
+const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['ops', 'Журнал'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
   $('#app').innerHTML = `<div class="shell">
     <aside class="side" id="side"><div class="brand"><span class="logo">₸</span><div><b>Финансы</b><div class="muted" style="font-size:12px">семья Кудренко</div></div></div>
-      <nav>${TABS.map((t) => t ? `<button data-t="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${ico(t[0])}<span>${t[1]}</span></button>` : '<div class="sep"></div>').join('')}</nav>
+      <nav>${TABS.map((t) => t ? `${t[2] ? `<div class="nav-h">${t[2]}</div>` : ''}<button data-t="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${ico(t[0].startsWith('t-') ? 'tbl' : t[0])}<span>${t[1]}</span></button>` : '<div class="sep"></div>').join('')}</nav>
       <div class="side-f muted">${esc(S.me.name || S.me.email)}</div></aside>
     <div class="scrim" id="scrim"></div>
     <main class="main"><button class="burger" id="burger" aria-label="Меню"><span></span><span></span><span></span></button><div id="view"><div class="center muted">Загрузка…</div></div></main></div>`;
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, import: viewImport, set: viewSet }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
+}
+
+/* ---------- Таблицы «как раньше» ---------- */
+const T_DD = [
+  { g: 'Операционная деятельность', lvl: 0, sub: [
+    { g: 'Приход', lvl: 1, sub: [
+      { g: 'Доход от бизнеса', lvl: 2, rows: ['Продажи', 'Закуп', 'Упаковка', 'Аренда', 'зп', 'Реклама', 'Доставка', 'хоз товары', 'Налоги', 'Оборудование', 'Sunshine', 'Forever', 'Moon', 'Дивиденды'] },
+      { rows: ['Астана', 'Зарплата', 'Бонусы', 'Аренда склад'] },
+      { g: 'AirBnb', lvl: 2, dyn: /^аренда \d+$/ } ] },
+    { g: 'Расход', lvl: 1, rows: ['Продукты', 'Кафе', 'Электроника', 'Красота', 'Машина', 'Здоровье', 'Развлечения', 'няня', 'Луна', 'Дом', 'Транспорт', 'Одежда', 'Подарки'] } ] },
+  { g: 'Инвестиционная деятельность', lvl: 0, rows: ['Акции', 'крипта', 'Адеми инв', 'Deep инв', 'Инвеств Regnote', 'Онкоцентр инв', 'склад', 'Forever инв', 'астана инв', 'покупка квартиры air'], dyn: /^ремонт \d+$/, rows2: ['уборка', 'футбол', 'приложение', 'sam linkoln'] },
+  { g: 'Финансовая деятельность', lvl: 0, rows: ['Ипотека', 'Лиза долг', 'Машина покупка'] }
+];
+const T_BIZ = [
+  { g: 'Операционная деятельность', lvl: 0, sub: [
+    { g: 'Приход', lvl: 1, rows: ['Продажи'] },
+    { g: 'Расход', lvl: 1, rows: ['Закуп', 'Упаковка', 'Доставка', 'Реклама', 'Бензин', 'Аренда', 'Хоз товары', 'Комиссия', 'Зп', 'Налоги'] } ] },
+  { g: 'Инвестиционная деятельность', lvl: 0, rows: ['Оборудование'] },
+  { g: 'Финансовая деятельность', lvl: 0, rows: ['Кредит', 'ЗП У', 'Еда', 'Общие', 'Дивиденды'] }
+];
+function buildTable(tree, data, cols) {
+  // data: Map(категория в нижнем регистре → массив по колонкам)
+  const used = new Set(); const out = []; const zero = () => new Array(cols).fill(0);
+  const add = (a, b) => { for (let i = 0; i < cols; i++) a[i] += b[i]; };
+  const leaf = (label, key) => { used.add(key); const v = data.get(key) || zero(); return { label, v, lvl: 9 }; };
+  const walk = (node) => {
+    const sum = zero(); const mine = []; const head = node.g ? { label: node.g, v: sum, lvl: node.lvl, group: true } : null;
+    const pushLeaves = (labels) => { for (const l of labels || []) { const r = leaf(l, l.toLowerCase()); if (r.v.some((x) => Math.abs(x) > 0.5)) mine.push(r); add(sum, r.v); } };
+    pushLeaves(node.rows);
+    if (node.dyn) { const ks = [...data.keys()].filter((k) => node.dyn.test(k)).sort((a, b) => a.localeCompare(b, 'ru', { numeric: true })); pushLeaves(ks); }
+    pushLeaves(node.rows2);
+    const kids = []; for (const ch of node.sub || []) { const r = walk(ch); kids.push(...r.rows); add(sum, r.sum); }
+    return { rows: [...(head ? [head] : []), ...mine, ...kids], sum };
+  };
+  const net = zero();
+  for (const n of tree) { const r = walk(n); out.push(...r.rows); add(net, r.sum); }
+  const rest = [...data.keys()].filter((k) => !used.has(k) && data.get(k).some((x) => Math.abs(x) > 0.5));
+  if (rest.length) { const sum = zero(); const rs = rest.map((k) => { add(sum, data.get(k)); return { label: k, v: data.get(k), lvl: 9 }; }); out.push({ label: 'Прочее (нет в старой таблице)', v: sum, lvl: 0, group: true }, ...rs); add(net, sum); }
+  out.push({ label: 'Чистый денежный поток', v: net, lvl: 0, group: true, net: true });
+  return out;
+}
+async function viewTable(kind) {
+  const rows = await loadMonthly();
+  const isBiz = kind === 'biz';
+  const src = rows.filter((r) => isBiz ? r.category.startsWith('бизнес: ') : !r.category.startsWith('бизнес: '));
+  const years = [...new Set(src.map((r) => r.y))].sort((a, b) => b - a);
+  S.ty ||= {}; let y = S.ty[kind] || years[0]; if (!years.includes(y)) y = years[0];
+  const data = new Map();
+  for (const r of src) { if (r.y !== y) continue; let k = (isBiz ? r.category.slice(8) : r.category).toLowerCase().trim(); if (!isBiz && k === 'аренда' && y < 2026) k = 'аренда склад'; if (!data.has(k)) data.set(k, new Array(13).fill(0)); const a = data.get(k); a[r.m - 1] += +r.amount; a[12] += +r.amount; }
+  const tbl = buildTable(isBiz ? T_BIZ : T_DD, data, 13);
+  const cell = (v) => Math.abs(v) < 0.5 ? '' : fmt(Math.round(v));
+  $('#view').innerHTML = `<div class="top"><h1>${isBiz ? 'Бизнес по статьям' : 'Движение денег'}</h1><div class="yrow">${years.map((yy) => `<button data-ty="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div></div>
+  <div class="card" style="padding:0"><div class="tw old"><table><thead><tr><th>${isBiz ? 'Sunshine и Moon' : 'Кудренко'}, ${y}</th>${MON.map((mm) => `<th>${mm}</th>`).join('')}<th>Итого</th></tr></thead><tbody>
+  ${tbl.map((r) => `<tr class="${r.group ? 'g' + r.lvl : ''} ${r.net ? 'net' : ''}"><td style="padding-left:${r.group ? 10 + r.lvl * 12 : 40}px">${esc(r.label)}</td>${r.v.map((v, i) => `<td class="${v < -0.5 ? 'neg' : ''} ${i === 12 ? 'tot' : ''}">${cell(v)}</td>`).join('')}</tr>`).join('')}
+  </tbody></table></div></div>
+  <p class="note">${isBiz ? 'Как лист «Движение денег» в файле «SunShine и Moon Финка АРХИВ ДО 2025» (он же «сан архив до 2025»). С 2026 года бизнес ведётся в общем журнале — смотрите вкладку «Движение денег».' : 'Та же раскладка, что на листе «Движение денег» в «Кудренко семейный бюджет»: считается из журнала, суммы в тенге.'}</p>`;
+  document.querySelectorAll('[data-ty]').forEach((b) => b.onclick = () => { S.ty[kind] = +b.dataset.ty; viewTable(kind); });
+}
+async function viewCapTable() {
+  const [{ data: CAP, error: e1 }, { data: HIST, error: e2 }] = await Promise.all([sb.from('fin_capital').select('*').order('sort'), sb.from('fin_capital_hist').select('d,total').order('d', { ascending: false })]);
+  if (e1 || e2) throw (e1 || e2);
+  const tot = CAP.reduce((a, c) => a + +c.value, 0);
+  $('#view').innerHTML = `<div class="top"><h1>Капитал по сверкам</h1></div>
+  <div class="grid2"><div class="card" style="padding:0"><div class="tw old"><table><thead><tr><th>Баланс Кудренко</th><th>на ${new Date(HIST[0].d).toLocaleDateString('ru-RU')}</th></tr></thead><tbody>
+    ${CAP.map((c, i) => `${i === 0 || CAP[i - 1].grp !== c.grp ? `<tr class="g1"><td>${esc(c.grp)}</td><td>${fmt(CAP.filter((x) => x.grp === c.grp).reduce((a, x) => a + +x.value, 0))}</td></tr>` : ''}<tr><td style="padding-left:40px">${esc(c.item)}</td><td>${fmt(+c.value)}</td></tr>`).join('')}
+    <tr class="g0 net"><td>Итого баланс</td><td>${fmt(tot)}</td></tr></tbody></table></div></div>
+  <div class="card" style="padding:0"><div class="tw old" style="max-height:75vh;overflow-y:auto"><table><thead><tr><th>Дата сверки</th><th>Итого баланс</th><th>Изменение</th></tr></thead><tbody>
+    ${HIST.map((h, i) => { const p = HIST[i + 1]; const d = p ? +h.total - +p.total : null; return `<tr><td>${new Date(h.d).toLocaleDateString('ru-RU')}</td><td>${fmt(+h.total)}</td><td class="${d < 0 ? 'neg' : ''}">${d === null ? '' : (d > 0 ? '+' : '') + fmt(d)}</td></tr>`; }).join('')}</tbody></table></div></div></div>
+  <p class="note">Как лист «Капитал»: слева состав на последнюю сверку, справа итог по каждой сверке с 2020 года.</p>`;
 }
 
 /* ---------- Аналитика ---------- */
