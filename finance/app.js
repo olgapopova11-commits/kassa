@@ -349,7 +349,7 @@ async function viewTable(kind) {
   document.querySelectorAll('[data-ty]').forEach((b) => b.onclick = () => { S.ty[kind] = +b.dataset.ty; viewTable(kind); });
 }
 async function viewCapTable() {
-  const [{ data: CAP, error: e1 }, { data: HIST, error: e2 }] = await Promise.all([sb.from('fin_capital').select('*').order('sort'), sb.from('fin_capital_hist').select('d,total').order('d', { ascending: false })]);
+  const [{ data: CAP, error: e1 }, { data: HIST, error: e2 }] = await Promise.all([sb.from('fin_capital').select('*').eq('hidden', false).order('sort'), sb.from('fin_capital_hist').select('d,total').order('d', { ascending: false })]);
   if (e1 || e2) throw (e1 || e2);
   await applyGold(CAP);
   const tot = CAP.reduce((a, c) => a + +c.value, 0);
@@ -736,7 +736,7 @@ function groupBars(B) {
   <div style="display:flex;flex-direction:column;gap:4px;font-size:13px">${rows.map(([g, v], i) => `<div style="display:flex;justify-content:space-between;gap:8px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${col[i % col.length]};margin-right:6px"></i>${esc(g)}</span><span>${tg(v)} · ${Math.round(v / tot * 100)}%</span></div>`).join('')}</div>`;
 }
 async function viewMoney() {
-  const [B, { data: CAP, error: e1 }, { data: HIST, error: e2 }] = await Promise.all([loadBalances(true), sb.from('fin_capital').select('*').order('sort'), sb.from('fin_capital_hist').select('d,total').order('d')]);
+  const [B, { data: CAP, error: e1 }, { data: HIST, error: e2 }, MROWS] = await Promise.all([loadBalances(true), sb.from('fin_capital').select('*').eq('hidden', false).order('sort'), sb.from('fin_capital_hist').select('d,total').order('d'), loadMonthly()]);
   if (e1 || e2) throw (e1 || e2);
   await applyGold(CAP);
   S.mview ||= 'cap';
@@ -744,12 +744,24 @@ async function viewMoney() {
   const dt = (d) => d ? new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') : '';
   const head = `<div class="top"><h1>Капитал</h1></div><div class="seg"><button data-mv="cap" class="${S.mview === 'cap' ? 'on' : ''}">Весь капитал</button><button data-mv="acc" class="${S.mview === 'acc' ? 'on' : ''}">Деньги на счетах</button></div>`;
   if (!(S.mopen instanceof Set)) S.mopen = new Set();
+  // доходность в год: квартиры — чистая аренда за 12 месяцев, деньги — проценты и бонусы, бизнес — сколько денег осталось за 12 месяцев, вложения — по сверкам
+  const { A: MA, lastY: LY, lastM: LM } = aggregate(MROWS || []); const win = []; for (let k = 0; k < 12; k++) { let y = LY, m = LM - k; while (m < 1) { m += 12; y--; } win.push([y, m]); }
+  const raw = new Map(); for (const r of MROWS || []) { if (!win.some(([y, m]) => y === r.y && m === r.m)) continue; const k = r.category.toLowerCase().trim(); raw.set(k, (raw.get(k) || 0) + +r.amount); }
+  const rentAll = [...raw].filter(([k]) => /^аренда \d+$/.test(k)).reduce((a, [, v]) => a + v, 0); const costR = rentAll > 0 ? -((raw.get('уборка') || 0) + (raw.get('аренда квартир') || 0)) / rentAll : 0;
+  const bizCash = win.reduce((a, [y, m]) => a + secSum(MA, y, 'Бизнес', m, m), 0);
+  const yieldOf = (c, v) => { const mm = c.item.match(/^Квартира (\d+)$/);
+    if (mm) { const rent = raw.get('аренда ' + mm[1]) || 0; if (rent <= 0) return { t: 'не сдаётся' }; const net = rent * (1 - costR); return { p: net / v * 100, t: `аренда за 12 мес. ${fmt(Math.round(rent / 1e3))} тыс. минус уборка ${Math.round(costR * 100)}%`, inc: net }; }
+    if (c.item === 'Деньги') { const b = raw.get('бонусы') || 0; return { p: b / v * 100, t: 'проценты по депозитам и бонусы за 12 мес.', inc: b }; }
+    if (c.yield_pct !== null && c.yield_pct !== undefined) return { p: +c.yield_pct, t: c.yield_note, inc: v * c.yield_pct / 100 };
+    return null; };
+  const pctTag = (p) => p === undefined || p === null ? '' : `<span class="yl ${p > 0.05 ? 'good' : p < -0.05 ? 'bad' : 'muted'}">${p > 0 ? '+' : ''}${fmt(p, Math.abs(p) < 10 ? 1 : 0)}% в год</span>`;
   const groupList = (groups, total, kind) => groups.map((g, i) => { const open = S.mopen.has(kind + g.name); const sh = total ? g.sum / total * 100 : 0;
-    return `<div class="cg"><div class="cg-h click" data-g="${esc(kind + g.name)}"><i style="background:${g.c || PAL[i % PAL.length]}"></i><span class="cg-n">${esc(g.name)}</span><span class="cg-p muted">${g.sum > 0 ? Math.round(sh) + '%' : ''}</span><b class="${g.sum < 0 ? 'bad' : ''}">${tg(g.sum)}</b><span class="cg-t">${open ? '▾' : '▸'}</span></div>
-      ${open ? `<div class="cg-l">${g.rows.map((r) => `<div><span>${esc(r.n)}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}</span><span>${tg(r.v)}${r.d ? ` <span class="muted">${dt(r.d)}</span>` : ''}</span></div>`).join('')}</div>` : ''}</div>`; }).join('');
+    return `<div class="cg"><div class="cg-h click" data-g="${esc(kind + g.name)}"><i style="background:${g.c || PAL[i % PAL.length]}"></i><span class="cg-n">${esc(g.name)}${g.yp !== undefined ? ' ' + pctTag(g.yp) : ''}</span><span class="cg-p muted">${g.sum > 0 ? Math.round(sh) + '%' : ''}</span><b class="${g.sum < 0 ? 'bad' : ''}">${tg(g.sum)}</b><span class="cg-t">${open ? '▾' : '▸'}</span></div>
+      ${open ? `<div class="cg-l">${g.rows.map((r) => `<div><span>${esc(r.n)}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}${r.y ? `<br>${r.y.p !== undefined ? pctTag(r.y.p) : '<span class="yl muted">' + esc(r.y.t) + '</span>'}${r.y.p !== undefined && r.y.t ? ` <span class="muted" style="font-size:11.5px">${esc(r.y.t)}</span>` : ''}` : ''}</span><span>${tg(r.v)}${r.d ? ` <span class="muted">${dt(r.d)}</span>` : ''}</span></div>`).join('')}</div>` : ''}</div>`; }).join('');
   let html;
   if (S.mview === 'cap') {
-    const by = new Map(); for (const c of CAP) { const g = by.get(c.grp) || { name: c.grp, rows: [], sum: 0 }; const v = c.item === 'Деньги' ? money : +c.value; if (!v) continue; g.rows.push({ n: c.item === 'Деньги' ? 'Все счета (вкладка «Деньги на счетах»)' : c.item, v, d: c.item === 'Деньги' ? null : c.as_of, note: c.note }); g.sum += v; by.set(c.grp, g); }
+    const by = new Map(); for (const c of CAP) { const g = by.get(c.grp) || { name: c.grp, rows: [], sum: 0 }; const v = c.item === 'Деньги' ? money : +c.value; if (!v) continue; const yy = yieldOf(c, v); g.rows.push({ n: c.item === 'Деньги' ? 'Все счета (вкладка «Деньги на счетах»)' : c.item, v, d: c.item === 'Деньги' ? null : c.as_of, note: /^gold_g:/.test(c.note || '') ? null : c.note, y: yy }); g.sum += v; g.inc = (g.inc || 0) + (yy && yy.inc || 0); by.set(c.grp, g); }
+    for (const g of by.values()) { if (g.name === 'Бизнес') { g.inc = bizCash; g.rows.forEach((r) => { if (!r.y) r.y = { t: 'считается вместе с бизнесом' }; }); } if (g.inc || g.name === 'Бизнес') g.yp = g.inc / g.sum * 100; }
     const groups = [...by.values()].sort((a, b) => b.sum - a.sum); const total = groups.reduce((a, g) => a + g.sum, 0);
     const pos = groups.filter((g) => g.sum > 0); pos.forEach((g, i) => { g.c = PAL[i % PAL.length]; });
     const last = HIST[HIST.length - 1], prev = HIST[HIST.length - 2]; const yStart = [...HIST].reverse().find((h) => h.d < new Date().getFullYear() + '-01-01');
@@ -771,7 +783,7 @@ async function viewMoney() {
       <div class="kpi"><div class="l">За год</div><div class="v" style="font-size:20px">${ch(+last.total, yearAgo && +yearAgo.total)}</div><div class="n muted">${yearAgo ? Math.round((+last.total / +yearAgo.total - 1) * 100) + '% роста' : ''}</div></div></div>
     <div class="grid2 wide-r"><div class="card"><h2>Где лежит капитал</h2>
       <div class="stack">${pos.map((g) => `<i style="flex:${g.sum};background:${g.c}" title="${esc(g.name)}: ${tg(g.sum)}"></i>`).join('')}</div>
-      ${groupList(groups, total, 'c:')}<p class="note">Нажмите на строку — откроется состав. Цены квартир, ТМЗ и акций — с листа «Капитал» на ${dt(last.d)}; деньги — по счетам сейчас.</p></div>
+      ${groupList(groups, total, 'c:')}<p class="note">Процент в год: квартиры — чистая аренда за последние 12 месяцев к цене квартиры; деньги — проценты и бонусы; бизнес — сколько денег осталось от магазинов за 12 месяцев к стоимости бизнеса и товара; акции, форекс, крипта — изменение по сверкам с учётом пополнений. Своя квартира, дача, гараж и машина доход не приносят. Нажмите на строку — откроется состав. Цены квартир, ТМЗ и акций — с листа «Капитал» на ${dt(last.d)}; деньги — по счетам сейчас.</p></div>
       <div class="card"><h2>Капитал с 2020 года</h2>${chart}<p class="note">По сверкам листа «Капитал». Наведите на линию — покажет дату и сумму.</p></div></div>`;
   } else {
     const groups = []; for (const r of B) { let g = groups.find((x) => x.key === r.grp); if (!g) { g = { name: r.grp[0] + r.grp.slice(1).toLowerCase(), key: r.grp, rows: [], sum: 0, off: r.kind === 'ip' || /не в остатках/i.test(r.grp) }; groups.push(g); } if (+r.value) g.rows.push({ n: r.account, v: +r.value, d: r.as_of, note: r.note }); g.sum += +r.value; }
