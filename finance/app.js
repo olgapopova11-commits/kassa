@@ -101,8 +101,9 @@ const ICON = {
   set: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.2-.6a7 7 0 0 0-.7-1.7l1.1-2-1.8-1.8-2 1.1a7 7 0 0 0-1.7-.7L13 3.6h-2l-.6 2.2a7 7 0 0 0-1.7.7l-2-1.1-1.8 1.8 1.1 2a7 7 0 0 0-.7 1.7L3 12v2l2.2.6c.2.6.4 1.2.7 1.7l-1.1 2 1.8 1.8 2-1.1c.5.3 1.1.5 1.7.7l.6 2.2h2l.6-2.2c.6-.2 1.2-.4 1.7-.7l2 1.1 1.8-1.8-1.1-2c.3-.5.5-1.1.7-1.7L21 14z" fill="currentColor"/>'
 };
 ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
+ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['set', 'Настройки']];
+const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
@@ -111,11 +112,12 @@ function render() {
       <nav>${TABS.map((t) => t ? `${t[2] ? `<div class="nav-h">${t[2]}</div>` : ''}<button data-t="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${ico(t[0].startsWith('t-') ? 'tbl' : t[0])}<span>${t[1]}</span></button>` : '<div class="sep"></div>').join('')}</nav>
       <div class="side-f muted">${esc(S.me.name || S.me.email)}</div></aside>
     <div class="scrim" id="scrim"></div>
-    <main class="main"><button class="burger" id="burger" aria-label="Меню"><span></span><span></span><span></span></button><div id="view"><div class="center muted">Загрузка…</div></div></main></div>`;
+    <main class="main"><button class="burger" id="burger" aria-label="Меню"><span></span><span></span><span></span></button><div id="view"><div class="center muted">Загрузка…</div></div></main><button class="fab" id="fab" title="Записать наличные">+</button></div>`;
+  $('#fab').onclick = () => addRecord();
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, air: viewAirbnb, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-cap': viewCapTable }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
 }
 
@@ -402,6 +404,7 @@ function homeFamily(A, y, m, lastY, lastM, years, head) {
   const B = S.balances; const money = B ? B.filter((r) => r.kind !== 'ip' && !/не в остатках/i.test(r.grp)).reduce((a, r) => a + +r.value, 0) : null;
   const dp = (a, b) => { const p = pct(Math.abs(a), Math.abs(b)); return p === null ? '' : `${p > 0 ? '+' : '−'}${Math.abs(p)}% к ${y - 1}`; };
   $('#view').innerHTML = head + `
+  <div class="plain ${net >= 0 ? 'up' : 'down'}">В ${['январе','феврале','марте','апреле','мае','июне','июле','августе','сентябре','октябре','ноябре','декабре'][m - 1]} пришло <b>${tg(inc)}</b>, на семью потратили <b>${tg(exp)}</b>. ${net >= 0 ? `Осталось <b>${tg(net)}</b> — это плюс к капиталу.` : `Ушли в минус на <b>${tg(-net)}</b>.`}${inc < 0 ? ' Доход отрицательный, потому что в этом месяце бизнес потратил на закуп больше, чем принёс.' : ''}</div>
   <div class="kpis">
     <div class="kpi"><div class="l">Доходы семьи · ${MONF[m - 1]}</div><div class="v">${tg(inc)}</div><div class="n muted">с начала года ${tg(incY)} · <span class="${incY >= incP ? 'good' : 'bad'}">${dp(incY, incP)}</span></div></div>
     <div class="kpi"><div class="l">Расходы семьи · ${MONF[m - 1]}</div><div class="v">${tg(exp)}</div><div class="n muted">с начала года ${tg(expY)} · <span class="${expY <= expP ? 'good' : 'bad'}">${dp(expY, expP)}</span></div></div>
@@ -592,29 +595,58 @@ async function viewOps() {
   });
 }
 
+const QUICK = { '-1': ['продукты', 'кафе', 'транспорт', 'дом', 'луна', 'здоровье', 'развлечения', 'уборка', 'закуп'], '1': ['продажи', 'астана', 'бонусы', 'зарплата'] };
 function addRecord() {
-  let cat = '', sign = -1;
+  let cat = '', sign = -1, cash = true;
   const box = document.createElement('div'); box.className = 'modal'; document.body.appendChild(box);
   const draw = () => {
-    box.innerHTML = `<div class="sheet"><div class="sheet-h"><b>Новая запись</b><button class="x" data-x>✕</button></div>
-    <div class="seg" style="margin-bottom:12px"><button data-s="-1" class="${sign < 0 ? 'on' : ''}">Расход</button><button data-s="1" class="${sign > 0 ? 'on' : ''}">Доход</button></div>
-    <input type="text" id="ra" inputmode="decimal" placeholder="Сумма, ₸" class="big" value="${box.dataset.a || ''}">
-    <div class="frm"><label>Категория</label>${catBtn(cat, 'id="rc"')}</div>
-    <div class="frm"><label>Дата</label><input type="date" id="rd" value="${box.dataset.d || new Date().toISOString().slice(0, 10)}"></div>
-    <div class="frm"><label>Комментарий</label><input type="text" id="rn" placeholder="необязательно" value="${esc(box.dataset.n || '')}"></div>
+    box.innerHTML = `<div class="sheet"><div class="sheet-h"><b>Записать</b><button class="x" data-x>✕</button></div>
+    <div class="seg" style="margin-bottom:10px;max-width:none"><button data-s="-1" class="${sign < 0 ? 'on' : ''}">Потратили</button><button data-s="1" class="${sign > 0 ? 'on' : ''}">Получили</button></div>
+    <input type="text" id="ra" inputmode="decimal" placeholder="Сколько, ₸" class="big" value="${box.dataset.a || ''}">
+    <div class="frm-l">На что</div>
+    <div class="sub">${QUICK[sign].map((c) => `<button data-q="${c}" class="${c === cat ? 'on' : ''}">${cap(c)}</button>`).join('')}<button data-other class="${cat && !QUICK[sign].includes(cat) ? 'on' : ''}">${cat && !QUICK[sign].includes(cat) ? cap(cat) : 'Другое…'}</button></div>
+    <div class="frm-l">Чем</div>
+    <div class="seg" style="max-width:none;margin-bottom:6px"><button data-cash="1" class="${cash ? 'on' : ''}">Наличными</button><button data-cash="0" class="${!cash ? 'on' : ''}">Картой или переводом</button></div>
+    <div class="muted" style="font-size:12px">${cash ? 'Остаток «Наличные» изменится сам.' : 'Операции по картам лучше не вводить руками — они придут из выписки. Записывайте так только то, чего в выписке не будет.'}</div>
+    <div class="frm"><label>Когда</label><input type="date" id="rd" value="${box.dataset.d || new Date().toISOString().slice(0, 10)}"></div>
+    <div class="frm"><label>Заметка</label><input type="text" id="rn" placeholder="необязательно" value="${esc(box.dataset.n || '')}"></div>
     <button class="btn" id="rsave" style="width:100%;margin-top:12px">Записать</button></div>`;
     const keep = () => { box.dataset.a = $('#ra').value; box.dataset.d = $('#rd').value; box.dataset.n = $('#rn').value; };
-    box.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { keep(); sign = +b.dataset.s; draw(); });
-    $('#rc').onclick = async () => { keep(); const c = await pickCategory(cat); if (c) cat = c; draw(); };
+    box.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { keep(); sign = +b.dataset.s; cat = ''; draw(); });
+    box.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { keep(); cat = b.dataset.q; draw(); });
+    box.querySelectorAll('[data-cash]').forEach((b) => b.onclick = () => { keep(); cash = b.dataset.cash === '1'; draw(); });
+    box.querySelector('[data-other]').onclick = async () => { keep(); const c = await pickCategory(cat); if (c) cat = c; draw(); };
     box.querySelector('[data-x]').onclick = () => box.remove();
     $('#rsave').onclick = async () => {
-      const a = F.parseAmount($('#ra').value); if (!a) return toast('Укажите сумму'); if (!cat) return toast('Выберите категорию');
-      const { error } = await sb.from('fin_tx').insert({ d: $('#rd').value, amount: sign * Math.abs(a), category: cat, note: $('#rn').value.trim(), src: 'manual' });
-      if (error) return toast(errText(error)); invalidate(); box.remove(); toast('Записано'); viewOps();
+      const a = F.parseAmount($('#ra').value); if (!a) return toast('Напишите сумму'); if (!cat) return toast('Выберите, на что');
+      const amount = sign * Math.abs(a); $('#rsave').disabled = true;
+      const { error } = await sb.from('fin_tx').insert({ d: $('#rd').value, amount, category: cat, note: $('#rn').value.trim(), account: cash ? 'Наличные' : '', src: 'manual' });
+      if (error) { $('#rsave').disabled = false; return toast(errText(error)); }
+      if (cash) { const { data: bal } = await sb.from('fin_balances').select('value').eq('account', 'Наличные').single(); if (bal) await sb.from('fin_balances').update({ value: +bal.value + amount, as_of: new Date().toISOString().slice(0, 10) }).eq('account', 'Наличные'); S.balances = null; }
+      invalidate(); box.remove(); toast('Записано'); render();
     };
   };
   box.onclick = (e) => { if (e.target === box) box.remove(); };
   draw(); setTimeout(() => $('#ra') && $('#ra').focus(), 50);
+}
+async function viewHelp() {
+  $('#view').innerHTML = `<div class="top"><h1>Как пользоваться</h1></div>
+  <div class="card help"><h2>Три правила</h2>
+    <div class="hstep"><b>1</b><div><b>Потратили или получили наличные — сразу запишите.</b><br>Круглая кнопка «+» внизу справа → сумма → на что → «Записать». Остаток наличных пересчитается сам.</div></div>
+    <div class="hstep"><b>2</b><div><b>Карты и счета руками не вводим.</b><br>Раз в неделю или месяц скачайте выписку в приложении банка и загрузите её в «Импорт выписок». Операции разложатся по категориям, повторно ничего не запишется.</div></div>
+    <div class="hstep"><b>3</b><div><b>Перевод между своими счетами — не расход.</b><br>С карты на депозит, со счёта ИП на карту, друг другу — приложение это понимает само и в траты не считает.</div></div></div>
+  <div class="card help"><h2>Где что смотреть</h2>
+    <p><b>Обзор → Семья</b> — сколько пришло, сколько потратили и сколько осталось за месяц. Главная цифра — «Прирост капитала»: плюс — богатеем, минус — проедаем.</p>
+    <p><b>Обзор → Бизнес</b> — выручка магазинов, на что она уходит и сколько остаётся прибыли.</p>
+    <p><b>Капитал</b> — всё, что у нас есть: деньги на счетах, квартиры, товар, акции.</p>
+    <p><b>Airbnb</b> — сколько каждая квартира должна приносить и сколько приносит.</p>
+    <p><b>Журнал</b> — все записи подряд. Ошиблись — удалите запись крестиком и запишите заново.</p>
+    <p><b>Как раньше</b> — те же таблицы, что были в Google-таблице.</p></div>
+  <div class="card help"><h2>Что считается чем</h2>
+    <p><b>Расходы семьи</b> — еда, дом, дети, здоровье, машина, одежда, развлечения.</p>
+    <p><b>Расходы бизнеса</b> — закуп, зарплаты, аренда магазинов, упаковка, реклама, налоги.</p>
+    <p><b>Инвестиции</b> — акции, ремонт квартир, приложение, футбол, Sam Lincoln. Это не траты: деньги переходят в капитал.</p>
+    <p>Если непонятно, куда отнести, — выберите «Другое…» → «Прочее» и напишите заметку. Потом поправим.</p></div>`;
 }
 
 /* ---------- Загрузка выписки ---------- */
