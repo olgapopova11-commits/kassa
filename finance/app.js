@@ -49,7 +49,7 @@ const TOTALS = [['Заработали', ['Бизнес', 'Астана', 'Кв�
 async function fetchAll(make) {
   const out = []; for (let from = 0; ; from += 1000) { const { data, error } = await make().range(from, from + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; } return out;
 }
-async function loadMonthly(force) { if (S.monthly && !force) return S.monthly; S.monthly = await fetchAll(() => sb.from('fin_monthly').select('y,m,category,amount')); return S.monthly; }
+async function loadMonthly(force) { if (S.monthly && !force) return S.monthly; S.monthly = await fetchAll(() => sb.from('fin_monthly').select('y,m,category,amount').order('y').order('m').order('category')); return S.monthly; }
 async function loadBalances(force) { if (S.balances && !force) return S.balances; const { data, error } = await sb.from('fin_balances').select('*').order('sort'); if (error) throw error; S.balances = data; return data; }
 async function loadRules(force) { if (S.rules && !force) return S.rules; const { data, error } = await sb.from('fin_rules').select('*').order('pattern'); if (error) throw error; S.rules = data; return data; }
 async function loadCats(force) { if (S.cats && !force) return S.cats; const { data, error } = await sb.from('fin_categories').select('category,n').order('n', { ascending: false }); if (error) throw error; S.cats = data.map((r) => r.category).filter(Boolean); return S.cats; }
