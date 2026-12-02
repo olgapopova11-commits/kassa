@@ -102,48 +102,72 @@ function aggregate(rows) {
 const secSum = (A, y, sec, m1, m2) => { const L = (A[y] || {})[sec] || {}; let s = 0; for (const k in L) for (let m = m1; m <= m2; m++) s += L[k][m]; return s; };
 const totSum = (A, y, secs, m1, m2) => secs.reduce((a, s) => a + secSum(A, y, s, m1, m2), 0);
 
+const tg = (v) => (v === null || v === undefined || isNaN(v)) ? '' : fmt(Math.round(v)) + ' ₸';
+function monthBars(vals, mEnd, sel, opts = {}) {
+  // столбики по месяцам: вверх — плюс, вниз — минус; выбранный месяц ярче
+  const w = opts.w || 300, h = opts.h || 56, n = mEnd, bw = w / 12;
+  const max = Math.max(1, ...vals.slice(1, n + 1).map((v) => Math.abs(v)));
+  const hasNeg = vals.slice(1, n + 1).some((v) => v < 0), hasPos = vals.slice(1, n + 1).some((v) => v > 0);
+  const zero = hasNeg && hasPos ? h / 2 : hasNeg ? 2 : h - 2; const sc = (hasNeg && hasPos ? h / 2 - 2 : h - 4) / max;
+  let r = '';
+  for (let m = 1; m <= n; m++) { const v = vals[m] || 0; const bh = Math.max(v ? 1.5 : 0, Math.abs(v) * sc); const y = v >= 0 ? zero - bh : zero;
+    r += `<rect x="${(m - 1) * bw + 2}" y="${y}" width="${bw - 4}" height="${bh}" rx="2" fill="${v >= 0 ? 'var(--good)' : 'var(--bad)'}" opacity="${m === sel ? 1 : 0.35}"><title>${MONF[m - 1]}: ${tg(v)}</title></rect>`; }
+  if (opts.labels) for (let m = 1; m <= n; m++) r += `<text x="${(m - 0.5) * bw}" y="${h + 12}" text-anchor="middle" font-size="9" fill="#8e8e93">${MON[m - 1]}</text>`;
+  return `<svg viewBox="0 0 ${w} ${h + (opts.labels ? 14 : 0)}" width="100%" preserveAspectRatio="none" style="display:block">${r}</svg>`;
+}
 async function viewHome() {
   const rows = await loadMonthly();
+  if (!rows.length) { $('#view').innerHTML = `<div class="top"><h1>Финансы</h1></div><div class="card center">Пока нет операций.<br><br><button class="btn" id="goimp">Загрузить финку или выписку</button></div>`; $('#goimp').onclick = () => { S.tab = 'import'; render(); }; return; }
   const { A, lastY, lastM } = aggregate(rows);
   const years = Object.keys(A).map(Number).sort((a, b) => b - a);
   const y = S.year || lastY; const mEnd = S.month || (y === lastY ? lastM : 12);
   const yearOpts = years.map((v) => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('');
   const monthOpts = MONF.map((n, i) => `<option value="${i + 1}" ${i + 1 === mEnd ? 'selected' : ''}>${n}</option>`).join('');
+  const series = (secs) => { const v = new Array(13).fill(0); for (let m = 1; m <= 12; m++) v[m] = totSum(A, y, secs, m, m); return v; };
   const kpi = TOTALS.map(([name, secs]) => {
     const mon = totSum(A, y, secs, mEnd, mEnd), ytd = totSum(A, y, secs, 1, mEnd), prev = totSum(A, y - 1, secs, 1, mEnd);
-    const p = pct(ytd, prev); const good = name === 'Семья и проекты' ? (Math.abs(ytd) < Math.abs(prev)) : ytd > prev;
-    return `<div class="kpi"><div class="l">${name}, ${MONF[mEnd - 1]}</div><div class="v">${mln(mon)} млн</div>
-      <div class="n muted">с начала года ${mln(ytd)} млн${p === null ? '' : ` · <span class="${good ? 'good' : 'bad'}">${p > 0 ? '+' : '−'}${Math.abs(p)}% к ${y - 1}</span>`}</div></div>`;
+    const p = pct(Math.abs(ytd), Math.abs(prev)); const good = name === 'Семья и проекты' ? Math.abs(ytd) <= Math.abs(prev) : ytd >= prev;
+    return `<div class="kpi"><div class="l">${name} · ${MONF[mEnd - 1]}</div><div class="v ${mon < 0 ? 'bad' : ''}">${tg(mon)}</div>
+      <div class="n muted">с начала года <b style="color:var(--fg)">${tg(ytd)}</b>${p === null ? '' : `<br><span class="${good ? 'good' : 'bad'}">${p > 0 ? '+' : '−'}${Math.abs(p)}% к тому же периоду ${y - 1}</span>`}</div>
+      <div style="margin-top:8px">${monthBars(series(secs), mEnd, mEnd)}</div></div>`;
   }).join('');
-  const months = Array.from({ length: mEnd }, (_, i) => i + 1);
-  let body = '';
+  let list = '';
   for (const sec of SECTIONS) {
     const L = (A[y] || {})[sec] || {}, P = (A[y - 1] || {})[sec] || {};
-    const ytd = secSum(A, y, sec, 1, mEnd), prev = secSum(A, y - 1, sec, 1, mEnd);
+    const mon = secSum(A, y, sec, mEnd, mEnd), ytd = secSum(A, y, sec, 1, mEnd), prev = secSum(A, y - 1, sec, 1, mEnd);
     if (Math.abs(ytd) < 1 && Math.abs(prev) < 1) continue;
-    const open = S.open.has(sec);
-    body += `<tr class="grp click" data-sec="${esc(sec)}"><td>${open ? '▾' : '▸'} ${sec}</td>${months.map((m) => `<td class="${secSum(A, y, sec, m, m) < 0 ? 'bad' : ''}">${mln(secSum(A, y, sec, m, m))}</td>`).join('')}<td><b>${mln(ytd)}</b></td><td class="muted">${mln(prev)}</td></tr>`;
+    const open = S.open.has(sec); const p = pct(Math.abs(ytd), Math.abs(prev));
+    const vals = new Array(13).fill(0); for (let m = 1; m <= 12; m++) vals[m] = secSum(A, y, sec, m, m);
+    list += `<div class="sec click" data-sec="${esc(sec)}"><div class="sec-h"><span class="sec-n">${open ? '▾' : '▸'} ${sec}</span>
+      <span class="sec-v"><b class="${mon < 0 ? 'bad' : ''}">${tg(mon)}</b><span class="muted"> за ${MON[mEnd - 1]}</span></span></div>
+      <div class="sec-s muted">с начала года ${tg(ytd)}${p === null ? '' : ` · ${y - 1}: ${tg(prev)} (${p > 0 ? '+' : '−'}${Math.abs(p)}%)`}</div>
+      ${monthBars(vals, mEnd, mEnd, { h: 34 })}`;
     if (open) {
-      const lines = [...new Set([...Object.keys(L), ...Object.keys(P)])].sort();
-      for (const ln of lines) {
-        const a = L[ln] || new Array(13).fill(0), b = P[ln] || new Array(13).fill(0);
-        const t = months.reduce((s, m) => s + a[m], 0), pv = months.reduce((s, m) => s + b[m], 0);
-        if (Math.abs(t) < 1 && Math.abs(pv) < 1) continue;
-        body += `<tr><td style="padding-left:20px">${esc(ln)}</td>${months.map((m) => `<td class="${a[m] < 0 ? 'bad' : ''}">${a[m] ? mln(a[m]) : ''}</td>`).join('')}<td>${mln(t)}</td><td class="muted">${mln(pv)}</td></tr>`;
-      }
+      const lines = [...new Set([...Object.keys(L), ...Object.keys(P)])].map((ln) => { const a = L[ln] || new Array(13).fill(0), b = P[ln] || new Array(13).fill(0); let t = 0, pv = 0; for (let m = 1; m <= mEnd; m++) { t += a[m]; pv += b[m]; } return { ln, mon: a[mEnd], t, pv }; })
+        .filter((r) => Math.abs(r.t) >= 1 || Math.abs(r.pv) >= 1).sort((a, b) => Math.abs(b.t) - Math.abs(a.t));
+      const max = Math.max(1, ...lines.map((r) => Math.abs(r.t)));
+      list += `<div class="lines">${lines.map((r) => `<div class="ln"><div class="ln-h"><span>${esc(r.ln)}</span><span class="${r.t < 0 ? 'bad' : 'good'}">${tg(r.t)}</span></div>
+        <div class="bar"><i style="width:${Math.abs(r.t) / max * 100}%;background:${r.t < 0 ? 'var(--bad)' : 'var(--good)'}"></i></div>
+        <div class="ln-s muted">за ${MON[mEnd - 1]}: ${tg(r.mon)} · ${y - 1}: ${tg(r.pv)}</div></div>`).join('')}</div>`;
     }
+    list += `</div>`;
   }
-  for (const [name, secs] of TOTALS) body += `<tr class="sum"><td>${name}</td>${months.map((m) => `<td>${mln(totSum(A, y, secs, m, m))}</td>`).join('')}<td>${mln(totSum(A, y, secs, 1, mEnd))}</td><td class="muted">${mln(totSum(A, y - 1, secs, 1, mEnd))}</td></tr>`;
   $('#view').innerHTML = `<div class="top"><h1>Финансы</h1><div class="row"><select id="yy">${yearOpts}</select><select id="mm">${monthOpts}</select></div></div>
   <div class="kpis">${kpi}</div>
-  <div class="card"><h2>По разделам, млн ₸</h2><div class="tw"><table><thead><tr><th>Раздел</th>${months.map((m) => `<th>${MON[m - 1]}</th>`).join('')}<th>с начала года</th><th>${y - 1}</th></tr></thead><tbody>${body}</tbody></table></div>
-  <p class="note">Нажмите на раздел, чтобы раскрыть статьи. Переводы между своими счетами не считаются. Последняя колонка — тот же период прошлого года.</p></div>`;
+  <div class="card"><h2>По разделам</h2><p class="note" style="margin:-4px 0 8px">Столбики — месяцы года, выбранный ярче. Нажмите на раздел — покажет статьи.</p>${list}</div>`;
   $('#yy').onchange = (e) => { S.year = +e.target.value; S.month = null; viewHome(); };
   $('#mm').onchange = (e) => { S.month = +e.target.value; viewHome(); };
-  document.querySelectorAll('tr[data-sec]').forEach((tr) => tr.onclick = () => { const s = tr.dataset.sec; S.open.has(s) ? S.open.delete(s) : S.open.add(s); viewHome(); });
+  document.querySelectorAll('[data-sec]').forEach((d) => d.onclick = () => { const s = d.dataset.sec; S.open.has(s) ? S.open.delete(s) : S.open.add(s); viewHome(); });
 }
 
 /* ---------- Остатки ---------- */
+function groupBars(B) {
+  const by = new Map(); for (const r of B) { if (r.kind === 'ip' || /не в остатках/i.test(r.grp) || +r.value <= 0) continue; by.set(r.grp, (by.get(r.grp) || 0) + +r.value); }
+  const rows = [...by].sort((a, b) => b[1] - a[1]); const tot = rows.reduce((a, r) => a + r[1], 0) || 1;
+  const col = ['#1c1c1e', '#2a78d6', '#d9822b', '#3f9e5a', '#8a63d2', '#8e8e93'];
+  return `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;margin:10px 0 8px">${rows.map(([g, v], i) => `<div title="${esc(g)}: ${tg(v)}" style="flex:${v};background:${col[i % col.length]}"></div>`).join('')}</div>
+  <div style="display:flex;flex-direction:column;gap:4px;font-size:13px">${rows.map(([g, v], i) => `<div style="display:flex;justify-content:space-between;gap:8px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${col[i % col.length]};margin-right:6px"></i>${esc(g)}</span><span>${tg(v)} · ${Math.round(v / tot * 100)}%</span></div>`).join('')}</div>`;
+}
 async function viewMoney() {
   const B = await loadBalances(true);
   let g = null, html = '', total = 0;
@@ -155,7 +179,7 @@ async function viewMoney() {
       <td class="muted" style="font-size:12px">${r.as_of ? new Date(r.as_of).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : ''}</td></tr>`;
   }
   $('#view').innerHTML = `<div class="top"><h1>Остатки</h1></div>
-  <div class="kpis"><div class="kpi"><div class="l">Всего денег</div><div class="v">${mln(total)} млн</div><div class="n muted">${fmt(total)} ₸</div></div></div>
+  <div class="kpis"><div class="kpi"><div class="l">Всего денег</div><div class="v">${tg(total)}</div>${groupBars(B)}</div></div>
   <div class="card"><div class="tw"><table><tbody>${html}</tbody></table></div>
   <p class="note">Поменяйте сумму и нажмите Enter или уйдите из поля — сохранится с сегодняшней датой. Счета ИП в итог не входят.</p>
   <div class="row" style="margin-top:10px"><input type="text" id="na" placeholder="Новый счёт"><select id="ng">${[...new Set(B.map((r) => r.grp))].map((x) => `<option>${esc(x)}</option>`).join('')}</select><button class="btn sm" id="nb">Добавить</button></div></div>`;

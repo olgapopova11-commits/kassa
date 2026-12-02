@@ -43,3 +43,12 @@ tr.click{cursor:pointer}
 .login{max-width:360px;margin:12vh auto 0}
 .login input{width:100%;margin-bottom:8px}
 @media (max-width:600px){.top h1{font-size:22px}.kpi .v{font-size:20px}th,td{padding:7px 5px;font-size:13px}}
+.sec{border-top:1px solid var(--line);padding:12px 2px}
+.sec:first-of-type{border-top:0}
+.sec-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.sec-n{font-weight:600}.sec-v{font-variant-numeric:tabular-nums;text-align:right}
+.sec-s{font-size:12px;margin:2px 0 6px}
+.lines{margin:10px 0 0 14px;display:flex;flex-direction:column;gap:10px}
+.ln-h{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
+.ln-s{font-size:11px;margin-top:2px}
+.kpi .v{font-size:22px}
