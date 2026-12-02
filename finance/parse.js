@@ -53,6 +53,7 @@
     if ((m = t.match(/Доступно на (\d{2}\.\d{2}\.\d{2}):\s*\|?\s*([+\-]?\s*[\d\s]+,\d{2})\s*₸/))) { info.closing = num(m[2]); info.closingDate = parseDate(m[1]); }
     else if ((m = t.match(/На Депозите (\d{2}\.\d{2}\.\d{2}):\s*\|?\s*([\d\s]+,\d{2})\s*₸/))) { info.closing = num(m[2]); info.closingDate = parseDate(m[1]); }
     else if ((m = t.match(/Исходящий остаток\s*\|?\s*([\d\s]+,\d{2})\s*(KZT|USD)/))) { info.closing = num(m[1]); const d = t.match(/Дата последнего движения:\s*\|?\s*(\d{2}\.\d{2}\.\d{4})/); info.closingDate = d ? parseDate(d[1]) : null; }
+    else if (info.bank === 'Freedom' && (m = t.match(/(KZ[0-9A-Z]{12,18}KZT)\s*\|?\s*KZT\s*\|?\s*([\d,]+\.\d{2})\s*₸/))) { info.ident = m[1]; info.closing = parseFloat(m[2].replace(/,/g, '')); const d = t.match(/Дата:\s*\|?\s*(\d{2}\.\d{2}\.\d{4})/); info.closingDate = d ? parseDate(d[1]) : null; }
     else if ((m = t.match(/Closing balance:\s*([\d\s]+,\d{2})\s*KZT/))) { info.closing = num(m[1]); const d = t.match(/Date of statement:\s*(\d{2}\.\d{2}\.\d{4})/); info.closingDate = d ? parseDate(d[1]) : null; }
     else { const all = [...t.matchAll(/Остаток\s*\|?\s*на\s*\|?\s*(\d{2}\.\d{2}\.\d{4})\s*\|?\s*([+\-]?[\d\s,]+\.\d{2}|[+\-]?[\d\s]+,\d{2})/g)]; if (all.length) { const z = all.sort((a, b) => parseDate(b[1]).localeCompare(parseDate(a[1])))[0]; info.closing = num(z[2]); info.closingDate = parseDate(z[1]); } }
     return info;

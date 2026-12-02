@@ -93,6 +93,7 @@ function renderMsg(html, withLogout) {
 
 /* ---------- каркас ---------- */
 const ICON = {
+  rec: '<path d="M4 12.5l4.5 4.5L20 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   home: '<path d="M12 3a9 9 0 1 0 9 9h-9z" fill="currentColor"/><path d="M14 1.1V10h8.9A9 9 0 0 0 14 1.1z" fill="currentColor" opacity=".55"/>',
   an: '<circle cx="8" cy="9" r="5" fill="currentColor"/><circle cx="17" cy="7" r="3.3" fill="currentColor" opacity=".6"/><circle cx="16" cy="17" r="4.3" fill="currentColor" opacity=".8"/>',
   money: '<rect x="2" y="6" width="20" height="13" rx="3" fill="currentColor" opacity=".85"/><rect x="2" y="9" width="20" height="3" fill="#fff" opacity=".7"/><circle cx="17" cy="15.5" r="1.6" fill="#fff"/>',
@@ -103,7 +104,7 @@ const ICON = {
 ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
 ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
+const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
@@ -117,7 +118,7 @@ function render() {
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
 }
 
@@ -179,6 +180,42 @@ async function applyGold(CAP) {
     const g = +c.note.slice(7); c.item = `${c.item} (${g} г)`;
     if (pg) { const v = Math.round(g * pg); if (Math.abs(v - +c.value) >= 1) sb.from('fin_capital').update({ value: v, as_of: new Date().toISOString().slice(0, 10) }).eq('item', c.item.replace(/ \(.*\)$/, '')).then(() => {}); c.value = v; }
   }
+}
+
+
+/* ---------- Сверка: факт на счетах и в наличных против журнала ---------- */
+async function viewRec() {
+  const [rows, B] = await Promise.all([loadMonthly(), loadBalances(true)]);
+  const journal = rows.filter((r) => !r.category.startsWith('бизнес: ')).reduce((a, r) => a + +r.amount, 0);
+  const live = B.filter((r) => r.kind !== 'ip' && !/не в остатках/i.test(r.grp));
+  const fact = live.reduce((a, r) => a + +r.value, 0); const diff = Math.round(fact - journal);
+  const cash = live.filter((r) => r.kind === 'cash'), other = live.filter((r) => r.kind !== 'cash');
+  const today = new Date().toISOString().slice(0, 10); const age = (d) => d ? Math.round((new Date(today) - new Date(d)) / 864e5) : 999;
+  const dd = (d) => d ? d.split('-').reverse().join('.') : '—';
+  const ok = Math.abs(diff) < 1000;
+  $('#view').innerHTML = `<div class="top"><h1>Сверка</h1></div>
+  <div class="plain ${ok ? 'up' : 'down'}">${ok ? `Всё сходится: на счетах и в наличных <b>${tg(fact)}</b>, по журналу столько же${diff ? ` (разница ${tg(diff)} — копейки)` : ''}.` : diff < 0 ? `По журналу должно быть <b>${tg(journal)}</b>, а по факту <b>${tg(fact)}</b>. Денег меньше на <b>${tg(-diff)}</b> — значит, какой-то расход не записан (чаще всего наличные).` : `По журналу должно быть <b>${tg(journal)}</b>, а по факту <b>${tg(fact)}</b>. Денег больше на <b>${tg(diff)}</b> — значит, какой-то доход не записан.`}</div>
+  <div class="kpis"><div class="kpi"><div class="l">По факту</div><div class="v">${tg(fact)}</div><div class="n muted">счета + наличные</div></div>
+    <div class="kpi"><div class="l">По журналу</div><div class="v">${tg(journal)}</div><div class="n muted">все записи с 2020 года</div></div>
+    <div class="kpi accent"><div class="l">Разница</div><div class="v">${diff > 0 ? '+' : ''}${tg(diff)}</div><div class="n">${ok ? 'сходится' : 'нужно найти'}</div></div></div>
+  <div class="grid2">
+    <div class="card"><h2>1. Посчитайте наличные</h2><p class="note" style="margin-top:-6px">Введите, сколько лежит сейчас, и нажмите «Сохранить». Карты и депозиты сюда не вводятся — они берутся из выписок.</p>
+      ${cash.map((r) => `<div class="frm"><label>${esc(r.account)} <span class="muted" style="font-size:12px">· было ${tg(+r.value)} на ${dd(r.as_of)}</span></label><input type="text" inputmode="decimal" data-cash="${esc(r.account)}" placeholder="${fmt(+r.value)}"></div>`).join('')}
+      <button class="btn" id="cashsave" style="margin-top:10px">Сохранить наличные</button></div>
+    <div class="card"><h2>2. Счета из выписок</h2><p class="note" style="margin-top:-6px">Остаток обновляется сам, когда загружаете выписку. Если дата старая — загрузите свежую выписку.</p>
+      ${other.map((r) => { const a = age(r.as_of); const manual = !r.auto_update; return `<div class="inc-h" style="padding:5px 0;border-bottom:1px solid #f0f0f5"><span>${esc(r.account)}<br><span class="muted" style="font-size:12px">${manual ? 'выписка не читается — остаток через чат' : 'из выписки'} · ${dd(r.as_of)}${a > 10 ? ' · <b style="color:var(--bad)">давно не обновлялся</b>' : ''}</span></span><b>${tg(+r.value)}</b></div>`; }).join('')}</div>
+  </div>
+  <div class="card"><h2>3. Если не сходится</h2>
+    <p style="margin:0 0 6px">Разница — это операции, которых нет в журнале. Где искать:</p>
+    <ul style="margin:0;padding-left:20px;line-height:1.6"><li>наличные, которые потратили или получили и не записали — допишите через «+»;</li><li>счёт, по которому не загружена свежая выписка (в списке выше он отмечен красным);</li><li>перевод между своими счетами, записанный только с одной стороны.</li></ul>
+    <p class="note" style="margin-bottom:0">Порядок раз в месяц: загрузить все выписки → посчитать наличные здесь → посмотреть разницу. Если не можете найти — напишите в чат, я проверю по выпискам.</p></div>`;
+  $('#cashsave').onclick = async () => {
+    const ch = [...document.querySelectorAll('[data-cash]')].filter((i) => i.value.trim()).map((i) => ({ account: i.dataset.cash, value: F.parseAmount(i.value) }));
+    if (!ch.length) return toast('Введите хотя бы одну сумму');
+    if (ch.some((c) => c.value === null || isNaN(c.value))) return toast('Не понимаю сумму');
+    for (const c of ch) { const { error } = await sb.from('fin_balances').update({ value: c.value, as_of: today }).eq('account', c.account); if (error) return toast(errText(error)); }
+    S.balances = null; toast('Наличные сохранены'); viewRec();
+  };
 }
 
 /* ---------- Таблицы «как раньше» ---------- */
