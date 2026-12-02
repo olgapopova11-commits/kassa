@@ -33,6 +33,7 @@ const FIXED = {
 };
 function where(cat, y) {
   cat = (cat || '').toLowerCase().trim();
+  if (cat.startsWith('бизнес: ')) { const c = cat.slice(8); if (['дивиденды', 'кредит', 'зп у', 'еда', 'общие'].includes(c)) return null; return ['БизнесАрхив', c === 'продажи' ? 'Выручка' : (FIXED[c] ? FIXED[c][1] : c[0].toUpperCase() + c.slice(1))]; }
   if (FIXED[cat]) return FIXED[cat];
   let m = cat.match(/^аренда (\d+)$/); if (m) return ['Квартиры', 'Аренда · кв ' + m[1]];
   m = cat.match(/^ремонт (\d+)$/); if (m) return ['Вложения', 'Ремонт · кв ' + m[1]];
@@ -217,7 +218,7 @@ function arc(cx, cy, r0, r1, a0, a1) {
 }
 function catsFor(A, y, m, mode) {
   // статьи выбранного режима за месяц: для расходов берём только минусы, для доходов — плюсы
-  const [, secs, sign] = MODES[mode]; const out = new Map();
+  let [, secs, sign] = MODES[mode]; if (mode === 'biz' && y < 2026) secs = ['БизнесАрхив', 'Астана']; const out = new Map();
   for (const sec of secs) { const L = (A[y] || {})[sec] || {}; for (const ln in L) { const v = L[ln][m] * sign; if (v > 0) out.set(ln, (out.get(ln) || 0) + v); } }
   return [...out].map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v);
 }
@@ -308,9 +309,10 @@ function homeFamily(A, y, m, lastY, lastM, years, head) {
 }
 
 function homeBusiness(A, y, m, lastY, lastM, years, head) {
-  const L = (yy) => (A[yy] || {})['Бизнес'] || {};
+  const BS = (yy) => yy < 2026 ? 'БизнесАрхив' : 'Бизнес';
+  const L = (yy) => (A[yy] || {})[BS(yy)] || {};
   const rev = (yy, mm) => ((L(yy)['Выручка'] || [])[mm] || 0);
-  const profit = (yy, mm) => secSum(A, yy, 'Бизнес', mm, mm) + secSum(A, yy, 'Астана', mm, mm);
+  const profit = (yy, mm) => secSum(A, yy, BS(yy), mm, mm) + secSum(A, yy, 'Астана', mm, mm);
   const hist = []; for (let mm = 1; mm <= (y === lastY ? lastM : 12); mm++) hist.push({ y, m: mm, v: profit(y, mm) });
   let rY = 0, pY = 0, rP = 0, pP = 0; for (let mm = 1; mm <= m; mm++) { rY += rev(y, mm); pY += profit(y, mm); rP += rev(y - 1, mm); pP += profit(y - 1, mm); }
   const r = rev(y, m), p = profit(y, m), mg = r ? p / r * 100 : null, mgY = rY ? pY / rY * 100 : null, mgP = rP ? pP / rP * 100 : null;
@@ -347,7 +349,7 @@ function homeBusiness(A, y, m, lastY, lastM, years, head) {
     <div class="card"><h2>Рентабельность по месяцам</h2><p class="note" style="margin-top:-6px">Какой процент выручки остаётся прибылью</p><div class="legend"><span><i style="background:#16a085"></i>${y}</span><span><i style="background:#c3c5d4"></i>${y - 1}</span></div>
       ${lineChart([{ name: String(y - 1), color: '#c3c5d4', vals: mgSeries(y - 1), w: 2 }, { name: String(y), color: '#16a085', vals: mgSeries(y) }], { labels: MON, slots: 12, pct: true })}</div>
   </div>
-  <p class="note">Выручка — деньги, которые пришли из магазинов на карты (как в финке). Прибыль — выручка минус все расходы бизнеса плюс ваша доля Астаны.</p>`;
+  <p class="note">${y < 2026 ? 'До 2026 года — по архиву «SunShine и Moon Финка» (продажи и расходы магазинов). ' : 'С 2026 года — по журналу: выручка — деньги, которые пришли из магазинов на карты. '}Прибыль — выручка минус все расходы бизнеса плюс ваша доля Астаны.</p>`;
 }
 
 /* ---------- Остатки ---------- */
