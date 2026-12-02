@@ -1589,8 +1589,7 @@ function renderSalesAn(){
       <h2>Топ-10 товаров</h2>${(()=>{ const T = Object.values(A.byProd).sort((a,b)=>b.sum-a.sum).slice(0,10), mx = Math.max(1, ...T.map(p=>p.sum));
         return T.length ? `<div class="stack" style="gap:6px">${T.map((p,i)=>`<div title="${esc(p.name)}: ${p.qty} шт. на ${fmt(p.sum)}"><div class="row" style="justify-content:space-between;gap:6px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${i+1}.</b> ${esc(p.name)}</span><span class="num meta" style="white-space:nowrap">${p.qty} шт. · <b>${shortNum(p.sum)}</b></span></div><div style="height:8px;border-radius:4px;background:var(--soft,rgba(127,127,127,.12));overflow:hidden;margin-top:2px"><div style="width:${Math.max(2,Math.round(p.sum/mx*100))}%;height:100%;background:#e0a020"></div></div></div>`).join('')}</div>` : '<p class="meta">—</p>'; })()}
     </div></div>
-    ${trendsHtml()}
-    <p class="meta">Считается по всем чекам: новой кассы и истории из Wipon с 1 января 2026.</p>`}`;
+    <p class="meta">Тренды по категориям — в «Закуп → ✨ Тренды». Считается по всем чекам: новой кассы и истории из Wipon с 1 января 2026.</p>`}`;
 }
 
 /* ---------- смены ---------- */
@@ -2680,8 +2679,6 @@ function renderExp(){
   const cats = {}; (L||[]).forEach(x => { const k = (x.category||'прочее').trim().toLowerCase(); cats[k] = (cats[k]||0) + (+x.amount||0); });
   const C = (DAY.cash||{});
   $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap"><h2 style="margin:0">Расходы</h2>${(S.tabs||[]).some(x=>x[0]==='profit')?'<button class="btn small" data-goprofit>Аренда и постоянные расходы → «Рентабельность»</button>':''}</div>
-  <h3 style="margin:14px 0 6px">Наличные в кассах <span class="meta">— по последней странице тетради + наличные продажи Wipon после неё</span></h3>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px">${ids.filter(cashStore).map(id => { const c = C[id]; return `<div class="card" style="padding:10px 12px"><div class="meta">${esc(storeName(id))}</div><div style="font-size:20px;font-weight:700" class="num">${!c||c.est_kzt==null?(DAY.cash?'нет данных':'…'):fmt(c.est_kzt)}${c&&+c.snap_usd?' · $'+(+c.snap_usd).toLocaleString('ru-RU'):''}</div></div>`; }).join('')}</div>
   <h3 style="margin:16px 0 6px">Журнал расходов магазинов <span class="meta">— хозрасходы из тетрадей (файл «Расходы магазинов»)</span></h3>
   <div class="filters">${[['month','Этот месяц'],['prev','Прошлый месяц'],['q','3 месяца']].map(([k,v])=>`<button class="btn small ${EX.per===k?'primary':''}" data-exper="${k}">${v}</button>`).join('')}<span class="meta" style="align-self:center">${new Date(f).toLocaleDateString('ru-RU')} — ${new Date(t).toLocaleDateString('ru-RU')}</span></div>
   ${!L?'<div class="empty">Загружаем…</div>':!L.length?'<div class="empty">За этот период расходов нет</div>':`
@@ -3814,12 +3811,13 @@ const poLanded = (price, rate, pct, cargo, units) => (+price||0)*rate*(1+(+pct||
 const poEdit = () => S.me && ['owner','manager','purchaser'].includes(S.me.role);
 async function loadPo(){
   if(S.view==='site') return loadChain();
+  if(PO.mode==='new') PO.mode = 'suggest';  // «Выбранное на заказ» теперь сверху во вкладке «К заказу»
   if(!PO.fx){ const r = await sb.rpc('fx_current'); PO.fx = r.data || {}; }
   if(PO.mode==='orders'){ const { data, error } = await sb.rpc('po_list', { p_status: PO.filter==='all'?null:PO.filter }); if(error) toast(errText(error)); PO.list = data||[];
     { const tr = PO.list.map(o=>o.track).filter(Boolean); if(tr.length){ const r = await sb.rpc('cargo_map', { p_tracks:tr }); PO.cargo = r.data||{}; } }
     // китайские названия переводим сами в фоне (встроенный переводчик Chrome) — кнопка не нужна
     if(!PO.trAuto && 'Translator' in self && PO.list.some(o=>(o.supplier&&/[\u4e00-\u9fff]/.test(o.supplier)&&!o.supplier_ru)||(o.items||[]).some(i=>i.supplier_title&&!i.title_ru))){ PO.trAuto = true; translate1688(true); } }
-  if(PO.mode==='new'){ const { data, error } = await sb.rpc('buy_list_get'); if(error) toast(errText(error)); PO.blist = data||[]; }
+  if(['new','suggest','all'].includes(PO.mode) && poEdit()){ const { data, error } = await sb.rpc('buy_list_get'); if(error) toast(errText(error)); PO.blist = data||[]; }
   if(PO.mode==='suggest'){ if(!WU.srv) wuLoadSrv(); const k = [PO.sdays, PO.sbrand, PO.sper, PO.smode].join('|');
     const { data, error } = await sb.rpc('po_suggest3', { p_days:PO.sdays||30, p_brand:PO.sbrand||null, p_sales_days:PO.sper||30, p_mode:PO.smode==='ly'?'ly':'recent' }); if(error) toast(errText(error));
     if(k===[PO.sdays, PO.sbrand, PO.sper, PO.smode].join('|')) PO.sug = data||[]; }
@@ -3857,9 +3855,10 @@ function supHtml(){ let body = '';
         <td class="mc-a" style="white-space:nowrap">${s.shop_url||s.url?`<a class="btn small" href="${esc(s.shop_url||s.url)}" target="_blank" rel="noopener">Магазин ↗</a> `:''}<button class="btn small" data-supoq="${esc(s.name)}" title="Заказы этого поставщика">Заказы</button> ${poEdit()?`<button class="btn small" data-supedit="${esc(s.name)}">✎</button>`:''}</td></tr>`).join('')}</tbody></table></div>
       ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
     return body; }
-const poModes = () => [['orders','🚚 Заказы и треки'],['flow','📦 Приёмка посылок'],['new','🛒 К заказу'],['suggest','📦 Остатки и дозаказ'],['ideas','✨ Тренды']].filter(([k])=>poEdit() || k!=='new');
+const poModes = () => [['orders','🚚 Заказы и треки'],['flow','📦 Приёмка посылок'],['suggest','🛒 К заказу'],['ideas','✨ Тренды']];
 function renderPo(){
   const modes = poModes();
+  if(PO.mode==='new') PO.mode = 'suggest';
   if(PO.mode==='an') PO.mode = 'sup'; if(PO.mode==='tracks'){ PO.mode = 'orders'; PO.osub = 'board'; } if(PO.osub==='trk') PO.osub = 'board';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
   const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px"></span></div>
   ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
@@ -3889,7 +3888,7 @@ function renderPo(){
           ${poEdit()&&['ordered','transit'].includes(o.status)&&!o.source?`<button class="btn small" data-postatus="${o.id}:cancelled">Отменить</button>`:''}</span></div></div>`; }).join('')}
     ${F&&F.length>L.length?`<button class="btn" id="po-more" style="width:100%">Показать ещё (${F.length-L.length})</button>`:''}`;
   }
-  if(PO.mode==='new'){  // «Выбранное на заказ»: список, по которому потом заказывают на 1688 / Alibaba (Claude может сам добавить в корзину)
+  let basketBody = ''; if(['suggest','all'].includes(PO.mode) && poEdit() && (PO.blist||[]).length){ const _b = body;  // «Выбранное на заказ»: список, по которому потом заказывают на 1688 / Alibaba (Claude может сам добавить в корзину)
     const L = PO.blist, n = (L||[]).reduce((a,x)=>a+(+x.qty||0),0);
     const pic = u => u ? `<img referrerpolicy="no-referrer" src="${esc(/cbu\d*\.alicdn\.com\/img\/ibank/.test(u)&&!/_\d+x\d+/.test(u)?u+'_200x200.jpg':u)}" data-full="${esc(u)}" onerror="if(this.src!==this.dataset.full)this.src=this.dataset.full" loading="lazy" style="width:56px;height:56px;object-fit:cover;border-radius:8px;background:#eee">` : '<span style="width:56px;height:56px;border-radius:8px;background:#eee;display:inline-block"></span>';
     body = `<p class="meta" style="margin:0 0 8px">Сюда попадают товары из «Что дозаказать» (кнопка «В список»). Сам заказ делается на 1688 или Alibaba: откройте «Заказать ↗» у товара — или попросите Claude: <b>«добавь выбранное на заказ в корзину 1688»</b>. Оформленный там заказ сам появится в «Заказах» при обновлении. Местный товар (Татьяна, Сергей, Мельхиор, Студия) сюда не нужен — его сразу оформляют приёмкой на складе.</p>
@@ -3898,7 +3897,7 @@ function renderPo(){
     ${L.map(x=>`<tr><td>${pic(x.photo)}</td><td class="mc-t"><b>${esc(x.name)}</b><br><span class="meta">${esc(x.barcode||'')}${x.sup?' · '+esc(noZh(x.sup)||x.sup):''}${x.who?' · добавила '+esc(x.who):''}</span></td>
       <td class="num" data-l="Сейчас есть">${+x.stock||0}</td><td data-l="Заказать"><input type="number" min="0" inputmode="numeric" value="${+x.qty||1}" data-blqty="${x.id}" style="width:80px"></td>
       <td class="mc-a" style="white-space:nowrap">${x.url?`<a class="btn small" href="${esc(x.url)}" target="_blank" rel="noopener">Заказать ↗</a> `:'<span class="meta">нет ссылки</span> '}<button class="btn small" data-bldel="${x.id}" title="Убрать из списка">✕</button></td></tr>`).join('')}</tbody></table></div>`}`;
-  }
+  basketBody = body; body = _b; }
   if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ const L = PO.plist;
     const pic = (u, w=96) => u?`<img referrerpolicy="no-referrer" src="${esc(/\/product-photos\/base\//.test(u)?u.replace('/product-photos/base/','/product-photos/thumb/base/'):/cbu\d*\.alicdn\.com\/img\/ibank/.test(u)&&!/_\d+x\d+/.test(u)?u+'_400x400.jpg':u)}" data-full="${esc(u)}" onerror="if(this.src!==this.dataset.full)this.src=this.dataset.full" loading="lazy" style="width:${w}px;height:${w}px;object-fit:cover;border-radius:10px;background:#eee">`:`<span style="width:${w}px;height:${w}px;border-radius:10px;background:#eee;display:inline-block"></span>`;
     const sug = (kind, x, pid) => `<div class="row" style="justify-content:flex-start;gap:8px;align-items:flex-start;margin-bottom:6px">${pic(x.photo,72)}<div style="min-width:0"><div class="meta" style="max-height:3.6em;overflow:hidden">${esc(noZh(x.title)||'')}</div>
@@ -3968,6 +3967,7 @@ function renderPo(){
     <p class="meta">Закуп в рентабельности считается по фактической приёмке на склад; здесь — по оформленным заказам.</p>`;
   }
   if(PO.mode==='suggest'||PO.mode==='all') body = `<div class="seg" style="display:inline-flex;margin-bottom:10px"><button data-pomode="suggest" aria-pressed="${PO.mode==='suggest'}">Только что дозаказать</button><button data-pomode="all" aria-pressed="${PO.mode==='all'}">Все остатки</button></div>` + body;
+  if(basketBody) body = '<h3 style="margin:4px 0 6px">🧺 Выбрано на заказ</h3>' + basketBody + '<h3 style="margin:16px 0 6px">Что ещё дозаказать</h3>' + body;
   $('#main').innerHTML = (S.view==='site' ? chainHead() : head) + body;
 }
 
@@ -4576,7 +4576,7 @@ function renderDay(){
   const D = DAY.data, own = S.me.role==='owner', r = own ? 'own' : (DAY.role || dayDefRole()), st = DAY.store || S.store;
   const today = new Date().toLocaleDateString('ru-RU',{timeZone:'Asia/Almaty',weekday:'long',day:'numeric',month:'long'});
   if(r==='own'){ $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="help-open">📖 Инструкции</button><button class="btn small" id="day-ref">Обновить</button></div>
-    ${pulseHtml(DAY.pulse)}${dayRevHtml()}<div style="height:12px"></div>${dataHtml()}${DAY.pulse?teamLine(D):''}${DAY.pulse?bkRemind():''}${S.canAttn?attnHtml(true,'own'):''}`; DAY.items = []; return; }
+    ${pulseHtml(DAY.pulse)}<div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn small" data-goview="analytics" data-an="sales">📈 Выручка по дням → Аналитика</button></div><div style="height:12px"></div>${dataHtml()}${DAY.pulse?teamLine(D):''}${DAY.pulse?bkRemind():''}${S.canAttn?attnHtml(true,'own'):''}`; DAY.items = []; return; }
   let items = D ? [...(D[r]||[])] : [];
   if(r==='buy'){ const sg = DAY.sug && DAY.sug!=='wait' ? DAY.sug : null;
     items.unshift({ k:'sug', t:'Дозаказать — товар заканчивается', n: sg ? sg.n : 1, wait: !sg, h: sg ? (sg.n ? `Всего ${sg.units.toLocaleString('ru-RU')} шт. Удобно формировать заказ сразу по поставщику.` : '') : 'Считаем…', go:'po', mode:'suggest', lvl:'warn' }); }
