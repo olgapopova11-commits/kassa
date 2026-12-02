@@ -271,6 +271,7 @@ async function viewHome() {
   const head = `<div class="top"><h1>Обзор</h1></div><div class="seg"><button data-view="fam" class="${S.view === 'fam' ? 'on' : ''}">Семья</button><button data-view="biz" class="${S.view === 'biz' ? 'on' : ''}">Бизнес</button></div>`;
   if (S.view === 'fam') homeFamily(A, y, m, lastY, lastM, years, head); else homeBusiness(A, y, m, lastY, lastM, years, head);
   document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => { S.view = b.dataset.view; viewHome(); });
+  document.querySelectorAll('[data-bper]').forEach((b) => b.onclick = () => { S.bper = b.dataset.bper; viewHome(); });
   bindPicker(y, m, lastY, lastM, viewHome);
 }
 
@@ -317,8 +318,11 @@ function homeBusiness(A, y, m, lastY, lastM, years, head) {
   let rY = 0, pY = 0, rP = 0, pP = 0; for (let mm = 1; mm <= m; mm++) { rY += rev(y, mm); pY += profit(y, mm); rP += rev(y - 1, mm); pP += profit(y - 1, mm); }
   const r = rev(y, m), p = profit(y, m), mg = r ? p / r * 100 : null, mgY = rY ? pY / rY * 100 : null, mgP = rP ? pP / rP * 100 : null;
   // расходы бизнеса с начала года по статьям, в % от выручки
-  const exp = new Map(); for (const [ln, arr] of Object.entries(L(y))) { if (ln === 'Выручка') continue; let t = 0; for (let mm = 1; mm <= m; mm++) t += arr[mm]; if (t < 0) exp.set(ln, -t); }
-  const expList = [...exp].map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v); const expTot = expList.reduce((a, e) => a + e.v, 0);
+  S.bper ||= 'm'; const per = S.bper; const m1 = per === 'm' ? m : 1;
+  const exp = new Map(); for (const [ln, arr] of Object.entries(L(y))) { if (ln === 'Выручка') continue; let t = 0; for (let mm = m1; mm <= m; mm++) t += arr[mm]; if (t < 0) exp.set(ln, -t); }
+  const expYtd = new Map(); for (const [ln, arr] of Object.entries(L(y))) { if (ln === 'Выручка') continue; let t = 0; for (let mm = 1; mm <= m; mm++) t += arr[mm]; if (t < 0) expYtd.set(ln, -t); }
+  const expList = [...exp].map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v); const expTot = [...expYtd.values()].reduce((a, v) => a + v, 0);
+  const revP = per === 'm' ? r : rY, profP = per === 'm' ? p - secSum(A, y, 'Астана', m, m) : pY - astY;
   const expMon = catsFor(A, y, m, 'biz').filter((c) => c.n !== 'Выручка'); const expMonTot = expMon.reduce((a, c) => a + c.v, 0);
   const astY = secSum(A, y, 'Астана', 1, m);
   const months = []; for (let mm = 1; mm <= 12; mm++) months.push(mm);
@@ -330,7 +334,7 @@ function homeBusiness(A, y, m, lastY, lastM, years, head) {
   const cols = `<svg viewBox="0 0 ${W} ${H}" width="100%" class="trend"><line x1="${pl}" x2="${W - 10}" y1="${Y(0)}" y2="${Y(0)}" stroke="#c9cad6"/>
     ${[vmax, vmax / 2].map((t) => `<line x1="${pl}" x2="${W - 10}" y1="${Y(t)}" y2="${Y(t)}" stroke="#eceef3"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end">${fmt(t / 1e6, 0)} млн</text>`).join('')}
     ${ms.map((mm) => { const x = pl + (mm - 1) * bw; const rv = rev(y, mm), pv = profit(y, mm); return `<g><rect x="${x + 4}" y="${Y(Math.max(0, rv))}" width="${bw / 2 - 5}" height="${Math.abs(Y(rv) - Y(0))}" rx="4" fill="#b8c7f0"><title>${MONF[mm - 1]}: выручка ${tg(rv)}</title></rect><rect x="${x + bw / 2 + 1}" y="${Y(Math.max(0, pv))}" width="${bw / 2 - 5}" height="${Math.abs(Y(pv) - Y(0))}" rx="4" fill="${pv >= 0 ? '#16a085' : '#eb4d4b'}" opacity="${mm === m ? 1 : 0.75}"><title>${MONF[mm - 1]}: прибыль ${tg(pv)}${rv ? ' (' + Math.round(pv / rv * 100) + '%)' : ''}</title></rect><text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle" ${mm === m ? 'font-weight="700" fill="#1d1d2b"' : ''}>${MON[mm - 1]}</text></g>`; }).join('')}</svg>`;
-  const expColors = new Map(expList.map((e, i) => [e.n, PAL[i % PAL.length]]));
+  const expColors = new Map([...expYtd].sort((a, b) => b[1] - a[1]).map(([n], i) => [n, PAL[i % PAL.length]]));
   $('#view').innerHTML = head + `
   <div class="kpis">
     <div class="kpi"><div class="l">Выручка · ${MONF[m - 1]}</div><div class="v">${tg(r)}</div><div class="n muted">с начала года ${tg(rY)}${rP ? ` · <span class="${rY >= rP ? 'good' : 'bad'}">${pct(rY, rP) > 0 ? '+' : '−'}${Math.abs(pct(rY, rP))}% к ${y - 1}</span>` : ''}</div></div>
@@ -340,9 +344,10 @@ function homeBusiness(A, y, m, lastY, lastM, years, head) {
   </div>
   <div class="grid2">
     ${yearMonthPicker(A, y, m, lastY, lastM, years, hist, `<div class="donut">${donutSvg(expMon.slice(0, 9).map((c) => ({ ...c, c: expColors.get(c.n) })), expMonTot)}<div class="donut-c"><div class="muted" style="font-size:12px">расходы бизнеса за ${MONF[m - 1]}</div><div class="donut-v">${tg(expMonTot)}</div>${r ? `<div class="muted" style="font-size:12px">${Math.round(expMonTot / r * 100)}% от выручки</div>` : ''}</div></div><p class="note" style="text-align:center;margin:0">Столбики внизу — прибыль по месяцам</p>`)}
-    <div class="card"><h2>Куда уходит выручка</h2><p class="note" style="margin-top:-6px">С начала ${y} года, доля от выручки ${tg(rY)}</p>
-      ${expList.map((e) => `<div class="inc-r"><div class="inc-h"><span><i style="background:${expColors.get(e.n)}"></i>${esc(e.n)}</span><b>${tg(e.v)} · ${rY ? Math.round(e.v / rY * 100) : 0}%</b></div><div class="inc-b"><i style="width:${rY ? Math.min(100, e.v / rY * 100) : 0}%;background:${expColors.get(e.n)}"></i></div></div>`).join('')}
-      <div class="inc-r"><div class="inc-h"><span><i style="background:#16a085"></i><b>Остаётся прибыли</b></span><b class="good">${tg(pY - astY)} · ${rY ? Math.round((pY - astY) / rY * 100) : 0}%</b></div><div class="inc-b"><i style="width:${rY ? Math.max(0, (pY - astY) / rY * 100) : 0}%;background:#16a085"></i></div></div></div>
+    <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Куда уходит выручка</h2><div class="seg sm" style="min-width:0"><button data-bper="m" class="${per === 'm' ? 'on' : ''}">${MONF[m - 1]}</button><button data-bper="y" class="${per === 'y' ? 'on' : ''}">с начала года</button></div></div>
+      <p class="note" style="margin:0 0 10px">${per === 'm' ? `Выручка за ${MONF[m - 1]}` : `Выручка с января по ${MONF[m - 1]}`}: <b>${tg(revP)}</b>. Проценты — доля от неё.</p>
+      ${expList.map((e) => `<div class="inc-r"><div class="inc-h"><span><i style="background:${expColors.get(e.n)}"></i>${esc(e.n)}</span><b>${tg(e.v)} · ${revP ? Math.round(e.v / revP * 100) : 0}%</b></div><div class="inc-b"><i style="width:${revP ? Math.min(100, e.v / revP * 100) : 0}%;background:${expColors.get(e.n)}"></i></div></div>`).join('') || '<div class="muted">Расходов нет</div>'}
+      <div class="inc-r"><div class="inc-h"><span><i style="background:${profP >= 0 ? '#16a085' : '#eb4d4b'}"></i><b>${profP >= 0 ? 'Остаётся прибыли' : 'Убыток'}</b></span><b class="${profP >= 0 ? 'good' : 'bad'}">${tg(profP)} · ${revP ? Math.round(profP / revP * 100) : 0}%</b></div><div class="inc-b"><i style="width:${revP ? Math.min(100, Math.abs(profP) / revP * 100) : 0}%;background:${profP >= 0 ? '#16a085' : '#eb4d4b'}"></i></div></div></div>
   </div>
   <div class="grid2">
     <div class="card"><h2>Выручка и прибыль по месяцам</h2><div class="legend"><span><i style="background:#b8c7f0"></i>Выручка</span><span><i style="background:#16a085"></i>Прибыль</span></div>${cols}</div>
