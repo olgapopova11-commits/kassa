@@ -76,14 +76,93 @@ function renderMsg(html, withLogout) {
 }
 
 /* ---------- каркас ---------- */
-const TABS = [['home', '◔', 'Обзор'], ['money', '₸', 'Остатки'], ['ops', '≡', 'Операции'], ['import', '⇪', 'Выписка'], ['set', '⚙', 'Настройки']];
+const ICON = {
+  home: '<path d="M12 3a9 9 0 1 0 9 9h-9z" fill="currentColor"/><path d="M14 1.1V10h8.9A9 9 0 0 0 14 1.1z" fill="currentColor" opacity=".55"/>',
+  an: '<circle cx="8" cy="9" r="5" fill="currentColor"/><circle cx="17" cy="7" r="3.3" fill="currentColor" opacity=".6"/><circle cx="16" cy="17" r="4.3" fill="currentColor" opacity=".8"/>',
+  money: '<rect x="2" y="6" width="20" height="13" rx="3" fill="currentColor" opacity=".85"/><rect x="2" y="9" width="20" height="3" fill="#fff" opacity=".7"/><circle cx="17" cy="15.5" r="1.6" fill="#fff"/>',
+  ops: '<rect x="3" y="4" width="3" height="3" rx="1" fill="currentColor"/><rect x="8" y="4.5" width="13" height="2" rx="1" fill="currentColor"/><rect x="3" y="10.5" width="3" height="3" rx="1" fill="currentColor"/><rect x="8" y="11" width="13" height="2" rx="1" fill="currentColor"/><rect x="3" y="17" width="3" height="3" rx="1" fill="currentColor"/><rect x="8" y="17.5" width="13" height="2" rx="1" fill="currentColor"/>',
+  import: '<rect x="4" y="3" width="13" height="18" rx="2.5" fill="currentColor" opacity=".85"/><path d="M14 12h7m-3-3 3 3-3 3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  set: '<path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 3.5-2.2-.6a7 7 0 0 0-.7-1.7l1.1-2-1.8-1.8-2 1.1a7 7 0 0 0-1.7-.7L13 3.6h-2l-.6 2.2a7 7 0 0 0-1.7.7l-2-1.1-1.8 1.8 1.1 2a7 7 0 0 0-.7 1.7L3 12v2l2.2.6c.2.6.4 1.2.7 1.7l-1.1 2 1.8 1.8 2-1.1c.5.3 1.1.5 1.7.7l.6 2.2h2l.6-2.2c.6-.2 1.2-.4 1.7-.7l2 1.1 1.8-1.8-1.1-2c.3-.5.5-1.1.7-1.7L21 14z" fill="currentColor"/>'
+};
+const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Счета'], ['ops', 'Операции'], null, ['import', 'Импорт выписок'], ['set', 'Настройки']];
+const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
-  if (!TABS.some((t) => t[0] === S.tab)) S.tab = 'home';
-  $('#app').innerHTML = `<div id="view"><div class="center muted">Загрузка…</div></div>
-  <nav class="tabs">${TABS.map(([k, i, n]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}"><b>${i}</b>${n}</button>`).join('')}</nav>`;
-  document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); render(); });
-  const fn = { home: viewHome, money: viewMoney, ops: viewOps, import: viewImport, set: viewSet }[S.tab];
+  if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
+  $('#app').innerHTML = `<div class="shell">
+    <aside class="side" id="side"><div class="brand"><span class="logo">₸</span><div><b>Финансы</b><div class="muted" style="font-size:12px">семья Кудренко</div></div></div>
+      <nav>${TABS.map((t) => t ? `<button data-t="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${ico(t[0])}<span>${t[1]}</span></button>` : '<div class="sep"></div>').join('')}</nav>
+      <div class="side-f muted">${esc(S.me.name || S.me.email)}</div></aside>
+    <div class="scrim" id="scrim"></div>
+    <main class="main"><button class="burger" id="burger" aria-label="Меню"><span></span><span></span><span></span></button><div id="view"><div class="center muted">Загрузка…</div></div></main></div>`;
+  document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
+  $('#burger').onclick = () => document.body.classList.add('nav-open');
+  $('#scrim').onclick = () => document.body.classList.remove('nav-open');
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, import: viewImport, set: viewSet }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
+}
+
+/* ---------- Аналитика ---------- */
+let d3Ready = null;
+function loadD3() { return d3Ready ||= new Promise((ok, no) => { if (window.d3) return ok(); const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js'; s.onload = ok; s.onerror = () => no(new Error('Не загрузилась библиотека графиков')); document.head.appendChild(s); }); }
+function bubbles(items, w, h) {
+  if (!items.length) return '<div class="muted center" style="padding:30px">Нет данных</div>';
+  const root = d3.pack().size([w, h]).padding(6)(d3.hierarchy({ children: items }).sum((d) => d.v));
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" class="bub">${root.leaves().map((l, i) => { const r = l.r, d = l.data, fs = Math.max(9, Math.min(16, r / 4.2));
+    return `<g transform="translate(${l.x},${l.y})"><circle r="${r}" fill="${d.c || PAL[i % PAL.length]}"><title>${esc(d.n)}: ${tg(d.v)}</title></circle>${r > 26 ? `<text text-anchor="middle" y="${-fs * 0.2}" font-size="${fs}" fill="#fff">${esc(d.n.length > r / 4 ? d.n.slice(0, Math.max(3, Math.floor(r / 4))) + '…' : d.n)}</text><text text-anchor="middle" y="${fs * 1.1}" font-size="${fs * 1.05}" font-weight="700" fill="#fff">${fmt(Math.round(d.v / 1000))} тыс</text>` : ''}</g>`; }).join('')}</svg>`;
+}
+async function viewAnalytics() {
+  const [rows] = await Promise.all([loadMonthly(), loadD3()]);
+  if (!rows.length) { $('#view').innerHTML = '<div class="center muted">Нет операций</div>'; return; }
+  const { A, lastY, lastM } = aggregate(rows);
+  S.mode ||= 'fam'; const mode = S.mode; const [mName, , sign] = MODES[mode];
+  const y = S.year || lastY, m = S.month || lastM;
+  const cats = catsFor(A, y, m, mode);
+  const colorOf = new Map(); catsFor(A, y, 1, mode); cats.forEach((c, i) => colorOf.set(c.n, PAL[i % PAL.length]));
+  // с начала года
+  const ytd = new Map(); for (let mm = 1; mm <= m; mm++) for (const c of catsFor(A, y, mm, mode)) ytd.set(c.n, (ytd.get(c.n) || 0) + c.v);
+  const ytdPrev = new Map(); for (let mm = 1; mm <= m; mm++) for (const c of catsFor(A, y - 1, mm, mode)) ytdPrev.set(c.n, (ytdPrev.get(c.n) || 0) + c.v);
+  const ytdItems = [...ytd].map(([n, v]) => ({ n, v, c: colorOf.get(n) })).sort((a, b) => b.v - a.v);
+  ytdItems.forEach((it, i) => { if (!it.c) it.c = PAL[(cats.length + i) % PAL.length]; });
+  // кто вырос, кто упал
+  const changes = [...new Set([...ytd.keys(), ...ytdPrev.keys()])].map((n) => ({ n, a: ytd.get(n) || 0, b: ytdPrev.get(n) || 0 })).map((r) => ({ ...r, d: r.a - r.b })).filter((r) => Math.abs(r.d) > 1000).sort((a, b) => Math.abs(b.d) - Math.abs(a.d)).slice(0, 8);
+  const maxD = Math.max(1, ...changes.map((r) => Math.abs(r.d)));
+  // 24 месяца: заработали и семья+проекты
+  const series = []; { let yy = y, mm = m; for (let i = 0; i < 24; i++) { series.unshift({ y: yy, m: mm }); mm--; if (!mm) { mm = 12; yy--; } } }
+  series.forEach((p) => { p.e = totSum(A, p.y, TOTALS[0][1], p.m, p.m); p.s = -totSum(A, p.y, TOTALS[1][1], p.m, p.m); p.o = p.e - p.s; });
+  const W = 640, H = 220, pl = 46, pr = 10, pt = 12, pb = 24;
+  const vmax = Math.max(1, ...series.flatMap((p) => [p.e, p.s])), vmin = Math.min(0, ...series.map((p) => p.o));
+  const X = (i) => pl + i * (W - pl - pr) / (series.length - 1), Y = (v) => pt + (vmax - v) / (vmax - vmin) * (H - pt - pb);
+  const path = (k) => series.map((p, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(p[k]).toFixed(1)).join('');
+  const ticks = d3.scaleLinear().domain([vmin, vmax]).nice().ticks(4);
+  const trend = `<svg viewBox="0 0 ${W} ${H}" width="100%" class="trend">
+    ${ticks.map((t) => `<line x1="${pl}" x2="${W - pr}" y1="${Y(t)}" y2="${Y(t)}" stroke="#eceef3"/><text x="${pl - 6}" y="${Y(t) + 4}" text-anchor="end">${fmt(t / 1e6, 0)} млн</text>`).join('')}
+    <path d="${path('e')} L${X(series.length - 1)},${Y(0)} L${X(0)},${Y(0)}Z" fill="#2e62d9" opacity=".08"/>
+    <path d="${path('e')}" fill="none" stroke="#2e62d9" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="${path('s')}" fill="none" stroke="#f0932b" stroke-width="2.5" stroke-linejoin="round"/>
+    ${series.map((p, i) => `<g><circle cx="${X(i)}" cy="${Y(p.o)}" r="3.5" fill="${p.o >= 0 ? '#16a085' : '#eb4d4b'}"/><rect x="${X(i) - 12}" y="${pt}" width="24" height="${H - pt - pb}" fill="transparent"><title>${MONF[p.m - 1]} ${p.y}
+Заработали: ${tg(p.e)}
+Семья и проекты: ${tg(p.s)}
+Осталось: ${tg(p.o)}</title></rect>${p.m === 1 || i === 0 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${MON[p.m - 1]} ${String(p.y).slice(2)}</text>` : ''}</g>`).join('')}
+  </svg>`;
+  // доля сбережений
+  const rate = series.slice(-12); const sr = rate.reduce((a, p) => a + p.o, 0) / Math.max(1, rate.reduce((a, p) => a + p.e, 0));
+  const best = [...rate].sort((a, b) => b.o - a.o)[0], worst = [...rate].sort((a, b) => a.o - b.o)[0];
+  $('#view').innerHTML = `<div class="top"><h1>Аналитика</h1><div class="seg sm">${Object.entries(MODES).map(([k, [n]]) => `<button data-mode="${k}" class="${k === mode ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+  <div class="grid2">
+    <div class="card"><h2>${mName}: ${MONF[m - 1]} ${y}</h2><p class="note" style="margin-top:-6px">Чем больше круг, тем больше сумма</p>${bubbles(cats.slice(0, 14).map((c) => ({ ...c, c: colorOf.get(c.n) })), 420, 420)}</div>
+    <div class="card"><h2>${mName}: с начала ${y}</h2><p class="note" style="margin-top:-6px">Январь – ${MONF[m - 1]}, всего ${tg([...ytd.values()].reduce((a, v) => a + v, 0))}</p>${bubbles(ytdItems.slice(0, 14), 420, 420)}</div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="l">Откладываем от заработанного</div><div class="v ${sr < 0 ? 'bad' : ''}">${Math.round(sr * 100)}%</div><div class="n muted">за последние 12 месяцев</div></div>
+    <div class="kpi"><div class="l">Лучший месяц</div><div class="v good">${tg(best.o)}</div><div class="n muted">${MONF[best.m - 1]} ${best.y}</div></div>
+    <div class="kpi"><div class="l">Самый тяжёлый месяц</div><div class="v ${worst.o < 0 ? 'bad' : ''}">${tg(worst.o)}</div><div class="n muted">${MONF[worst.m - 1]} ${worst.y}</div></div>
+  </div>
+  <div class="card"><h2>Два года: сколько пришло и сколько ушло</h2>
+    <div class="legend"><span><i style="background:#2e62d9"></i>Заработали</span><span><i style="background:#f0932b"></i>Семья и проекты</span><span><i style="background:#16a085;border-radius:50%"></i>Осталось</span></div>${trend}
+    <p class="note">Наведите на месяц — покажет суммы.</p></div>
+  <div class="card"><h2>Что изменилось к ${y - 1} году</h2><p class="note" style="margin-top:-6px">${mName}, январь – ${MONF[m - 1]}: разница с тем же периодом прошлого года</p>
+    <div class="chg">${changes.map((r) => { const up = r.d > 0; const bad = (up && sign < 0) || (!up && sign > 0); return `<div class="chg-r"><span class="chg-n">${esc(r.n)}</span><span class="chg-b"><span class="chg-l">${!up ? `<i style="width:${Math.abs(r.d) / maxD * 100}%;background:${bad ? '#eb4d4b' : '#16a085'}"></i>` : ''}</span><span class="chg-rr">${up ? `<i style="width:${Math.abs(r.d) / maxD * 100}%;background:${bad ? '#eb4d4b' : '#16a085'}"></i>` : ''}</span></span><span class="chg-v">${up ? '+' : '−'}${tg(Math.abs(r.d))}</span></div>`; }).join('') || '<div class="muted">Нет данных за прошлый год</div>'}</div></div>`;
+  document.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; viewAnalytics(); });
 }
 
 /* ---------- Обзор ---------- */
@@ -158,14 +237,14 @@ async function viewHome() {
       <div class="ct-v">${tg(c.v)}</div></div>`; }).join('');
   // три итога месяца
   const kp = TOTALS.map(([name, secs]) => { const v = totSum(A, y, secs, m, m), ytd = totSum(A, y, secs, 1, m); return `<div class="kpi"><div class="l">${name}</div><div class="v ${v < 0 ? 'bad' : ''}">${tg(v)}</div><div class="n muted">с начала года ${tg(ytd)}</div></div>`; }).join('');
-  $('#view').innerHTML = `<div class="top"><h1>Финансы</h1></div>
+  $('#view').innerHTML = `<div class="top"><h1>Обзор</h1></div>
   <div class="seg">${Object.entries(MODES).map(([k, [n]]) => `<button data-mode="${k}" class="${k === mode ? 'on' : ''}">${n}</button>`).join('')}</div>
-  <div class="card">
+  <div class="grid2"><div class="card">
     <div class="mnav"><button id="mp">←</button><b>${MONF[m - 1][0].toUpperCase() + MONF[m - 1].slice(1)} ${y}</b><button id="mn" ${y === lastY && m === lastM ? 'disabled' : ''}>→</button></div>
     <div class="donut"><svg viewBox="0 0 240 240">${donut}</svg><div class="donut-c"><div class="muted" style="font-size:12px">${mName.toLowerCase()}</div><div class="donut-v">${tg(total)}</div>${dp !== null ? `<div class="${(dp > 0) === (sign < 0) ? 'bad' : 'good'}" style="font-size:12px">${dp > 0 ? '+' : '−'}${Math.abs(dp)}% к ${MON[prevM.m - 1]}</div>` : ''}</div></div>
     <div class="mbars">${bars}</div>
   </div>
-  <div class="card">${list || '<div class="muted">Нет данных за этот месяц</div>'}</div>
+  <div class="card"><h2>Категории</h2>${list || '<div class="muted">Нет данных за этот месяц</div>'}</div></div>
   <div class="kpis">${kp}</div>
   <div class="card"><h2>По разделам</h2>${sectionsList(A, y, m)}</div>`;
   document.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; viewHome(); });
@@ -209,17 +288,31 @@ function groupBars(B) {
 async function viewMoney() {
   const B = await loadBalances(true);
   const groups = []; for (const r of B) { let g = groups.find((x) => x.name === r.grp); if (!g) { g = { name: r.grp, rows: [], sum: 0, off: r.kind === 'ip' || /не в остатках/i.test(r.grp) }; groups.push(g); } g.rows.push(r); g.sum += +r.value; }
-  const total = groups.filter((g) => !g.off).reduce((a, g) => a + g.sum, 0);
-  S.mopen ||= new Set();
+  const live = groups.filter((g) => !g.off); const total = live.reduce((a, g) => a + g.sum, 0);
+  if (!S.mopen) S.mopen = new Set(live.map((g) => g.name));
   const dt = (d) => d ? new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') : '';
+  const KC = { cash: '#e1b382', card: '#2e62d9', deposit: '#16a085', other: '#a4b0be', ip: '#9b59b6' };
+  const KI = { cash: '<rect x="3" y="6" width="18" height="12" rx="2"/>', card: '<rect x="2" y="5" width="20" height="14" rx="3"/>', deposit: '<path d="M12 3 3 8h18zM5 10h2v7H5zm6 0h2v7h-2zm6 0h2v7h-2zM3 19h18v2H3z"/>', other: '<circle cx="12" cy="12" r="8"/>', ip: '<path d="M4 20V8l8-5 8 5v12h-6v-6h-4v6z"/>' };
   const html = groups.filter((g) => g.rows.some((r) => +r.value) || !g.off).map((g) => {
     const open = S.mopen.has(g.name);
-    return `<div class="mg click" data-g="${esc(g.name)}"><div class="mg-h"><span>${open ? '▾' : '▸'} ${esc(g.name)}${g.off ? ' <span class="chip">не в итоге</span>' : ''}</span><b>${tg(g.sum)}</b></div>
-    ${open ? `<div class="mg-l">${g.rows.map((r) => `<div class="mg-r"><span>${esc(r.account)}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}</span><span>${tg(r.value)} <span class="muted">${dt(r.as_of)}</span></span></div>`).join('')}</div>` : ''}</div>`;
+    return `<div class="acc-g"><div class="acc-h click" data-g="${esc(g.name)}"><span>${open ? '▾' : '▸'} ${esc(g.name[0] + g.name.slice(1).toLowerCase())}${g.off ? ' <span class="chip">не в итоге</span>' : ''}</span><b class="${g.sum < 0 ? 'bad' : 'good'}">${g.sum >= 0 ? '+ ' : ''}${tg(g.sum)}</b></div>
+    ${open ? g.rows.filter((r) => +r.value || !g.off).map((r) => `<div class="acc-r"><svg width="22" height="22" viewBox="0 0 24 24" fill="${KC[r.kind] || KC.other}">${KI[r.kind] || KI.other}</svg><div class="acc-n">${esc(r.account)}${r.note ? `<div class="muted" style="font-size:12px">${esc(r.note)}</div>` : ''}</div><div class="acc-v"><span class="${+r.value < 0 ? 'bad' : 'good'}">${+r.value >= 0 ? '+ ' : ''}${tg(r.value)}</span><div class="muted" style="font-size:11px">на ${dt(r.as_of)}</div></div></div>`).join('') : ''}</div>`;
   }).join('');
-  $('#view').innerHTML = `<div class="top"><h1>Остатки</h1></div>
-  <div class="kpis"><div class="kpi"><div class="l">Всего денег</div><div class="v">${tg(total)}</div>${groupBars(B)}</div></div>
-  <div class="card">${html}<p class="note">Нажмите на группу, чтобы раскрыть счета. Остатки меняются только из выписок или через чат.</p></div>`;
+  const pos = live.filter((g) => g.sum > 0).sort((a, b) => b.sum - a.sum); const tp = pos.reduce((a, g) => a + g.sum, 0) || 1;
+  let a0 = 0; const donut = pos.map((g, i) => { const a1 = a0 + g.sum / tp * Math.PI * 2; const d = arc(120, 120, 74, 112, a0 + 0.012, Math.max(a0 + 0.013, a1 - 0.012)); const mid = (a0 + a1) / 2; a0 = a1; const pc = g.sum / tp * 100;
+    return `<path d="${d}" fill="${PAL[i % PAL.length]}"><title>${esc(g.name)}: ${tg(g.sum)}</title></path>${pc >= 6 ? `<text x="${120 + 93 * Math.sin(mid)}" y="${120 - 93 * Math.cos(mid) + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${Math.round(pc)}%</text>` : ''}`; }).join('');
+  const byKind = new Map(); for (const g of live) for (const r of g.rows) byKind.set(r.kind, (byKind.get(r.kind) || 0) + +r.value);
+  const KN = { cash: 'Наличные', card: 'На картах', deposit: 'На депозитах', other: 'Прочее' };
+  $('#view').innerHTML = `<div class="top"><h1>Счета</h1></div>
+  <div class="grid2 wide-r">
+    <div class="card">${html}<p class="note">Остатки меняются только из выписок или по вашей просьбе в чате.</p></div>
+    <div class="card"><h2>Всего денег</h2>
+      <div class="donut"><svg viewBox="0 0 240 240">${donut}</svg><div class="donut-c"><div class="muted" style="font-size:12px">итого</div><div class="donut-v">${tg(total)}</div></div></div>
+      <div class="leg-list">${pos.map((g, i) => `<div><span><i style="background:${PAL[i % PAL.length]}"></i>${esc(g.name[0] + g.name.slice(1).toLowerCase())}</span><b>${tg(g.sum)}</b></div>`).join('')}</div>
+      <h2 style="margin-top:18px">Где лежат</h2>
+      <div class="leg-list">${['deposit', 'card', 'cash', 'other'].filter((k) => byKind.get(k)).map((k) => `<div><span><svg width="16" height="16" viewBox="0 0 24 24" fill="${KC[k]}" style="vertical-align:-3px;margin-right:6px">${KI[k]}</svg>${KN[k]}</span><b>${tg(byKind.get(k))} · ${Math.round(byKind.get(k) / total * 100)}%</b></div>`).join('')}</div>
+    </div>
+  </div>`;
   document.querySelectorAll('[data-g]').forEach((d) => d.onclick = () => { const g = d.dataset.g; S.mopen.has(g) ? S.mopen.delete(g) : S.mopen.add(g); viewMoney(); });
 }
 
