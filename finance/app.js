@@ -93,6 +93,7 @@ function renderMsg(html, withLogout) {
 
 /* ---------- каркас ---------- */
 const ICON = {
+  aw: '<circle cx="12" cy="9" r="6" fill="currentColor"/><path d="M8.5 14 7 22l5-2.5 5 2.5-1.5-8" fill="currentColor" opacity=".6"/>',
   fc: '<path d="M3 19h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 15l5-5 4 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 6h4v4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   story: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H11v17H5.5A1.5 1.5 0 0 1 4 18.5z" fill="currentColor" opacity=".85"/><path d="M13 3h5.5A1.5 1.5 0 0 1 20 4.5v14a1.5 1.5 0 0 1-1.5 1.5H13z" fill="currentColor" opacity=".5"/>',
   biz: '<rect x="3" y="8" width="18" height="12" rx="2.5" fill="currentColor" opacity=".85"/><path d="M8 8V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V8" fill="none" stroke="currentColor" stroke-width="2"/>',
@@ -107,7 +108,7 @@ const ICON = {
 ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
 ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], ['story', 'Наша история'], ['fc', 'Прогноз'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
+const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], ['story', 'Наша история'], ['fc', 'Прогноз'], ['aw', 'Награды'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function oldOpen() { if (S.oldOpen === undefined) { try { S.oldOpen = localStorage.getItem('fin-old') === '1'; } catch (e) { S.oldOpen = false; } } return S.oldOpen || S.tab.startsWith('t-'); }
 function render() {
@@ -123,7 +124,7 @@ function render() {
   $('#oldtog').onclick = () => { const v = !oldOpen(); try { localStorage.setItem('fin-old', v ? '1' : ''); } catch (e) {} S.oldOpen = v; document.querySelectorAll('.side nav button[data-t^="t-"]').forEach((x) => { x.hidden = !v; }); $('#oldtog span').textContent = v ? '▾' : '▸'; };
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, story: viewStory, fc: viewForecast, biz: viewHome, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, story: viewStory, fc: viewForecast, aw: viewAwards, biz: viewHome, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
 }
 
@@ -216,6 +217,7 @@ async function viewRec() {
     <p style="margin:0 0 6px">Разница — это операции, которых нет в журнале. Где искать:</p>
     <ul style="margin:0;padding-left:20px;line-height:1.6"><li>наличные, которые потратили или получили и не записали — допишите через «+»;</li><li>счёт, по которому не загружена свежая выписка (в списке выше он отмечен красным);</li><li>перевод между своими счетами, записанный только с одной стороны.</li></ul>
     <p class="note" style="margin-bottom:0">Порядок раз в месяц: загрузить все выписки → посчитать наличные здесь → посмотреть разницу. Если не можете найти — напишите в чат, я проверю по выпискам.</p></div>`;
+  if (ok && !S.recConf) { S.recConf = true; confetti(); }
   $('#cashsave').onclick = async () => {
     const ch = [...document.querySelectorAll('[data-cash]')].filter((i) => i.value.trim()).map((i) => ({ account: i.dataset.cash, value: F.parseAmount(i.value) }));
     if (!ch.length) return toast('Введите хотя бы одну сумму');
@@ -577,7 +579,7 @@ function homeMain(A, y, m, lastY, lastM, years) {
   const maxMonth = y === lastY ? lastM : 12;
   const picker = `<div class="card per"><div class="per-r"><button data-pall>Все годы</button>${years.map((yy) => `<button data-py="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div>
     <div class="per-r"><button data-pm="0" class="${P.isY ? 'on' : ''}">Весь год</button>${MON.map((mm, i) => `<button data-pm="${i + 1}" class="${!P.isY && m === i + 1 ? 'on' : ''}" ${i + 1 > maxMonth ? 'disabled' : ''}>${mm}</button>`).join('')}</div></div>`;
-  const big = (k, title, v, c, sub) => `<button class="bk ${open === k ? 'on' : ''}" data-mo="${k}"><span class="bk-t">${title}</span><span class="bk-v ${k === 'net' ? (v >= 0 ? 'good' : 'bad') : ''}">${k === 'net' && v > 0 ? '+' : ''}${tg(v)}</span><span class="bk-c">${c}</span>${sub ? `<span class="bk-s">${sub}</span>` : ''}<span class="bk-more">${open === k ? 'скрыть ▲' : 'подробнее ▼'}</span></button>`;
+  const big = (k, title, v, c, sub) => `<button class="bk ${open === k ? 'on' : ''}" data-mo="${k}"><span class="bk-t">${title}</span><span class="bk-v ${k === 'net' ? (v >= 0 ? 'good' : 'bad') : ''}" data-v="${Math.round(v)}" data-plus="${k === 'net' ? 1 : 0}">${k === 'net' && v > 0 ? '+' : ''}${tg(v)}</span><span class="bk-c">${c}</span>${sub ? `<span class="bk-s">${sub}</span>` : ''}<span class="bk-more">${open === k ? 'скрыть ▲' : 'подробнее ▼'}</span></button>`;
   let detail = '';
   if (open === 'inc') {
     const parts = INC.map(([n, secs], i) => ({ n, secs, v: totSum(A, y, secs, m0, ME), p: totSum(A, y - 1, secs, m0, ME), c: PAL[i] })); const mx = Math.max(1, ...parts.map((x) => Math.abs(x.v)));
@@ -597,10 +599,12 @@ function homeMain(A, y, m, lastY, lastM, years) {
       ${money !== null ? `<p style="margin:8px 0 0">Сейчас на всех счетах и в наличных: <b>${tg(money)}</b>. Всё имущество — во вкладке «Капитал».</p>` : ''}</div>`;
   }
   $('#view').innerHTML = `<div class="top"><h1>Главное</h1></div>${picker}
+  ${moodCard(A, y, m, P, inc, net, netP, lastY, lastM)}
   ${riverCard(A, [[y, m0, ME]], P.short)}
   <div class="bks">${big('inc', 'Заработали ' + P.short, inc, cmp(inc, incP, true))}${big('exp', 'Потратили на семью ' + P.short, exp, cmp(exp, expP, false))}${big('net', 'Капитал вырос ' + P.short, net, cmp(net, netP, true), inc > 0 && net > 0 ? `откладываем ${Math.round(net / inc * 100)}% от заработанного` : net < 0 ? 'потратили больше, чем заработали' : '')}</div>
   ${detail}
   ${freedomCard(A, y, m0, ME, inc, exp, net, P)}`;
+  const ck = [y, m, S.per].join(); if (S.cuKey !== ck) { S.cuKey = ck; countUp('.bk-v[data-v]'); }
   document.querySelector('[data-pall]').onclick = () => { S.per = 'multi'; S.yset = [...years]; viewHome(); };
   document.querySelectorAll('[data-py]').forEach((b) => b.onclick = () => { const yy = +b.dataset.py; S.year = yy; S.per = 'y'; if (yy === lastY) S.month = Math.min(m, lastM); viewHome(); });
   document.querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => { const mm = +b.dataset.pm; if (!mm) S.per = 'y'; else { S.per = 'm'; S.month = mm; S.year = y; } viewHome(); });
@@ -618,7 +622,7 @@ function homeMulti(A, lastY, lastM, years) {
   const lbl = all ? `за все годы (${YS[0]}–${YS[YS.length - 1]})` : `за ${YS.join(', ')}`;
   const avg = (v) => `<span class="muted">в среднем ${tg(v / YS.length)} в год</span>`;
   S.mainOpen ||= 'exp'; const open = S.mainOpen;
-  const big = (k, title, v, c) => `<button class="bk ${open === k ? 'on' : ''}" data-mo="${k}"><span class="bk-t">${title}</span><span class="bk-v ${k === 'net' ? (v >= 0 ? 'good' : 'bad') : ''}">${k === 'net' && v > 0 ? '+' : ''}${tg(v)}</span><span class="bk-c">${c}</span><span class="bk-more">${open === k ? 'скрыть ▲' : 'подробнее ▼'}</span></button>`;
+  const big = (k, title, v, c) => `<button class="bk ${open === k ? 'on' : ''}" data-mo="${k}"><span class="bk-t">${title}</span><span class="bk-v ${k === 'net' ? (v >= 0 ? 'good' : 'bad') : ''}" data-v="${Math.round(v)}" data-plus="${k === 'net' ? 1 : 0}">${k === 'net' && v > 0 ? '+' : ''}${tg(v)}</span><span class="bk-c">${c}</span><span class="bk-more">${open === k ? 'скрыть ▲' : 'подробнее ▼'}</span></button>`;
   let detail = '';
   const perYear = (f, color, name) => lineChart([{ name, color, vals: YS.map((y) => ({ x: String(y), v: f(y) })) }], { labels: YS });
   if (open === 'inc') {
@@ -655,6 +659,60 @@ function catRowsCmp(items, total, prev) {
 
 
 
+
+
+/* ---------- эмоции: настроение периода, серии, конфетти, награды ---------- */
+const monthNet = (A, y, m) => totSum(A, y, TOTALS[0][1], m, m) + totSum(A, y, TOTALS[1][1], m, m);
+const monthInc = (A, y, m) => totSum(A, y, TOTALS[0][1], m, m);
+function allMonths(A, lastY, lastM) { const out = []; for (const y of Object.keys(A).map(Number).sort((a, b) => a - b)) for (let m = 1; m <= 12; m++) { if (y === lastY && m > lastM) break; const inc = monthInc(A, y, m), net = monthNet(A, y, m); if (inc || net) out.push({ y, m, inc, net }); } return out; }
+function moodCard(A, y, m, P, inc, net, netP, lastY, lastM) {
+  const word = P.isY ? 'год' : 'месяц'; let face, title, text;
+  const all = allMonths(A, lastY, lastM);
+  if (net < 0) { face = '😬'; title = `Трудный ${word}`; text = `Потратили больше, чем заработали, на ${tg(-net)}. Бывает — посмотрите в «Реке денег», что забрало больше всего.`; }
+  else if (netP > 0 && net >= netP * 1.15) { face = '🤩'; title = `Отличный ${word}!`; text = `Отложили ${tg(net)} — это больше, чем за тот же период год назад.`; }
+  else if (netP > 0 && net < netP * 0.7) { face = '🙂'; title = `Нормальный ${word}`; text = `В плюсе на ${tg(net)}, но год назад было больше.`; }
+  else { face = '😊'; title = `Хороший ${word}`; text = `В плюсе на ${tg(net)}.`; }
+  const tags = [];
+  if (!P.isY) {
+    const best = all.reduce((a, x) => x.inc > a.inc ? x : a, { inc: -1 }); if (best.y === y && best.m === m) { face = '🏆'; tags.push('🏆 самый доходный месяц за всё время'); }
+    const i = all.findIndex((x) => x.y === y && x.m === m); let st = 0; for (let k = i; k >= 0 && all[k].net > 0; k--) st++; if (st >= 3) tags.push(`🔥 ${st} ${st % 10 === 1 && st !== 11 ? 'месяц' : st % 10 >= 2 && st % 10 <= 4 && (st < 12 || st > 14) ? 'месяца' : 'месяцев'} подряд в плюсе`);
+  } else { const ys = Object.keys(A).map(Number); const bestY = ys.reduce((a, yy) => { const v = totSum(A, yy, TOTALS[0][1], 1, 12) + totSum(A, yy, TOTALS[1][1], 1, 12); return v > a.v ? { y: yy, v } : a; }, { v: -Infinity }); if (bestY.y === y) tags.push('🏆 год, когда отложили больше всего'); }
+  return `<div class="mood ${net < 0 ? 'low' : ''}"><div class="mood-f">${face}</div><div><b>${title}</b><p>${text}</p>${tags.length ? `<div class="mood-t">${tags.map((t) => `<span>${t}</span>`).join('')}</div>` : ''}</div></div>`;
+}
+function confetti() {
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div'); box.className = 'confetti'; const C = ['#6c5ce7', '#16a085', '#e9b824', '#eb4d4b', '#2e86de', '#e84393'];
+  for (let i = 0; i < 70; i++) { const p = document.createElement('i'); p.style.cssText = `left:${Math.random() * 100}%;background:${C[i % C.length]};animation-delay:${Math.random() * 0.6}s;animation-duration:${1.8 + Math.random() * 1.4}s;transform:rotate(${Math.random() * 360}deg);width:${6 + Math.random() * 6}px;height:${8 + Math.random() * 8}px`; box.appendChild(p); }
+  document.body.appendChild(box); setTimeout(() => box.remove(), 3800);
+}
+function countUp(sel) {
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll(sel).forEach((el) => { const v = +el.dataset.v; if (!v) return; const plus = el.dataset.plus === '1' && v > 0 ? '+' : ''; const t0 = performance.now(), D = 650;
+    const step = (t) => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); el.textContent = plus + tg(v * e); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+}
+async function viewAwards() {
+  const [rows, { data: H, error }] = await Promise.all([loadMonthly(), sb.from('fin_capital_hist').select('d,total').order('d')]); if (error) throw error;
+  const { A, lastY, lastM } = aggregate(rows); const all = allMonths(A, lastY, lastM); const now = H.length ? +H[H.length - 1].total : 0;
+  const fd = (d) => new Date(d).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }); const mn = (x) => `${MONF[x.m - 1]} ${x.y}`;
+  const aw = [];
+  for (const [v, e, n] of [[100e6, '🥉', 'Первые 100 миллионов'], [500e6, '🥈', 'Полмиллиарда'], [1e9, '🥇', 'Первый миллиард'], [1.5e9, '💎', 'Полтора миллиарда'], [2e9, '👑', 'Два миллиарда']]) { const h = H.find((x) => +x.total >= v); aw.push({ e, n, t: h ? fd(h.d) : `осталось ${short(v - now)}`, ok: !!h, pr: h ? 1 : now / v }); }
+  let best = 0, cur = 0, end = null; all.forEach((x) => { cur = x.net > 0 ? cur + 1 : 0; if (cur > best) { best = cur; end = x; } }); let live = 0; for (let k = all.length - 1; k >= 0 && all[k].net > 0; k--) live++;
+  aw.push({ e: '🔥', n: `${best} месяцев подряд в плюсе`, t: end ? `рекордная серия, до ${mn(end)}` : '', ok: best >= 6 });
+  aw.push({ e: '⚡', n: `Сейчас серия: ${live}`, t: live ? 'месяцев подряд капитал растёт' : 'последний месяц был в минусе — начнём заново', ok: live >= 3 });
+  const bi = all.reduce((a, x) => x.inc > a.inc ? x : a, { inc: -1 }); if (bi.y) aw.push({ e: '🏆', n: 'Самый доходный месяц', t: `${mn(bi)} — ${short(bi.inc)}`, ok: true });
+  const bn = all.reduce((a, x) => x.net > a.net ? x : a, { net: -Infinity }); if (bn.y) aw.push({ e: '🐷', n: 'Больше всего отложили', t: `${mn(bn)} — ${short(bn.net)}`, ok: true });
+  let br = { v: 0 }; for (const y in A) for (const sec of ['Бизнес', 'БизнесАрхив']) { const arr = ((A[y][sec] || {})['Выручка']) || []; for (let m = 1; m <= 12; m++) if ((arr[m] || 0) > br.v) br = { v: arr[m], y: +y, m }; }
+  if (br.y) aw.push({ e: '💍', n: 'Рекорд выручки магазинов', t: `${mn(br)} — ${short(br.v)}`, ok: true });
+  let bf = { v: 0 }; for (const y in A) for (let m = 1; m <= 12; m++) { const v = secSum(A, +y, 'Квартиры', m, m); if (v > bf.v) bf = { v, y: +y, m }; } if (bf.y) aw.push({ e: '🔑', n: 'Лучший месяц квартир', t: `${mn(bf)} — ${short(bf.v)}`, ok: true });
+  const last12 = all.slice(-12); const fam = (x) => -totSum(A, x.y, TOTALS[1][1], x.m, x.m); if (last12.length) { const eco = last12.reduce((a, x) => fam(x) < fam(a) ? x : a); aw.push({ e: '🧘', n: 'Самый экономный месяц года', t: `${mn(eco)} — на семью ${short(fam(eco))}`, ok: true }); }
+  const yrs = Object.keys(A).map(Number); const free = yrs.filter((y) => { const ex = -totSum(A, y, TOTALS[1][1], 1, 12); const pas = Math.max(0, secSum(A, y, 'Квартиры', 1, 12)) + rows.filter((r) => r.y === y && r.category.toLowerCase().trim() === 'бонусы').reduce((a, r) => a + +r.amount, 0); return ex > 0 && pas >= ex; });
+  aw.push({ e: '🕊', n: 'Деньги работают сами', t: free.length ? `в ${free.join(', ')} квартиры и проценты покрыли все расходы семьи` : 'когда квартиры и проценты покроют все расходы семьи за год', ok: free.length > 0 });
+  const got = aw.filter((a) => a.ok).length;
+  $('#view').innerHTML = `<div class="top"><h1>Награды</h1><span class="muted">получено ${got} из ${aw.length}</span></div>
+  <div class="awards">${aw.map((a) => `<div class="aw ${a.ok ? 'ok' : ''}"><div class="aw-e">${a.e}</div><b>${a.n}</b><span>${a.t}</span>${!a.ok && a.pr ? `<div class="aw-p"><i style="width:${Math.round(a.pr * 100)}%"></i></div>` : ''}</div>`).join('')}</div>
+  <p class="note">Награды считаются сами по журналу и сверкам капитала. Серые — ещё впереди.</p>`;
+  if (!S.awConf) { S.awConf = true; confetti(); }
+}
 
 /* свобода: сколько расходов семьи покрывают квартиры и проценты, + живые факты периода */
 function freedomCard(A, y, m0, ME, inc, exp, net, P) {

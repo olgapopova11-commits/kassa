@@ -284,3 +284,14 @@ input,select,textarea{background:#1c1c27;color:var(--fg);border-color:#383844}
 .rd{position:relative;display:grid;grid-template-columns:32px 96px 1fr;gap:10px;align-items:center;padding:7px 0}.rd i{font-style:normal;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:2px solid var(--line);font-size:14px;color:var(--mut);z-index:1}
 .rd.done i{background:#16a085;border-color:#16a085;color:#fff}.rd.done b{color:var(--mut)}.rd b{font-variant-numeric:tabular-nums}.rd span{color:var(--mut);font-size:13.5px}
 .rd.here i{border-color:#6c5ce7;font-size:17px;width:38px;height:38px;margin-left:-3px}.rd.here b{color:#6c5ce7;font-size:17px}.rd.here span{color:#6c5ce7;font-weight:600}
+
+.mood{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;background:linear-gradient(135deg,#fff7d6,#ffe9f3);border-radius:var(--r);padding:14px 18px;margin-bottom:16px;color:#2b2540}
+.mood.low{background:linear-gradient(135deg,#e9eefc,#f3e9fb)}.mood-f{font-size:46px;line-height:1}.mood b{font-size:18px}.mood p{margin:2px 0 0;line-height:1.45}
+.mood-t{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mood-t span{background:rgba(255,255,255,.75);border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:600}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden}.confetti i{position:absolute;top:-20px;border-radius:2px;animation:cf-fall linear forwards}
+@keyframes cf-fall{to{top:110%;transform:rotate(720deg) translateX(40px)}}
+.awards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;margin-bottom:12px}
+.aw{background:var(--card);border-radius:var(--r);padding:16px 14px;text-align:center;display:flex;flex-direction:column;gap:4px;align-items:center;opacity:.55;filter:grayscale(1);border:2px solid transparent}
+.aw.ok{opacity:1;filter:none;border-color:#e9b824;box-shadow:0 6px 24px rgba(233,184,36,.18)}.aw-e{font-size:44px;line-height:1.1}.aw b{font-size:14.5px;line-height:1.25}.aw span{font-size:12.5px;color:var(--mut);line-height:1.35}
+.aw-p{width:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:6px}.aw-p i{display:block;height:100%;background:#6c5ce7}
+@media (prefers-color-scheme:dark){.mood{background:linear-gradient(135deg,#3a3214,#3a1f30);color:#f4f0ff}.mood.low{background:linear-gradient(135deg,#1e2740,#2c2140)}.mood-t span{background:rgba(255,255,255,.12)}}
