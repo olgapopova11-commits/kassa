@@ -183,15 +183,14 @@ function sectionsList(A, y, mEnd) {
     const open = S.open.has(sec); const p = pct(Math.abs(ytd), Math.abs(prev));
     const vals = new Array(13).fill(0); for (let m = 1; m <= 12; m++) vals[m] = secSum(A, y, sec, m, m);
     list += `<div class="sec click" data-sec="${esc(sec)}"><div class="sec-h"><span class="sec-n">${open ? '▾' : '▸'} ${sec}</span>
-      <span class="sec-v"><b class="${mon < 0 ? 'bad' : ''}">${tg(mon)}</b><span class="muted"> за ${MON[mEnd - 1]}</span></span></div>
+      <span class="sec-v"><b>${tg(mon)}</b><span class="muted"> за ${MON[mEnd - 1]}</span></span></div>
       <div class="sec-s muted">с начала года ${tg(ytd)}${p === null ? '' : ` · ${y - 1}: ${tg(prev)} (${p > 0 ? '+' : '−'}${Math.abs(p)}%)`}</div>
-      ${monthBars(vals, mEnd, mEnd, { h: 30 })}`;
+`;
     if (open) {
       const lines = [...new Set([...Object.keys(L), ...Object.keys(P)])].map((ln) => { const a = L[ln] || new Array(13).fill(0), b = P[ln] || new Array(13).fill(0); let t = 0, pv = 0; for (let m = 1; m <= mEnd; m++) { t += a[m]; pv += b[m]; } return { ln, mon: a[mEnd], t, pv }; })
         .filter((r) => Math.abs(r.t) >= 1 || Math.abs(r.pv) >= 1).sort((a, b) => Math.abs(b.t) - Math.abs(a.t));
       const max = Math.max(1, ...lines.map((r) => Math.abs(r.t)));
-      list += `<div class="lines">${lines.map((r) => `<div class="ln"><div class="ln-h"><span>${esc(r.ln)}</span><span class="${r.t < 0 ? 'bad' : 'good'}">${tg(r.t)}</span></div>
-        <div class="bar"><i style="width:${Math.abs(r.t) / max * 100}%;background:${r.t < 0 ? 'var(--bad)' : 'var(--good)'}"></i></div>
+      list += `<div class="lines">${lines.map((r) => `<div class="ln"><div class="ln-h"><span>${esc(r.ln)}</span><span>${tg(r.t)}</span></div>
         <div class="ln-s muted">за ${MON[mEnd - 1]}: ${tg(r.mon)} · ${y - 1}: ${tg(r.pv)}</div></div>`).join('')}</div>`;
     }
     list += `</div>`;
