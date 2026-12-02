@@ -632,7 +632,9 @@ async function viewOps() {
   });
 }
 
-const QUICK = { '-1': ['продукты', 'кафе', 'транспорт', 'дом', 'луна', 'здоровье', 'развлечения', 'уборка', 'закуп'], '1': ['продажи', 'астана', 'бонусы', 'зарплата'] };
+const QUICK = { '-1': ['закуп', 'зп', 'ремонт 39', 'уборка', 'продукты', 'дом', 'луна'], '1': ['продажи', 'аренда 3', 'аренда 11', 'аренда 28', 'аренда 47', 'аренда 57', 'аренда 76', 'астана'] };
+const QLABEL = { 'зп': 'Зарплата сотрудникам', 'продажи': 'Инкассация с магазинов', 'ремонт 39': 'Ремонт 39', 'уборка': 'Уборка Airbnb' };
+const qlabel = (c) => QLABEL[c] || (/^аренда \d+$/.test(c) ? 'Airbnb кв ' + c.slice(7) : cap(c));
 function addRecord() {
   let cat = '', sign = -1, cash = true;
   const box = document.createElement('div'); box.className = 'modal'; document.body.appendChild(box);
@@ -641,7 +643,7 @@ function addRecord() {
     <div class="seg" style="margin-bottom:10px;max-width:none"><button data-s="-1" class="${sign < 0 ? 'on' : ''}">Потратили</button><button data-s="1" class="${sign > 0 ? 'on' : ''}">Получили</button></div>
     <input type="text" id="ra" inputmode="decimal" placeholder="Сколько, ₸" class="big" value="${box.dataset.a || ''}">
     <div class="frm-l">На что</div>
-    <div class="sub">${QUICK[sign].map((c) => `<button data-q="${c}" class="${c === cat ? 'on' : ''}">${cap(c)}</button>`).join('')}<button data-other class="${cat && !QUICK[sign].includes(cat) ? 'on' : ''}">${cat && !QUICK[sign].includes(cat) ? cap(cat) : 'Другое…'}</button></div>
+    <div class="sub">${QUICK[sign].map((c) => `<button data-q="${c}" class="${c === cat ? 'on' : ''}">${qlabel(c)}</button>`).join('')}<button data-other class="${cat && !QUICK[sign].includes(cat) ? 'on' : ''}">${cat && !QUICK[sign].includes(cat) ? cap(cat) : 'Другое…'}</button></div>
     <div class="muted" style="font-size:12px;margin-top:10px">Здесь записываем только наличные — остаток «Наличные» изменится сам. Карты и счета приходят из выписок.</div>
     <div class="frm"><label>Когда</label><input type="date" id="rd" value="${box.dataset.d || new Date().toISOString().slice(0, 10)}"></div>
     <div class="frm"><label>Заметка</label><input type="text" id="rn" placeholder="необязательно" value="${esc(box.dataset.n || '')}"></div>
