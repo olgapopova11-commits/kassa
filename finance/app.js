@@ -115,22 +115,66 @@ function monthBars(vals, mEnd, sel, opts = {}) {
   if (opts.labels) for (let m = 1; m <= n; m++) r += `<text x="${(m - 0.5) * bw}" y="${h + 12}" text-anchor="middle" font-size="9" fill="#8e8e93">${MON[m - 1]}</text>`;
   return `<svg viewBox="0 0 ${w} ${h + (opts.labels ? 14 : 0)}" width="100%" preserveAspectRatio="none" style="display:block">${r}</svg>`;
 }
+const PAL = ['#f0932b', '#4a69bd', '#9b59b6', '#e84393', '#16a085', '#e1b382', '#2e86de', '#eb4d4b', '#6ab04c', '#a4b0be'];
+const MODES = { fam: ['Семья', ['Семья', 'Проекты'], -1], biz: ['Бизнес', ['Бизнес', 'Астана'], -1], inc: ['Доходы', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи'], 1] };
+function arc(cx, cy, r0, r1, a0, a1) {
+  const p = (r, a) => [cx + r * Math.sin(a), cy - r * Math.cos(a)]; const big = a1 - a0 > Math.PI ? 1 : 0;
+  const [x0, y0] = p(r1, a0), [x1, y1] = p(r1, a1), [x2, y2] = p(r0, a1), [x3, y3] = p(r0, a0);
+  return `M${x0},${y0}A${r1},${r1} 0 ${big} 1 ${x1},${y1}L${x2},${y2}A${r0},${r0} 0 ${big} 0 ${x3},${y3}Z`;
+}
+function catsFor(A, y, m, mode) {
+  // статьи выбранного режима за месяц: для расходов берём только минусы, для доходов — плюсы
+  const [, secs, sign] = MODES[mode]; const out = new Map();
+  for (const sec of secs) { const L = (A[y] || {})[sec] || {}; for (const ln in L) { const v = L[ln][m] * sign; if (v > 0) out.set(ln, (out.get(ln) || 0) + v); } }
+  return [...out].map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v);
+}
 async function viewHome() {
   const rows = await loadMonthly();
   if (!rows.length) { $('#view').innerHTML = `<div class="top"><h1>Финансы</h1></div><div class="card center">Пока нет операций.<br><br><button class="btn" id="goimp">Загрузить финку или выписку</button></div>`; $('#goimp').onclick = () => { S.tab = 'import'; render(); }; return; }
   const { A, lastY, lastM } = aggregate(rows);
-  const years = Object.keys(A).map(Number).sort((a, b) => b - a);
-  const y = S.year || lastY; const mEnd = S.month || (y === lastY ? lastM : 12);
-  const yearOpts = years.map((v) => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('');
-  const monthOpts = MONF.map((n, i) => `<option value="${i + 1}" ${i + 1 === mEnd ? 'selected' : ''}>${n}</option>`).join('');
-  const series = (secs) => { const v = new Array(13).fill(0); for (let m = 1; m <= 12; m++) v[m] = totSum(A, y, secs, m, m); return v; };
-  const kpi = TOTALS.map(([name, secs]) => {
-    const mon = totSum(A, y, secs, mEnd, mEnd), ytd = totSum(A, y, secs, 1, mEnd), prev = totSum(A, y - 1, secs, 1, mEnd);
-    const p = pct(Math.abs(ytd), Math.abs(prev)); const good = name === 'Семья и проекты' ? Math.abs(ytd) <= Math.abs(prev) : ytd >= prev;
-    return `<div class="kpi"><div class="l">${name} · ${MONF[mEnd - 1]}</div><div class="v ${mon < 0 ? 'bad' : ''}">${tg(mon)}</div>
-      <div class="n muted">с начала года <b style="color:var(--fg)">${tg(ytd)}</b>${p === null ? '' : `<br><span class="${good ? 'good' : 'bad'}">${p > 0 ? '+' : '−'}${Math.abs(p)}% к тому же периоду ${y - 1}</span>`}</div>
-      <div style="margin-top:8px">${monthBars(series(secs), mEnd, mEnd)}</div></div>`;
-  }).join('');
+  S.mode ||= 'fam';
+  let y = S.year || lastY, m = S.month || lastM;
+  const mode = S.mode, [mName, , sign] = MODES[mode];
+  // последние 12 месяцев до выбранного включительно — для столбиков
+  const hist = []; { let yy = y, mm = m; for (let i = 0; i < 12; i++) { hist.unshift({ y: yy, m: mm }); mm--; if (!mm) { mm = 12; yy--; } } }
+  const totalOf = (yy, mm) => catsFor(A, yy, mm, mode).reduce((a, c) => a + c.v, 0);
+  hist.forEach((h) => { h.v = totalOf(h.y, h.m); });
+  const cats = catsFor(A, y, m, mode); const total = cats.reduce((a, c) => a + c.v, 0);
+  const top = cats.slice(0, 8); const rest = cats.slice(8).reduce((a, c) => a + c.v, 0); if (rest > 0) top.push({ n: 'Остальное', v: rest });
+  // среднее за прошлые 6 месяцев по каждой статье
+  const avg = new Map(); for (const h of hist.slice(-7, -1)) for (const c of catsFor(A, h.y, h.m, mode)) avg.set(c.n, (avg.get(c.n) || 0) + c.v / 6);
+  // бублик
+  let a0 = 0; const gap = top.length > 1 ? 0.025 : 0;
+  const donut = total > 0 ? top.map((c, i) => { const a1 = a0 + c.v / total * Math.PI * 2; const d = arc(120, 120, 74, 112, a0 + gap / 2, Math.max(a0 + gap / 2 + 0.001, a1 - gap / 2)); const mid = (a0 + a1) / 2; a0 = a1; const pc = c.v / total * 100;
+    const lab = pc >= 6 ? `<text x="${120 + 93 * Math.sin(mid)}" y="${120 - 93 * Math.cos(mid) + 4}" text-anchor="middle" font-size="11" font-weight="600" fill="#fff">${Math.round(pc)}%</text>` : '';
+    return `<path d="${d}" fill="${PAL[i % PAL.length]}"><title>${esc(c.n)}: ${tg(c.v)}</title></path>${lab}`; }).join('') : '<circle cx="120" cy="120" r="93" fill="none" stroke="#e5e5ea" stroke-width="38"/>';
+  const maxH = Math.max(1, ...hist.map((h) => h.v));
+  const bars = hist.map((h, i) => `<button class="mb ${h.y === y && h.m === m ? 'on' : ''}" data-ym="${h.y}-${h.m}" title="${MONF[h.m - 1]} ${h.y}: ${tg(h.v)}"><span class="mb-b"><i style="height:${Math.max(3, h.v / maxH * 100)}%"></i></span><span class="mb-l">${MON[h.m - 1]}</span></button>`).join('');
+  const prevM = hist[hist.length - 2]; const pv = prevM ? prevM.v : 0; const dp = pct(total, pv);
+  const list = top.map((c, i) => { const av = avg.get(c.n) || 0; const share = total ? c.v / total : 0; const r = 15, L = 2 * Math.PI * r;
+    const diff = av ? Math.round((c.v / av - 1) * 100) : null;
+    return `<div class="ct"><svg width="38" height="38" viewBox="0 0 38 38"><circle cx="19" cy="19" r="${r}" fill="none" stroke="#eee" stroke-width="4"/><circle cx="19" cy="19" r="${r}" fill="none" stroke="${PAL[i % PAL.length]}" stroke-width="4" stroke-dasharray="${share * L} ${L}" transform="rotate(-90 19 19)" stroke-linecap="round"/><text x="19" y="23" text-anchor="middle" font-size="10" font-weight="600" fill="#1c1c1e">${Math.round(share * 100)}</text></svg>
+      <div class="ct-m"><div class="ct-n">${esc(c.n)}</div><div class="ct-s muted">${av ? `в среднем ${tg(av)}` : ''}${diff !== null && Math.abs(diff) >= 5 ? ` · <span class="${(diff > 0) === (sign < 0) ? 'bad' : 'good'}">${diff > 0 ? '+' : '−'}${Math.abs(diff)}%</span>` : ''}</div></div>
+      <div class="ct-v">${tg(c.v)}</div></div>`; }).join('');
+  // три итога месяца
+  const kp = TOTALS.map(([name, secs]) => { const v = totSum(A, y, secs, m, m), ytd = totSum(A, y, secs, 1, m); return `<div class="kpi"><div class="l">${name}</div><div class="v ${v < 0 ? 'bad' : ''}">${tg(v)}</div><div class="n muted">с начала года ${tg(ytd)}</div></div>`; }).join('');
+  $('#view').innerHTML = `<div class="top"><h1>Финансы</h1></div>
+  <div class="seg">${Object.entries(MODES).map(([k, [n]]) => `<button data-mode="${k}" class="${k === mode ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div class="card">
+    <div class="mnav"><button id="mp">←</button><b>${MONF[m - 1][0].toUpperCase() + MONF[m - 1].slice(1)} ${y}</b><button id="mn" ${y === lastY && m === lastM ? 'disabled' : ''}>→</button></div>
+    <div class="donut"><svg viewBox="0 0 240 240">${donut}</svg><div class="donut-c"><div class="muted" style="font-size:12px">${mName.toLowerCase()}</div><div class="donut-v">${tg(total)}</div>${dp !== null ? `<div class="${(dp > 0) === (sign < 0) ? 'bad' : 'good'}" style="font-size:12px">${dp > 0 ? '+' : '−'}${Math.abs(dp)}% к ${MON[prevM.m - 1]}</div>` : ''}</div></div>
+    <div class="mbars">${bars}</div>
+  </div>
+  <div class="card">${list || '<div class="muted">Нет данных за этот месяц</div>'}</div>
+  <div class="kpis">${kp}</div>
+  <div class="card"><h2>По разделам</h2>${sectionsList(A, y, m)}</div>`;
+  document.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; viewHome(); });
+  document.querySelectorAll('[data-ym]').forEach((b) => b.onclick = () => { const [yy, mm] = b.dataset.ym.split('-').map(Number); S.year = yy; S.month = mm; viewHome(); });
+  $('#mp').onclick = () => { m--; if (!m) { m = 12; y--; } S.year = y; S.month = m; viewHome(); };
+  $('#mn').onclick = () => { m++; if (m > 12) { m = 1; y++; } S.year = y; S.month = m; viewHome(); };
+  document.querySelectorAll('[data-sec]').forEach((d) => d.onclick = () => { const s = d.dataset.sec; S.open.has(s) ? S.open.delete(s) : S.open.add(s); viewHome(); });
+}
+function sectionsList(A, y, mEnd) {
   let list = '';
   for (const sec of SECTIONS) {
     const L = (A[y] || {})[sec] || {}, P = (A[y - 1] || {})[sec] || {};
@@ -141,7 +185,7 @@ async function viewHome() {
     list += `<div class="sec click" data-sec="${esc(sec)}"><div class="sec-h"><span class="sec-n">${open ? '▾' : '▸'} ${sec}</span>
       <span class="sec-v"><b class="${mon < 0 ? 'bad' : ''}">${tg(mon)}</b><span class="muted"> за ${MON[mEnd - 1]}</span></span></div>
       <div class="sec-s muted">с начала года ${tg(ytd)}${p === null ? '' : ` · ${y - 1}: ${tg(prev)} (${p > 0 ? '+' : '−'}${Math.abs(p)}%)`}</div>
-      ${monthBars(vals, mEnd, mEnd, { h: 34 })}`;
+      ${monthBars(vals, mEnd, mEnd, { h: 30 })}`;
     if (open) {
       const lines = [...new Set([...Object.keys(L), ...Object.keys(P)])].map((ln) => { const a = L[ln] || new Array(13).fill(0), b = P[ln] || new Array(13).fill(0); let t = 0, pv = 0; for (let m = 1; m <= mEnd; m++) { t += a[m]; pv += b[m]; } return { ln, mon: a[mEnd], t, pv }; })
         .filter((r) => Math.abs(r.t) >= 1 || Math.abs(r.pv) >= 1).sort((a, b) => Math.abs(b.t) - Math.abs(a.t));
@@ -152,12 +196,7 @@ async function viewHome() {
     }
     list += `</div>`;
   }
-  $('#view').innerHTML = `<div class="top"><h1>Финансы</h1><div class="row"><select id="yy">${yearOpts}</select><select id="mm">${monthOpts}</select></div></div>
-  <div class="kpis">${kpi}</div>
-  <div class="card"><h2>По разделам</h2><p class="note" style="margin:-4px 0 8px">Столбики — месяцы года, выбранный ярче. Нажмите на раздел — покажет статьи.</p>${list}</div>`;
-  $('#yy').onchange = (e) => { S.year = +e.target.value; S.month = null; viewHome(); };
-  $('#mm').onchange = (e) => { S.month = +e.target.value; viewHome(); };
-  document.querySelectorAll('[data-sec]').forEach((d) => d.onclick = () => { const s = d.dataset.sec; S.open.has(s) ? S.open.delete(s) : S.open.add(s); viewHome(); });
+  return list;
 }
 
 /* ---------- Остатки ---------- */
