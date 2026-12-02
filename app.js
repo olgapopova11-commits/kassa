@@ -5811,17 +5811,22 @@ let lgQ = 0;
 new MutationObserver(() => { if(!lgQ) lgQ = requestAnimationFrame(() => { lgQ = 0; lgSync(); }); }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-selected'] });
 let lgW = innerWidth; addEventListener('resize', () => { if(innerWidth === lgW) return; lgW = innerWidth; for(const b of document.querySelectorAll('.lg-blob')) delete b.dataset.g; lgSync(); }); // высота меняется при прокрутке на телефоне (панель браузера) — каплю не трогаем
 
-/* увеличение фото товара: наведение мышкой или удержание пальцем */
-(() => { const pv = document.createElement('img'); pv.id = 'thumb-pv'; pv.alt = ''; document.body.appendChild(pv); let tm = null;
-  const isZ = t => t && t.tagName === 'IMG' && t.src && t.id !== 'thumb-pv' && (t.classList.contains('thumb') || t.hasAttribute('data-zoom') || (t.closest('#main, .dialog, #modal') && t.clientWidth > 0 && t.clientWidth <= 140));
-  const show = (t, x, y) => { pv.src = t.currentSrc || t.src; pv.style.display = 'block'; const w = Math.min(320, innerWidth*0.7), h = Math.min(w, innerHeight*0.7);
-    let L = x + 16, T = y - h/2; if(L + w > innerWidth - 8) L = x - w - 16; if(L < 8) L = Math.max(8, (innerWidth - w)/2); T = Math.max(8, Math.min(T, innerHeight - h - 8));
+/* увеличение фото товара: мышка — наведение; палец — нажать на фото (повторное нажатие или касание в другом месте закрывает) */
+(() => { const pv = document.createElement('img'); pv.id = 'thumb-pv'; pv.alt = ''; document.body.appendChild(pv); let down = null, open = false;
+  const isZ = t => t && t.tagName === 'IMG' && t.src && t.id !== 'thumb-pv' && (t.classList.contains('thumb') || t.hasAttribute('data-zoom') || (t.closest('#main, .dialog, #modal') && t.clientWidth > 0 && t.clientWidth <= 160));
+  const src = t => t.dataset.full || t.currentSrc || t.src;
+  const show = (t, x, y, center) => { pv.src = src(t); pv.style.display = 'block'; open = true; const w = center ? Math.min(420, innerWidth*0.86) : Math.min(320, innerWidth*0.7), h = Math.min(w, innerHeight*0.7);
+    pv.style.width = w + 'px'; let L, T;
+    if(center){ L = (innerWidth - w)/2; T = Math.max(8, (innerHeight - h)/2); }
+    else { L = x + 16; T = y - h/2; if(L + w > innerWidth - 8) L = x - w - 16; if(L < 8) L = Math.max(8, (innerWidth - w)/2); T = Math.max(8, Math.min(T, innerHeight - h - 8)); }
     pv.style.left = L + 'px'; pv.style.top = T + 'px'; };
-  const hide = () => { clearTimeout(tm); pv.style.display = 'none'; };
+  const hide = () => { pv.style.display = 'none'; open = false; };
   document.addEventListener('pointerover', e => { if(e.pointerType === 'mouse' && isZ(e.target)) show(e.target, e.clientX, e.clientY); });
-  document.addEventListener('pointermove', e => { if(e.pointerType === 'mouse' && pv.style.display === 'block' && isZ(e.target)) show(e.target, e.clientX, e.clientY); });
+  document.addEventListener('pointermove', e => { if(e.pointerType === 'mouse' && open && isZ(e.target)) show(e.target, e.clientX, e.clientY); });
   document.addEventListener('pointerout', e => { if(e.pointerType === 'mouse' && isZ(e.target)) hide(); });
-  document.addEventListener('pointerdown', e => { if(e.pointerType !== 'mouse' && isZ(e.target)){ const t = e.target, x = e.clientX, y = e.clientY; tm = setTimeout(() => show(t, x, y), 250); } });
-  ['pointerup','pointercancel','scroll'].forEach(k => document.addEventListener(k, () => { if(pv.style.display === 'block' || tm) hide(); }, true));
-  document.addEventListener('contextmenu', e => { if(isZ(e.target) && pv.style.display === 'block') e.preventDefault(); });
+  document.addEventListener('pointerdown', e => { if(e.pointerType === 'mouse') return; if(open){ hide(); down = null; e.preventDefault && 0; return; } down = isZ(e.target) && !e.target.closest('a,button,label') ? { t:e.target, x:e.clientX, y:e.clientY, at:Date.now() } : null; }, true);
+  document.addEventListener('pointerup', e => { if(e.pointerType === 'mouse' || !down) return; const d = down; down = null;
+    if(e.target === d.t && Math.abs(e.clientX-d.x) < 10 && Math.abs(e.clientY-d.y) < 10 && Date.now()-d.at < 600) show(d.t, 0, 0, true); }, true);
+  document.addEventListener('scroll', () => { if(open) hide(); }, true);
+  document.addEventListener('contextmenu', e => { if(isZ(e.target)) e.preventDefault(); });
 })();
