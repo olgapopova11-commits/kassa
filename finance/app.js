@@ -93,6 +93,7 @@ function renderMsg(html, withLogout) {
 
 /* ---------- каркас ---------- */
 const ICON = {
+  fc: '<path d="M3 19h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 15l5-5 4 3 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 6h4v4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   story: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H11v17H5.5A1.5 1.5 0 0 1 4 18.5z" fill="currentColor" opacity=".85"/><path d="M13 3h5.5A1.5 1.5 0 0 1 20 4.5v14a1.5 1.5 0 0 1-1.5 1.5H13z" fill="currentColor" opacity=".5"/>',
   biz: '<rect x="3" y="8" width="18" height="12" rx="2.5" fill="currentColor" opacity=".85"/><path d="M8 8V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V8" fill="none" stroke="currentColor" stroke-width="2"/>',
   rec: '<path d="M4 12.5l4.5 4.5L20 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -106,7 +107,7 @@ const ICON = {
 ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
 ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], ['story', 'Наша история'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
+const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], ['story', 'Наша история'], ['fc', 'Прогноз'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
@@ -120,7 +121,7 @@ function render() {
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, story: viewStory, biz: viewHome, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, story: viewStory, fc: viewForecast, biz: viewHome, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
 }
 
@@ -244,6 +245,41 @@ async function viewStory() {
       <div class="st-k"><span>было <b>${fmt(p.first / 1e6, 0)} млн</b></span><span>стало <b>${fmt(p.last / 1e6, 0)} млн</b></span>${k ? `<span class="good">+${fmt((p.last - p.first) / 1e6, 0)} млн</span>` : ''}</div>
       <p style="margin:8px 0 0;line-height:1.55">${txt}</p></div></div>`; }).join('')}</div>
   <p class="note">Написано по финке «Кудренко семейный бюджет», архиву магазинов и листу «Капитал». Суммы округлены.</p>`;
+}
+
+
+/* ---------- Прогноз капитала ---------- */
+async function viewForecast() {
+  const [{ data: H, error }, rows] = await Promise.all([sb.from('fin_capital_hist').select('d,total').order('d'), loadMonthly()]);
+  if (error) throw error; if (!H.length) { $('#view').innerHTML = '<div class="card center">Нет сверок капитала.</div>'; return; }
+  const last = H[H.length - 1], now = +last.total, dNow = new Date(last.d);
+  const ago = new Date(dNow); ago.setFullYear(ago.getFullYear() - 1);
+  const prev = [...H].reverse().find((h) => new Date(h.d) <= ago) || H[0];
+  const days = (dNow - new Date(prev.d)) / 864e5; const G = (now - +prev.total) / days * 365; // прирост капитала в год
+  // деньги семьи за последние 12 месяцев
+  const { A, lastY, lastM } = aggregate(rows); let inc = 0, exp = 0;
+  for (let k = 0; k < 12; k++) { let y = lastY, m = lastM - k; while (m < 1) { m += 12; y--; } inc += totSum(A, y, TOTALS[0][1], m, m); exp += -totSum(A, y, TOTALS[1][1], m, m); }
+  const y0 = dNow.getFullYear(), rest0 = (new Date(y0, 11, 31) - dNow) / 864e5 / 365;
+  const SC = [['Осторожно', 0.7, 0, '#e1b382'], ['Как сейчас', 1, 0, '#6c5ce7'], ['Если рост ускорится', 1, 0.1, '#16a085']];
+  const years = [y0, y0 + 1, y0 + 2, y0 + 3, y0 + 4, y0 + 5];
+  const proj = SC.map(([name, k, acc, color]) => { let v = now + G * k * rest0, inc1 = G * k; const vals = [v]; for (let i = 1; i < years.length; i++) { inc1 *= 1 + acc; v += inc1; vals.push(v); } return { name, color, vals }; });
+  const histEnd = {}; for (const h of H) histEnd[+h.d.slice(0, 4)] = +h.total; const hy = Object.keys(histEnd).map(Number).filter((y) => y < y0);
+  const labels = [...hy, ...years];
+  const series = [{ name: 'Было', color: '#8b8ea3', vals: [...hy.map((y) => ({ x: String(y), v: histEnd[y] })), { x: String(y0), v: now }, ...years.slice(1).map(() => ({ v: null }))] },
+    ...proj.map((p) => ({ name: p.name, color: p.color, dash: true, dots: false, vals: [...hy.map(() => ({ v: null })), ...p.vals.map((v, i) => ({ x: String(years[i]), v }))] }))];
+  series.forEach((s) => s.vals.forEach((p, i) => { if (p.x === undefined) p.x = String(labels[i]); }));
+  const when = (p, goal) => { const i = p.vals.findIndex((v) => v >= goal); return i < 0 ? `после ${years[years.length - 1]}` : `в ${years[i]}`; };
+  const mln = (v) => fmt(Math.round(v / 1e6)) + ' млн';
+  $('#view').innerHTML = `<div class="top"><h1>Прогноз</h1></div>
+  <div class="plain up">Если всё пойдёт как последние 12 месяцев, к концу ${y0 + 1} года капитал будет около <b>${mln(proj[1].vals[1])}</b>, а через 5 лет — около <b>${mln(proj[1].vals[5])}</b>.</div>
+  <div class="kpis"><div class="kpi"><div class="l">Капитал сейчас</div><div class="v">${mln(now)}</div><div class="n muted">сверка ${last.d.split('-').reverse().join('.')}</div></div>
+    <div class="kpi"><div class="l">Растёт за год</div><div class="v">+${mln(G)}</div><div class="n muted">по сверкам за последние 12 месяцев</div></div>
+    <div class="kpi accent"><div class="l">Семья откладывает в месяц</div><div class="v">${tg((inc - exp) / 12)}</div><div class="n">заработали ${tg(inc / 12)} · потратили ${tg(exp / 12)} в среднем</div></div></div>
+  <div class="card"><h2>Капитал: было и что будет</h2><div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('')}</div>${lineChart(series, { labels })}</div>
+  <div class="card"><h2>По годам</h2><div class="tw"><table class="fct"><thead><tr><th>На конец года</th>${proj.map((p) => `<th style="color:${p.color}">${p.name}</th>`).join('')}</tr></thead><tbody>
+    ${years.map((y, i) => `<tr><td>${y}</td>${proj.map((p) => `<td>${mln(p.vals[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p style="margin:12px 0 0">1,5 миллиарда — ${when(proj[1], 1.5e9)} (осторожно — ${when(proj[0], 1.5e9)}), 2 миллиарда — ${when(proj[1], 2e9)} (осторожно — ${when(proj[0], 2e9)}).</p></div>
+  <p class="note">Как считается: берётся, насколько капитал вырос за последние 12 месяцев по листу «Капитал», и этот рост повторяется каждый год. «Осторожно» — рост на 30% меньше. «Если рост ускорится» — прирост каждый год на 10% больше прошлого. В рост капитала входят не только отложенные деньги, но и подорожание квартир, акций и товара, поэтому он больше, чем «семья откладывает». Это ориентир, а не обещание.</p>`;
 }
 
 /* ---------- Таблицы «как раньше» ---------- */

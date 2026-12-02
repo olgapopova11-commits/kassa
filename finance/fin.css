@@ -255,3 +255,5 @@ input[type=text],input[type=number],input[type=email],input[type=password],input
 input,select,textarea{background:#1c1c27;color:var(--fg);border-color:#383844}
 .card,.bk,.kpi{box-shadow:0 1px 2px rgba(0,0,0,.3)}
 }
+
+.fct{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.fct th,.fct td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line)}.fct th:first-child,.fct td:first-child{text-align:left}
