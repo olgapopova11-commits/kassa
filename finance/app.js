@@ -108,7 +108,7 @@ const ICON = {
 ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
 ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], ['story', 'Наша история'], ['fc', 'Прогноз'], ['aw', 'Награды'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
+const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], ['story', 'Наша история'], ['fc', 'Прогноз'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function oldOpen() { if (S.oldOpen === undefined) { try { S.oldOpen = localStorage.getItem('fin-old') === '1'; } catch (e) { S.oldOpen = false; } } return S.oldOpen || S.tab.startsWith('t-'); }
 function render() {
@@ -217,7 +217,6 @@ async function viewRec() {
     <p style="margin:0 0 6px">Разница — это операции, которых нет в журнале. Где искать:</p>
     <ul style="margin:0;padding-left:20px;line-height:1.6"><li>наличные, которые потратили или получили и не записали — допишите через «+»;</li><li>счёт, по которому не загружена свежая выписка (в списке выше он отмечен красным);</li><li>перевод между своими счетами, записанный только с одной стороны.</li></ul>
     <p class="note" style="margin-bottom:0">Порядок раз в месяц: загрузить все выписки → посчитать наличные здесь → посмотреть разницу. Если не можете найти — напишите в чат, я проверю по выпискам.</p></div>`;
-  if (ok && !S.recConf) { S.recConf = true; confetti(); }
   $('#cashsave').onclick = async () => {
     const ch = [...document.querySelectorAll('[data-cash]')].filter((i) => i.value.trim()).map((i) => ({ account: i.dataset.cash, value: F.parseAmount(i.value) }));
     if (!ch.length) return toast('Введите хотя бы одну сумму');
@@ -711,7 +710,6 @@ async function viewAwards() {
   $('#view').innerHTML = `<div class="top"><h1>Награды</h1><span class="muted">получено ${got} из ${aw.length}</span></div>
   <div class="awards">${aw.map((a) => `<div class="aw ${a.ok ? 'ok' : ''}"><div class="aw-e">${a.e}</div><b>${a.n}</b><span>${a.t}</span>${!a.ok && a.pr ? `<div class="aw-p"><i style="width:${Math.round(a.pr * 100)}%"></i></div>` : ''}</div>`).join('')}</div>
   <p class="note">Награды считаются сами по журналу и сверкам капитала. Серые — ещё впереди.</p>`;
-  if (!S.awConf) { S.awConf = true; confetti(); }
 }
 
 /* свобода: сколько расходов семьи покрывают квартиры и проценты, + живые факты периода */
