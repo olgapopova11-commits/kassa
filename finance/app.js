@@ -368,24 +368,30 @@ function arc(cx, cy, r0, r1, a0, a1) {
   const [x0, y0] = p(r1, a0), [x1, y1] = p(r1, a1), [x2, y2] = p(r0, a1), [x3, y3] = p(r0, a0);
   return `M${x0},${y0}A${r1},${r1} 0 ${big} 1 ${x1},${y1}L${x2},${y2}A${r0},${r0} 0 ${big} 0 ${x3},${y3}Z`;
 }
-function catsFor(A, y, m, mode) {
+function catsFor(A, y, m, mode, m0 = m) {
   // статьи выбранного режима за месяц: для расходов берём только минусы, для доходов — плюсы
   let [, secs, sign] = MODES[mode]; if (mode === 'biz' && y < 2026) secs = ['БизнесАрхив', 'Астана']; const out = new Map();
-  for (const sec of secs) { const L = (A[y] || {})[sec] || {}; for (const ln in L) { const v = L[ln][m] * sign; if (v > 0) out.set(ln, (out.get(ln) || 0) + v); } }
+  for (const sec of secs) { const L = (A[y] || {})[sec] || {}; for (const ln in L) { let v = 0; for (let k = m0; k <= m; k++) v += (L[ln][k] || 0); v *= sign; if (v > 0) out.set(ln, (out.get(ln) || 0) + v); } }
   return [...out].map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v);
+}
+function period(y, m, lastY, lastM) {
+  const isY = S.per === 'y'; const mEnd = isY ? (y === lastY ? lastM : 12) : m; const m0 = isY ? 1 : m;
+  const label = isY ? (mEnd === 12 ? `${y} год` : `${y}: январь – ${MONF[mEnd - 1]}`) : `${MONF[m - 1]} ${y}`;
+  const short = isY ? `за ${y}` : `за ${MONF[m - 1]}`;
+  return { isY, m0, mEnd, label, short };
 }
 function yearMonthPicker(A, y, m, lastY, lastM, years, hist, inner) {
   const maxH = Math.max(1, ...hist.map((h) => Math.abs(h.v)));
-  const bars = hist.map((h) => `<button class="mb ${h.m === m ? 'on' : ''}" data-ym="${h.y}-${h.m}" title="${MONF[h.m - 1]} ${h.y}: ${tg(h.v)}"><span class="mb-b"><i style="height:${Math.max(3, Math.abs(h.v) / maxH * 100)}%;${h.v < 0 ? 'background:#f3a5a5' : ''}"></i></span><span class="mb-l">${MON[h.m - 1]}</span></button>`).join('');
+  const bars = hist.map((h) => `<button class="mb ${S.per !== 'y' && h.m === m ? 'on' : ''}" data-ym="${h.y}-${h.m}" title="${MONF[h.m - 1]} ${h.y}: ${tg(h.v)}"><span class="mb-b"><i style="height:${Math.max(3, Math.abs(h.v) / maxH * 100)}%;${h.v < 0 ? 'background:#f3a5a5' : ''}"></i></span><span class="mb-l">${MON[h.m - 1]}</span></button>`).join('');
   return `<div class="card picker"><div class="yrs">${years.map((yy) => `<button data-y="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div><div class="pk-main">
-    <div class="mnav"><button id="mp">←</button><b>${MONF[m - 1][0].toUpperCase() + MONF[m - 1].slice(1)} ${y}</b><button id="mn" ${y === lastY && m === lastM ? 'disabled' : ''}>→</button></div>
-    ${inner}<div class="mbars">${bars}</div></div></div>`;
+    <div class="mnav"><button id="mp">←</button><b>${S.per === 'y' ? cap(period(y, m, lastY, lastM).label) : MONF[m - 1][0].toUpperCase() + MONF[m - 1].slice(1) + ' ' + y}</b><button id="mn" ${y === lastY && m === lastM && S.per !== 'y' ? 'disabled' : ''}>→</button></div>
+    ${inner}<div class="mbars">${bars}</div><p class="note" style="text-align:center;margin:6px 0 0">${S.per === 'y' ? 'Показан весь год. Нажмите на месяц внизу, чтобы смотреть один месяц.' : 'Нажмите на год слева, чтобы смотреть весь год.'}</p></div></div>`;
 }
 function bindPicker(y, m, lastY, lastM, redraw) {
-  document.querySelectorAll('[data-y]').forEach((b) => b.onclick = () => { const yy = +b.dataset.y; S.year = yy; S.month = yy === lastY ? Math.min(m, lastM) : m; redraw(); });
-  document.querySelectorAll('[data-ym]').forEach((b) => b.onclick = () => { const [yy, mm] = b.dataset.ym.split('-').map(Number); S.year = yy; S.month = mm; redraw(); });
-  $('#mp').onclick = () => { m--; if (!m) { m = 12; y--; } S.year = y; S.month = m; redraw(); };
-  $('#mn').onclick = () => { m++; if (m > 12) { m = 1; y++; } S.year = y; S.month = m; redraw(); };
+  document.querySelectorAll('[data-y]').forEach((b) => b.onclick = () => { const yy = +b.dataset.y; S.year = yy; S.per = 'y'; S.month = yy === lastY ? Math.min(m, lastM) : m; redraw(); });
+  document.querySelectorAll('[data-ym]').forEach((b) => b.onclick = () => { const [yy, mm] = b.dataset.ym.split('-').map(Number); S.year = yy; S.month = mm; S.per = 'm'; redraw(); });
+  $('#mp').onclick = () => { S.per = 'm'; m--; if (!m) { m = 12; y--; } S.year = y; S.month = m; redraw(); };
+  $('#mn').onclick = () => { S.per = 'm'; m++; if (m > 12) { m = 1; y++; } S.year = y; S.month = m; redraw(); };
 }
 function donutSvg(items, total) {
   let a0 = 0; const gap = items.length > 1 ? 0.025 : 0;
@@ -423,7 +429,6 @@ async function viewHome() {
   const head = `<div class="top"><h1>Обзор</h1></div><div class="seg"><button data-view="fam" class="${S.view === 'fam' ? 'on' : ''}">Семья</button><button data-view="biz" class="${S.view === 'biz' ? 'on' : ''}">Бизнес</button></div>`;
   if (S.view === 'fam') homeFamily(A, y, m, lastY, lastM, years, head); else homeBusiness(A, y, m, lastY, lastM, years, head);
   document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => { S.view = b.dataset.view; viewHome(); });
-  document.querySelectorAll('[data-bper]').forEach((b) => b.onclick = () => { S.bper = b.dataset.bper; viewHome(); });
   bindPicker(y, m, lastY, lastM, viewHome);
 }
 
@@ -431,31 +436,33 @@ const INC = [['Бизнес Алматы', ['Бизнес']], ['Астана, в
 function homeFamily(A, y, m, lastY, lastM, years, head) {
   const earned = (yy, mm) => totSum(A, yy, TOTALS[0][1], mm, mm), spent = (yy, mm) => -totSum(A, yy, TOTALS[1][1], mm, mm);
   const hist = []; for (let mm = 1; mm <= (y === lastY ? lastM : 12); mm++) hist.push({ y, m: mm, v: earned(y, mm) - spent(y, mm) });
-  const inc = earned(y, m), exp = spent(y, m), net = inc - exp;
-  let incY = 0, expY = 0, incP = 0, expP = 0; for (let mm = 1; mm <= m; mm++) { incY += earned(y, mm); expY += spent(y, mm); incP += earned(y - 1, mm); expP += spent(y - 1, mm); }
-  const cats = catsFor(A, y, m, 'fam'); const total = cats.reduce((a, c) => a + c.v, 0);
+  const P = period(y, m, lastY, lastM); const ME = P.mEnd;
+  let inc = 0, exp = 0; for (let mm = P.m0; mm <= ME; mm++) { inc += earned(y, mm); exp += spent(y, mm); } const net = inc - exp;
+  let incY = 0, expY = 0, incP = 0, expP = 0; for (let mm = 1; mm <= ME; mm++) { incY += earned(y, mm); expY += spent(y, mm); incP += earned(y - 1, mm); expP += spent(y - 1, mm); }
+  const cats = catsFor(A, y, ME, 'fam', P.m0); const total = cats.reduce((a, c) => a + c.v, 0);
+  const cmpMap = P.isY ? new Map(catsFor(A, y - 1, ME, 'fam', 1).map((c) => [c.n, c.v])) : avg6(A, y, m, 'fam');
   const top = cats.slice(0, 8); const rest = cats.slice(8).reduce((a, c) => a + c.v, 0); if (rest > 0) top.push({ n: 'Остальное', v: rest });
-  const incParts = INC.map(([n, secs]) => ({ n, v: totSum(A, y, secs, m, m), ytd: totSum(A, y, secs, 1, m) }));
+  const incParts = INC.map(([n, secs]) => ({ n, v: totSum(A, y, secs, m, m), ytd: totSum(A, y, secs, 1, ME) }));
   const maxI = Math.max(1, ...incParts.map((p) => Math.abs(p.ytd)));
   // прирост капитала нарастающим итогом: этот год и прошлый
   const cum = (yy) => { let c = 0; const out = []; for (let mm = 1; mm <= 12; mm++) { if (yy === lastY && mm > lastM) { out.push({ x: MON[mm - 1], v: null }); continue; } c += earned(yy, mm) - spent(yy, mm); out.push({ x: MON[mm - 1], v: c }); } return out; };
   const B = S.balances; const money = B ? B.filter((r) => r.kind !== 'ip' && !/не в остатках/i.test(r.grp)).reduce((a, r) => a + +r.value, 0) : null;
   const dp = (a, b) => { const p = pct(Math.abs(a), Math.abs(b)); return p === null ? '' : `${p > 0 ? '+' : '−'}${Math.abs(p)}% к ${y - 1}`; };
   $('#view').innerHTML = head + `
-  <div class="plain ${net >= 0 ? 'up' : 'down'}">В ${['январе','феврале','марте','апреле','мае','июне','июле','августе','сентябре','октябре','ноябре','декабре'][m - 1]} пришло <b>${tg(inc)}</b>, на семью потратили <b>${tg(exp)}</b>. ${net >= 0 ? `Осталось <b>${tg(net)}</b> — это плюс к капиталу.` : `Ушли в минус на <b>${tg(-net)}</b>.`}${inc < 0 ? ' Доход отрицательный, потому что в этом месяце бизнес потратил на закуп больше, чем принёс.' : ''}</div>
+  <div class="plain ${net >= 0 ? 'up' : 'down'}">${P.isY ? (ME === 12 ? `За ${y} год` : `За ${y} год (январь – ${MONF[ME - 1]})`) : 'В ' + ['январе','феврале','марте','апреле','мае','июне','июле','августе','сентябре','октябре','ноябре','декабре'][m - 1]} пришло <b>${tg(inc)}</b>, на семью потратили <b>${tg(exp)}</b>. ${net >= 0 ? `Осталось <b>${tg(net)}</b> — это плюс к капиталу.` : `Ушли в минус на <b>${tg(-net)}</b>.`}${inc < 0 ? ' Доход отрицательный, потому что в этом месяце бизнес потратил на закуп больше, чем принёс.' : ''}</div>
   <div class="kpis">
-    <div class="kpi"><div class="l">Доходы семьи · ${MONF[m - 1]}</div><div class="v">${tg(inc)}</div><div class="n muted">с начала года ${tg(incY)} · <span class="${incY >= incP ? 'good' : 'bad'}">${dp(incY, incP)}</span></div></div>
-    <div class="kpi"><div class="l">Расходы семьи · ${MONF[m - 1]}</div><div class="v">${tg(exp)}</div><div class="n muted">с начала года ${tg(expY)} · <span class="${expY <= expP ? 'good' : 'bad'}">${dp(expY, expP)}</span></div></div>
-    <div class="kpi accent"><div class="l">Прирост капитала · ${MONF[m - 1]}</div><div class="v">${net >= 0 ? '+' : ''}${tg(net)}</div><div class="n">с начала года ${incY - expY >= 0 ? '+' : ''}${tg(incY - expY)}${incY ? ` · откладываем ${Math.round((incY - expY) / incY * 100)}%` : ''}</div></div>
+    <div class="kpi"><div class="l">Доходы семьи · ${P.isY ? y : MONF[m - 1]}</div><div class="v">${tg(inc)}</div><div class="n muted">${P.isY ? '' : `с начала года ${tg(incY)} · `}<span class="${incY >= incP ? 'good' : 'bad'}">${dp(incY, incP)}</span></div></div>
+    <div class="kpi"><div class="l">Расходы семьи · ${P.isY ? y : MONF[m - 1]}</div><div class="v">${tg(exp)}</div><div class="n muted">${P.isY ? '' : `с начала года ${tg(expY)} · `}<span class="${expY <= expP ? 'good' : 'bad'}">${dp(expY, expP)}</span></div></div>
+    <div class="kpi accent"><div class="l">Прирост капитала · ${P.isY ? y : MONF[m - 1]}</div><div class="v">${net >= 0 ? '+' : ''}${tg(net)}</div><div class="n">${P.isY ? '' : `с начала года ${incY - expY >= 0 ? '+' : ''}${tg(incY - expY)}`}${incY ? ` · откладываем ${Math.round((incY - expY) / incY * 100)}%` : ''}</div></div>
     ${money !== null ? `<div class="kpi"><div class="l">Деньги сейчас</div><div class="v">${tg(money)}</div><div class="n muted">по всем счетам</div></div>` : ''}
   </div>
   <div class="grid2">
-    ${yearMonthPicker(A, y, m, lastY, lastM, years, hist.map((h) => h), `<div class="donut">${donutSvg(top, total)}<div class="donut-c"><div class="muted" style="font-size:12px">расходы за ${MONF[m - 1]}</div><div class="donut-v">${tg(total)}</div></div></div><p class="note" style="text-align:center;margin:0">Столбики внизу — сколько осталось в каждом месяце</p>`)}
-    <div class="card"><h2>На что ушло</h2>${catRows(top, total, avg6(A, y, m, 'fam'), -1) || '<div class="muted">Нет данных</div>'}</div>
+    ${yearMonthPicker(A, y, m, lastY, lastM, years, hist.map((h) => h), `<div class="donut">${donutSvg(top, total)}<div class="donut-c"><div class="muted" style="font-size:12px">расходы ${P.short}</div><div class="donut-v">${tg(total)}</div></div></div><p class="note" style="text-align:center;margin:0">Столбики внизу — сколько осталось в каждом месяце</p>`)}
+    <div class="card"><h2>На что ушло ${P.short}</h2><p class="note" style="margin-top:-6px">${P.isY ? `Сравнение — с тем же периодом ${y - 1} года` : 'Сравнение — со средним за 6 месяцев'}</p>${catRows(top, total, cmpMap, -1) || '<div class="muted">Нет данных</div>'}</div>
   </div>
   <div class="grid2">
-    <div class="card"><h2>Откуда доходы</h2><p class="note" style="margin-top:-6px">С начала ${y} года; за ${MONF[m - 1]} — серым</p>
-      <div class="inc">${incParts.map((p, i) => `<div class="inc-r"><div class="inc-h"><span><i style="background:${PAL[i]}"></i>${p.n}</span><b>${tg(p.ytd)}</b></div><div class="inc-b"><i style="width:${Math.max(0, p.ytd) / maxI * 100}%;background:${PAL[i]}"></i></div><div class="muted" style="font-size:12px">за ${MON[m - 1]}: ${tg(p.v)}</div></div>`).join('')}</div></div>
+    <div class="card"><h2>Откуда доходы</h2><p class="note" style="margin-top:-6px">${P.isY ? `За ${y} год` : `С начала ${y} года; за ${MONF[m - 1]} — серым`}</p>
+      <div class="inc">${incParts.map((p, i) => `<div class="inc-r"><div class="inc-h"><span><i style="background:${PAL[i]}"></i>${p.n}</span><b>${tg(p.ytd)}</b></div><div class="inc-b"><i style="width:${Math.max(0, p.ytd) / maxI * 100}%;background:${PAL[i]}"></i></div>${P.isY ? '' : `<div class="muted" style="font-size:12px">за ${MON[m - 1]}: ${tg(p.v)}</div>`}</div>`).join('')}</div></div>
     <div class="card"><h2>Как растёт капитал</h2><p class="note" style="margin-top:-6px">Сколько отложили нарастающим итогом с января: доходы минус расходы семьи</p>
       <div class="legend"><span><i style="background:#6c5ce7"></i>${y}</span><span><i style="background:#c3c5d4"></i>${y - 1}</span></div>
       ${lineChart([{ name: String(y - 1), color: '#c3c5d4', vals: cum(y - 1), w: 2, dots: false }, { name: String(y), color: '#6c5ce7', vals: cum(y) }], { labels: MON, slots: 12 })}</div>
@@ -468,16 +475,17 @@ function homeBusiness(A, y, m, lastY, lastM, years, head) {
   const rev = (yy, mm) => ((L(yy)['Выручка'] || [])[mm] || 0);
   const profit = (yy, mm) => secSum(A, yy, BS(yy), mm, mm) + secSum(A, yy, 'Астана', mm, mm);
   const hist = []; for (let mm = 1; mm <= (y === lastY ? lastM : 12); mm++) hist.push({ y, m: mm, v: profit(y, mm) });
-  let rY = 0, pY = 0, rP = 0, pP = 0; for (let mm = 1; mm <= m; mm++) { rY += rev(y, mm); pY += profit(y, mm); rP += rev(y - 1, mm); pP += profit(y - 1, mm); }
-  const r = rev(y, m), p = profit(y, m), mg = r ? p / r * 100 : null, mgY = rY ? pY / rY * 100 : null, mgP = rP ? pP / rP * 100 : null;
+  const P = period(y, m, lastY, lastM); const ME = P.mEnd;
+  let rY = 0, pY = 0, rP = 0, pP = 0; for (let mm = 1; mm <= ME; mm++) { rY += rev(y, mm); pY += profit(y, mm); rP += rev(y - 1, mm); pP += profit(y - 1, mm); }
+  let r = 0, p = 0; for (let mm = P.m0; mm <= ME; mm++) { r += rev(y, mm); p += profit(y, mm); }
+  const _unused = 0, mg = r ? p / r * 100 : null, mgY = rY ? pY / rY * 100 : null, mgP = rP ? pP / rP * 100 : null;
   // расходы бизнеса с начала года по статьям, в % от выручки
-  S.bper ||= 'm'; const per = S.bper; const m1 = per === 'm' ? m : 1;
-  const exp = new Map(); for (const [ln, arr] of Object.entries(L(y))) { if (ln === 'Выручка') continue; let t = 0; for (let mm = m1; mm <= m; mm++) t += arr[mm]; if (t < 0) exp.set(ln, -t); }
-  const expYtd = new Map(); for (const [ln, arr] of Object.entries(L(y))) { if (ln === 'Выручка') continue; let t = 0; for (let mm = 1; mm <= m; mm++) t += arr[mm]; if (t < 0) expYtd.set(ln, -t); }
+  const astY = secSum(A, y, 'Астана', 1, ME);
+  const exp = new Map(); for (const [ln, arr] of Object.entries(L(y))) { if (ln === 'Выручка') continue; let t = 0; for (let mm = P.m0; mm <= ME; mm++) t += arr[mm] || 0; if (t < 0) exp.set(ln, -t); }
+  const expYtd = new Map(); for (const [ln, arr] of Object.entries(L(y))) { if (ln === 'Выручка') continue; let t = 0; for (let mm = 1; mm <= ME; mm++) t += arr[mm] || 0; if (t < 0) expYtd.set(ln, -t); }
   const expList = [...exp].map(([n, v]) => ({ n, v })).sort((a, b) => b.v - a.v); const expTot = [...expYtd.values()].reduce((a, v) => a + v, 0);
-  const revP = per === 'm' ? r : rY, profP = per === 'm' ? p - secSum(A, y, 'Астана', m, m) : pY - astY;
-  const expMon = catsFor(A, y, m, 'biz').filter((c) => c.n !== 'Выручка'); const expMonTot = expMon.reduce((a, c) => a + c.v, 0);
-  const astY = secSum(A, y, 'Астана', 1, m);
+  const revP = r, profP = p - secSum(A, y, 'Астана', P.m0, ME);
+  const expMon = catsFor(A, y, ME, 'biz', P.m0).filter((c) => c.n !== 'Выручка'); const expMonTot = expMon.reduce((a, c) => a + c.v, 0);
   const months = []; for (let mm = 1; mm <= 12; mm++) months.push(mm);
   const mgSeries = (yy) => months.map((mm) => ({ x: MON[mm - 1], v: (yy === lastY && mm > lastM) || !rev(yy, mm) ? null : profit(yy, mm) / rev(yy, mm) * 100 }));
   // столбики: выручка и прибыль по месяцам
@@ -490,14 +498,14 @@ function homeBusiness(A, y, m, lastY, lastM, years, head) {
   const expColors = new Map([...expYtd].sort((a, b) => b[1] - a[1]).map(([n], i) => [n, PAL[i % PAL.length]]));
   $('#view').innerHTML = head + `
   <div class="kpis">
-    <div class="kpi"><div class="l">Выручка · ${MONF[m - 1]}</div><div class="v">${tg(r)}</div><div class="n muted">с начала года ${tg(rY)}${rP ? ` · <span class="${rY >= rP ? 'good' : 'bad'}">${pct(rY, rP) > 0 ? '+' : '−'}${Math.abs(pct(rY, rP))}% к ${y - 1}</span>` : ''}</div></div>
-    <div class="kpi"><div class="l">Расходы бизнеса · ${MONF[m - 1]}</div><div class="v">${tg(expMonTot)}</div><div class="n muted">с начала года ${tg(expTot)}</div></div>
-    <div class="kpi accent"><div class="l">Осталось денег · ${MONF[m - 1]}</div><div class="v">${tg(p)}</div><div class="n">с начала года ${tg(pY)} · вкл. Астану ${tg(astY)}</div></div>
+    <div class="kpi"><div class="l">Выручка · ${P.isY ? y : MONF[m - 1]}</div><div class="v">${tg(r)}</div><div class="n muted">${P.isY ? '' : `с начала года ${tg(rY)}`}${rP ? ` · <span class="${rY >= rP ? 'good' : 'bad'}">${pct(rY, rP) > 0 ? '+' : '−'}${Math.abs(pct(rY, rP))}% к ${y - 1}</span>` : ''}</div></div>
+    <div class="kpi"><div class="l">Расходы бизнеса · ${P.isY ? y : MONF[m - 1]}</div><div class="v">${tg(expMonTot)}</div><div class="n muted">${P.isY ? (r ? Math.round(expMonTot / r * 100) + '% от выручки' : '') : `с начала года ${tg(expTot)}`}</div></div>
+    <div class="kpi accent"><div class="l">Осталось денег · ${P.isY ? y : MONF[m - 1]}</div><div class="v">${tg(p)}</div><div class="n">${P.isY ? `вкл. Астану ${tg(astY)}` : `с начала года ${tg(pY)} · вкл. Астану ${tg(astY)}`}</div></div>
   </div>
   <div class="grid2">
-    ${yearMonthPicker(A, y, m, lastY, lastM, years, hist, `<div class="donut">${donutSvg(expMon.slice(0, 9).map((c) => ({ ...c, c: expColors.get(c.n) })), expMonTot)}<div class="donut-c"><div class="muted" style="font-size:12px">расходы бизнеса за ${MONF[m - 1]}</div><div class="donut-v">${tg(expMonTot)}</div>${r ? `<div class="muted" style="font-size:12px">${Math.round(expMonTot / r * 100)}% от выручки</div>` : ''}</div></div><p class="note" style="text-align:center;margin:0">Столбики внизу — сколько денег осталось по месяцам</p>`)}
-    <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Куда уходит выручка</h2><div class="seg sm" style="min-width:0"><button data-bper="m" class="${per === 'm' ? 'on' : ''}">${MONF[m - 1]}</button><button data-bper="y" class="${per === 'y' ? 'on' : ''}">с начала года</button></div></div>
-      <p class="note" style="margin:0 0 10px">${per === 'm' ? `Выручка за ${MONF[m - 1]}` : `Выручка с января по ${MONF[m - 1]}`}: <b>${tg(revP)}</b>. Проценты — доля от неё.</p>
+    ${yearMonthPicker(A, y, m, lastY, lastM, years, hist, `<div class="donut">${donutSvg(expMon.slice(0, 9).map((c) => ({ ...c, c: expColors.get(c.n) })), expMonTot)}<div class="donut-c"><div class="muted" style="font-size:12px">расходы бизнеса ${P.short}</div><div class="donut-v">${tg(expMonTot)}</div>${r ? `<div class="muted" style="font-size:12px">${Math.round(expMonTot / r * 100)}% от выручки</div>` : ''}</div></div><p class="note" style="text-align:center;margin:0">Столбики внизу — сколько денег осталось по месяцам</p>`)}
+    <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Куда уходит выручка ${P.short}</h2></div>
+      <p class="note" style="margin:0 0 10px">Выручка ${P.short}: <b>${tg(revP)}</b>. Проценты — доля от неё.</p>
       ${expList.map((e) => `<div class="inc-r"><div class="inc-h"><span><i style="background:${expColors.get(e.n)}"></i>${esc(e.n)}</span><b>${tg(e.v)} · ${revP ? Math.round(e.v / revP * 100) : 0}%</b></div><div class="inc-b"><i style="width:${revP ? Math.min(100, e.v / revP * 100) : 0}%;background:${expColors.get(e.n)}"></i></div></div>`).join('') || '<div class="muted">Расходов нет</div>'}
       <div class="inc-r"><div class="inc-h"><span><i style="background:${profP >= 0 ? '#16a085' : '#eb4d4b'}"></i><b>${profP >= 0 ? 'Остаётся денег' : 'Потратили больше, чем пришло'}</b></span><b class="${profP >= 0 ? 'good' : 'bad'}">${tg(profP)} · ${revP ? Math.round(profP / revP * 100) : 0}%</b></div><div class="inc-b"><i style="width:${revP ? Math.min(100, Math.abs(profP) / revP * 100) : 0}%;background:${profP >= 0 ? '#16a085' : '#eb4d4b'}"></i></div></div></div>
   </div>
