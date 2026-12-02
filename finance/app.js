@@ -148,7 +148,7 @@ async function viewAirbnb() {
   const tot = { value: flats.reduce((a, f) => a + f.value, 0), r3: flats.reduce((a, f) => a + f.r3, 0), grossY: flats.reduce((a, f) => a + f.grossY, 0) };
   const lm = ((last - 1) % 12);
   const card = (f) => { const need = f.grossY / 12, pc = need ? f.r3 / need * 100 : 0, ok = pc >= 100; const mx = Math.max(need, ...f.hist.map((h) => h.v), 1);
-    return `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Квартира ${f.n}</h2><span class="chip ${ok ? 'ok' : ''}" style="${ok ? '' : 'background:#fde8e8;color:var(--bad)'}">${f.r3 ? `сейчас ${f.yield.toFixed(1)}% годовых` : 'пока не сдаётся'}</span></div>
+    return `<div class="card"><div class="row" style="justify-content:space-between"><div class="row" style="gap:10px">${houseSvg(f.n, pc, f.r3 > 0)}<h2 style="margin:0">Квартира ${f.n}</h2></div><span class="chip ${ok ? 'ok' : ''}" style="${ok ? '' : 'background:#fde8e8;color:var(--bad)'}">${f.r3 ? `сейчас ${f.yield.toFixed(1)}% годовых` : 'пока не сдаётся'}</span></div>
       <div class="muted" style="font-size:12px;margin:2px 0 10px">стоимость ${tg(f.value)}</div>
       <div class="air3"><div><span>в месяц</span><b>${tg(need)}</b></div><div><span>в неделю</span><b>${tg(f.grossY / 52)}</b></div><div><span>в сутки</span><b>${tg(f.grossY / 365)}</b></div></div>
       <div class="inc-h" style="margin-top:12px"><span>Факт, среднее за 3 мес</span><b>${tg(f.r3)} · ${Math.round(pc)}% от нужного</b></div>
@@ -162,6 +162,7 @@ async function viewAirbnb() {
     <div class="kpi"><div class="l">Фактическая доходность</div><div class="v">${tot.value ? (tot.r3 * (1 - ratio) * 12 / tot.value * 100).toFixed(1) : 0}%</div><div class="n muted">годовых после расходов, на ${tg(tot.value)} вложений</div></div>
     <div class="kpi"><div class="l">Расходы на квартиры</div><div class="v">${Math.round(ratio * 100)}%</div><div class="n muted">от аренды: уборка, стирка, комиссии — за 12 мес</div></div>
   </div>
+  <p class="note" style="margin:-4px 2px 12px">Домик закрашен настолько, насколько квартира выполняет цель: зелёный — цель выполнена, оранжевый — близко, красный — далеко.</p>
   <div class="grid2">${flats.map(card).join('')}</div>
   <p class="note">Как считается: прибыль ${T}% в год = ${T}% от стоимости квартиры с листа «Капитал». К ней прибавлены расходы (${Math.round(ratio * 100)}% от аренды, поровну на все квартиры — в журнале уборка не разбита по квартирам). «В сутки» — если квартира занята каждый день. Столбики — аренда по месяцам за год, линия — нужный уровень; последний месяц в данных — ${MONF[lm]}.</p>`;
   document.querySelectorAll('[data-airt]').forEach((b) => b.onclick = () => { S.airT = +b.dataset.airt; viewAirbnb(); });
@@ -245,6 +246,7 @@ async function viewStory() {
   <div class="story">${pts.slice().reverse().map((p) => { const [t, txt] = STORY[p.y]; const k = p.first ? p.last / p.first : null;
     return `<div class="card st"><div class="st-y">${p.y}</div><div><h2 style="margin:0 0 4px">${t}</h2>
       <div class="st-k"><span>было <b>${fmt(p.first / 1e6, 0)} млн</b></span><span>стало <b>${fmt(p.last / 1e6, 0)} млн</b></span>${k ? `<span class="good">+${fmt((p.last - p.first) / 1e6, 0)} млн</span>` : ''}</div>
+      <div class="st-bar" title="капитал на конец года"><i style="width:${(p.last / pts[pts.length - 1].last * 100).toFixed(1)}%"></i><u style="width:${(p.first / pts[pts.length - 1].last * 100).toFixed(1)}%"></u></div>
       <p style="margin:8px 0 0;line-height:1.55">${txt}</p></div></div>`; }).join('')}</div>
   <p class="note">Написано по финке «Кудренко семейный бюджет», архиву магазинов и листу «Капитал». Суммы округлены.</p>`;
 }
@@ -649,6 +651,31 @@ function catRowsCmp(items, total, prev) {
 }
 
 
+
+/* 100 тенге выручки: каждая клетка — 1 тенге */
+function hundred(expList, rev, left) {
+  if (!(rev > 0)) return '';
+  const parts = expList.slice(0, 6).map((e, i) => ({ n: e.n, v: e.v, c: PAL[i % PAL.length] })); const rest = expList.slice(6).reduce((a, e) => a + e.v, 0); if (rest > 0) parts.push({ n: 'Остальное', v: rest, c: '#a4b0be' });
+  if (left > 0) parts.push({ n: 'Осталось вам', v: left, c: '#e9b824', keep: true });
+  const tot = parts.reduce((a, x) => a + x.v, 0); if (!(tot > 0)) return '';
+  // наибольшие остатки, чтобы в сумме было ровно 100 клеток
+  const raw = parts.map((x) => x.v / tot * 100); const fl = raw.map(Math.floor); let need = 100 - fl.reduce((a, b) => a + b, 0);
+  raw.map((r, i) => [r - fl[i], i]).sort((a, b) => b[0] - a[0]).slice(0, need).forEach(([, i]) => fl[i]++);
+  const cells = []; parts.forEach((x, i) => { for (let k = 0; k < fl[i]; k++) cells.push(x); });
+  return `<div class="card"><div class="rv-h"><h2>Из каждых 100 тенге выручки</h2><span class="muted">одна клетка — один тенге</span></div>
+    <div class="hund-w"><div class="hund">${cells.map((x) => `<i style="background:${x.c}" title="${esc(x.n)}"></i>`).join('')}</div>
+    <div class="hund-l">${parts.map((x, i) => fl[i] ? `<div class="${x.keep ? 'keep' : ''}"><i style="background:${x.c}"></i><b>${fl[i]} ₸</b><span>${esc(x.n.toLowerCase() === x.n ? cap(x.n) : x.n)}</span></div>` : '').join('')}</div></div>
+    ${left <= 0 ? '<p class="note" style="margin-bottom:0">За этот период оплатили больше, чем выручили, поэтому клетки «Осталось вам» нет.</p>' : ''}</div>`;
+}
+/* домик: заполнен настолько, насколько квартира выполняет цель */
+function houseSvg(n, pc, on) {
+  const p = Math.max(0, Math.min(100, pc)); const col = !on ? '#c3c5d4' : pc >= 100 ? '#16a085' : pc >= 70 ? '#f0932b' : '#eb4d4b'; const id = 'hs' + n;
+  const shape = 'M32 4 60 28v34a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V28z';
+  return `<svg viewBox="0 0 64 68" width="72" height="76" class="house"><defs><clipPath id="${id}"><rect x="0" y="${(66 - p / 100 * 62).toFixed(1)}" width="64" height="68"/></clipPath></defs>
+    <path d="${shape}" fill="${col}" opacity=".16"/><path d="${shape}" fill="${col}" clip-path="url(#${id})"/><path d="${shape}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>
+    <text x="32" y="48" text-anchor="middle" font-size="19" font-weight="800" fill="#fff" stroke="${col}" stroke-width="3" paint-order="stroke">${n}</text></svg>`;
+}
+
 /* ---------- Река денег: откуда пришли и куда ушли ---------- */
 const EMO = { 'Продукты': '🛒', 'Кафе': '☕', 'Дом': '🏠', 'Няня': '🧸', 'Дети': '🎒', 'Здоровье': '💊', 'Развлечения': '🎟', 'Машина': '🚗', 'Транспорт': '🚕', 'Одежда': '👗', 'Подарки': '🎁', 'Красота': '💄', 'Электроника': '📱', 'Ипотека': '🏦', 'Бизнес Алматы': '💍', 'Астана, ваша доля': '🏙', 'Квартиры': '🔑', 'Зарплата и бонусы': '💵', 'Отложили': '🌱', 'Из накоплений': '🏺', 'Остальное': '•' };
 const emo = (n) => EMO[n] ? EMO[n] + ' ' : '';
@@ -758,6 +785,7 @@ function homeBusiness(A, y, m, lastY, lastM, years, head) {
     <div class="kpi"><div class="l">Расходы бизнеса · ${P.isY ? y : MONF[m - 1]}</div><div class="v">${tg(expMonTot)}</div><div class="n muted">${P.isY ? (r ? Math.round(expMonTot / r * 100) + '% от выручки' : '') : `с начала года ${tg(expTot)}`}</div></div>
     <div class="kpi accent"><div class="l">Осталось денег · ${P.isY ? y : MONF[m - 1]}</div><div class="v">${tg(p)}</div><div class="n">${P.isY ? `вкл. Астану ${tg(astY)}` : `с начала года ${tg(pY)} · вкл. Астану ${tg(astY)}`}</div></div>
   </div>
+  ${hundred(expList, revP, profP)}
   <div class="grid2">
     ${yearMonthPicker(A, y, m, lastY, lastM, years, hist, `<div class="donut">${donutSvg(expMon.slice(0, 9).map((c) => ({ ...c, c: expColors.get(c.n) })), expMonTot)}<div class="donut-c"><div class="muted" style="font-size:12px">расходы бизнеса ${P.short}</div><div class="donut-v">${tg(expMonTot)}</div>${r ? `<div class="muted" style="font-size:12px">${Math.round(expMonTot / r * 100)}% от выручки</div>` : ''}</div></div><p class="note" style="text-align:center;margin:0">Столбики внизу — сколько денег осталось по месяцам</p>`)}
     <div class="card"><div class="row" style="justify-content:space-between;margin-bottom:6px"><h2 style="margin:0">Куда уходит выручка ${P.short}</h2></div>
