@@ -27,7 +27,7 @@ const FIXED = {
   'покупка квартиры air': ['Вложения', 'Покупка и продажа квартир'], 'склад': ['Вложения', 'Склад'], 'машина покупка': ['Прочее', 'Покупка/продажа машины'],
   'акции': ['Инвестиции', 'Акции и Форекс'], 'deep инв': ['Инвестиции', 'Deep, Адеми, Regnote, крипта'], 'адеми инв': ['Инвестиции', 'Deep, Адеми, Regnote, крипта'], 'инвеств regnote': ['Инвестиции', 'Deep, Адеми, Regnote, крипта'], 'крипта': ['Инвестиции', 'Deep, Адеми, Regnote, крипта'],
   'астана инв': ['Прочее', 'Астана инв'], 'онкоцентр инв': ['Прочее', 'Онкоцентр инв'], 'forever инв': ['Прочее', 'Forever инв'], 'лиза долг': ['Прочее', 'Лиза долг'],
-  'приложение': ['Проекты', 'Приложение'], 'футбол': ['Проекты', 'Футбол'], 'sam linkoln': ['Проекты', 'Sam Lincoln'],
+  'приложение': ['Инвестиции', 'Проект: приложение'], 'футбол': ['Инвестиции', 'Проект: футбол'], 'sam linkoln': ['Инвестиции', 'Проект: Sam Lincoln'],
   'продукты': ['Семья', 'Продукты'], 'кафе': ['Семья', 'Кафе'], 'здоровье': ['Семья', 'Здоровье'], 'дом': ['Семья', 'Дом'], 'няня': ['Семья', 'Няня'], 'луна': ['Семья', 'Луна'], 'подарки': ['Семья', 'Подарки'], 'одежда': ['Семья', 'Одежда'], 'электроника': ['Семья', 'Электроника'], 'развлечения': ['Семья', 'Развлечения'], 'красота': ['Семья', 'Красота'], 'машина': ['Семья', 'Машина'], 'транспорт': ['Семья', 'Транспорт'], 'ипотека': ['Семья', 'Ипотека'],
   'зарплата': ['Доходы семьи', 'Зарплата и бонусы'], 'бонусы': ['Доходы семьи', 'Зарплата и бонусы']
 };
@@ -42,7 +42,7 @@ function where(cat, y) {
   return ['Прочее', cat || '(без категории)'];
 }
 const SECTIONS = ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи', 'Семья', 'Проекты', 'Вложения', 'Инвестиции', 'Прочее'];
-const TOTALS = [['Заработали', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи']], ['Семья и проекты', ['Семья', 'Проекты']], ['Осталось', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи', 'Семья', 'Проекты']]];
+const TOTALS = [['Заработали', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи']], ['Расходы семьи', ['Семья']], ['Осталось', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи', 'Семья']]];
 
 /* ---------- данные ---------- */
 async function fetchAll(make) {
@@ -156,7 +156,7 @@ async function viewAnalytics() {
     <path d="${path('s')}" fill="none" stroke="#f0932b" stroke-width="2.5" stroke-linejoin="round"/>
     ${series.map((p, i) => `<g><circle cx="${X(i)}" cy="${Y(p.o)}" r="3.5" fill="${p.o >= 0 ? '#16a085' : '#eb4d4b'}"/><rect x="${X(i) - 12}" y="${pt}" width="24" height="${H - pt - pb}" fill="transparent"><title>${MONF[p.m - 1]} ${p.y}
 Заработали: ${tg(p.e)}
-Семья и проекты: ${tg(p.s)}
+Расходы семьи: ${tg(p.s)}
 Осталось: ${tg(p.o)}</title></rect>${p.m === 1 || i === 0 ? `<text x="${X(i)}" y="${H - 6}" text-anchor="middle">${MON[p.m - 1]} ${String(p.y).slice(2)}</text>` : ''}</g>`).join('')}
   </svg>`;
   // доля сбережений
@@ -173,7 +173,7 @@ async function viewAnalytics() {
     <div class="kpi"><div class="l">Самый тяжёлый месяц</div><div class="v ${worst.o < 0 ? 'bad' : ''}">${tg(worst.o)}</div><div class="n muted">${MONF[worst.m - 1]} ${worst.y}</div></div>
   </div>
   <div class="card"><h2>Два года: сколько пришло и сколько ушло</h2>
-    <div class="legend"><span><i style="background:#2e62d9"></i>Заработали</span><span><i style="background:#f0932b"></i>Семья и проекты</span><span><i style="background:#16a085;border-radius:50%"></i>Осталось</span></div>${trend}
+    <div class="legend"><span><i style="background:#2e62d9"></i>Заработали</span><span><i style="background:#f0932b"></i>Расходы семьи</span><span><i style="background:#16a085;border-radius:50%"></i>Осталось</span></div>${trend}
     <p class="note">Наведите на месяц — покажет суммы.</p></div>
   <div class="card"><h2>Что изменилось к ${y - 1} году</h2><p class="note" style="margin-top:-6px">${mName}, январь – ${MONF[m - 1]}: разница с тем же периодом прошлого года</p>
     <div class="chg">${changes.map((r) => { const up = r.d > 0; const bad = (up && sign < 0) || (!up && sign > 0); return `<div class="chg-r"><span class="chg-n">${esc(r.n)}</span><span class="chg-b"><span class="chg-l">${!up ? `<i style="width:${Math.abs(r.d) / maxD * 100}%;background:${bad ? '#eb4d4b' : '#16a085'}"></i>` : ''}</span><span class="chg-rr">${up ? `<i style="width:${Math.abs(r.d) / maxD * 100}%;background:${bad ? '#eb4d4b' : '#16a085'}"></i>` : ''}</span></span><span class="chg-v">${up ? '+' : '−'}${tg(Math.abs(r.d))}</span></div>`; }).join('') || '<div class="muted">Нет данных за прошлый год</div>'}</div></div>`;
@@ -210,7 +210,7 @@ function monthBars(vals, mEnd, sel, opts = {}) {
   return `<svg viewBox="0 0 ${w} ${h + (opts.labels ? 14 : 0)}" width="100%" preserveAspectRatio="none" style="display:block">${r}</svg>`;
 }
 const PAL = ['#f0932b', '#4a69bd', '#9b59b6', '#e84393', '#16a085', '#e1b382', '#2e86de', '#eb4d4b', '#6ab04c', '#a4b0be'];
-const MODES = { fam: ['Расходы семьи', ['Семья', 'Проекты'], -1], biz: ['Расходы бизнеса', ['Бизнес', 'Астана'], -1], inc: ['Доходы', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи'], 1] };
+const MODES = { fam: ['Расходы семьи', ['Семья'], -1], biz: ['Расходы бизнеса', ['Бизнес', 'Астана'], -1], inc: ['Доходы', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи'], 1] };
 function arc(cx, cy, r0, r1, a0, a1) {
   const p = (r, a) => [cx + r * Math.sin(a), cy - r * Math.cos(a)]; const big = a1 - a0 > Math.PI ? 1 : 0;
   const [x0, y0] = p(r1, a0), [x1, y1] = p(r1, a1), [x2, y2] = p(r0, a1), [x3, y3] = p(r0, a0);
@@ -413,7 +413,7 @@ async function viewMoney() {
 }
 
 /* ---------- Выбор категории: раздел → подкатегория ---------- */
-const GROUPS = [['Семья', '#e84393'], ['Проекты', '#9b59b6'], ['Бизнес', '#2e62d9'], ['Астана', '#4a69bd'], ['Квартиры', '#f0932b'], ['Доходы семьи', '#16a085'], ['Инвестиции', '#6c5ce7'], ['Вложения', '#e1b382'], ['Прочее', '#a4b0be']];
+const GROUPS = [['Семья', '#e84393'], ['Бизнес', '#2e62d9'], ['Астана', '#4a69bd'], ['Квартиры', '#f0932b'], ['Доходы семьи', '#16a085'], ['Инвестиции', '#6c5ce7'], ['Вложения', '#e1b382'], ['Прочее', '#a4b0be']];
 const cap = (x) => x ? x[0].toUpperCase() + x.slice(1) : x;
 async function catTree() {
   const cats = await loadCats(); const all = new Set([...Object.keys(FIXED), ...cats.map((x) => x.toLowerCase())]);
