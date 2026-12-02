@@ -1,4 +1,4 @@
-const C='fin-v20'; const FILES=['./','index.html','fin.css','app.js','parse.js','manifest.json','../supabase.js'];
+const C='fin-v21'; const FILES=['./','index.html','fin.css','app.js','parse.js','manifest.json','../supabase.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))); self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('fin-')&&x!==C&&x!=='fin-share').map(x=>caches.delete(x))))); self.clients.claim();});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);

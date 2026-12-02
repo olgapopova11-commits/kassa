@@ -518,7 +518,7 @@ async function viewMoney() {
       ${groupList(groups, total, 'c:')}<p class="note">Нажмите на строку — откроется состав. Цены квартир, ТМЗ и акций — с листа «Капитал» на ${dt(last.d)}; деньги — по счетам сейчас.</p></div>
       <div class="card"><h2>Капитал с 2020 года</h2>${chart}<p class="note">По сверкам листа «Капитал». Наведите на линию — покажет дату и сумму.</p></div></div>`;
   } else {
-    const groups = []; for (const r of B) { let g = groups.find((x) => x.name === r.grp); if (!g) { g = { name: r.grp[0] + r.grp.slice(1).toLowerCase(), key: r.grp, rows: [], sum: 0, off: r.kind === 'ip' || /не в остатках/i.test(r.grp) }; groups.push(g); } if (+r.value) g.rows.push({ n: r.account, v: +r.value, d: r.as_of, note: r.note }); g.sum += +r.value; }
+    const groups = []; for (const r of B) { let g = groups.find((x) => x.key === r.grp); if (!g) { g = { name: r.grp[0] + r.grp.slice(1).toLowerCase(), key: r.grp, rows: [], sum: 0, off: r.kind === 'ip' || /не в остатках/i.test(r.grp) }; groups.push(g); } if (+r.value) g.rows.push({ n: r.account, v: +r.value, d: r.as_of, note: r.note }); g.sum += +r.value; }
     const shown = groups.filter((g) => !g.off); const pos = shown.filter((g) => g.sum > 0).sort((a, b) => b.sum - a.sum); pos.forEach((g, i) => { g.c = PAL[i % PAL.length]; });
     const byKind = new Map(); for (const r of live) byKind.set(r.kind, (byKind.get(r.kind) || 0) + +r.value);
     const KN = { deposit: ['На депозитах', '#16a085'], card: ['На картах', '#2e62d9'], cash: ['Наличные', '#e1b382'], other: ['Прочее', '#a4b0be'] };
