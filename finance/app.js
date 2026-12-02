@@ -161,6 +161,26 @@ async function viewAirbnb() {
   document.querySelectorAll('[data-airt]').forEach((b) => b.onclick = () => { S.airT = +b.dataset.airt; viewAirbnb(); });
 }
 
+
+/* золото: граммы в заметке «gold_g:N», цена пересчитывается по сегодняшнему курсу */
+async function goldPerGram() {
+  if (S.gold && Date.now() - S.gold.t < 30 * 60e3) return S.gold.v;
+  const get = (u) => Promise.race([fetch(u).then((r) => r.json()), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]);
+  try {
+    const [g, fx] = await Promise.all([get('https://api.gold-api.com/price/XAU'), get('https://open.er-api.com/v6/latest/USD')]);
+    const v = g.price / 31.1035 * fx.rates.KZT; if (!(v > 0)) throw new Error('bad');
+    S.gold = { v, t: Date.now() }; return v;
+  } catch (e) { return null; }
+}
+async function applyGold(CAP) {
+  const items = CAP.filter((c) => /^gold_g:/.test(c.note || '')); if (!items.length) return;
+  const pg = await goldPerGram();
+  for (const c of items) {
+    const g = +c.note.slice(7); c.item = `${c.item} (${g} г)`;
+    if (pg) { const v = Math.round(g * pg); if (Math.abs(v - +c.value) >= 1) sb.from('fin_capital').update({ value: v, as_of: new Date().toISOString().slice(0, 10) }).eq('item', c.item.replace(/ \(.*\)$/, '')).then(() => {}); c.value = v; }
+  }
+}
+
 /* ---------- Таблицы «как раньше» ---------- */
 const BIZ_LINE = (k) => ['sunshine', 'moon', 'forever', 'дивиденды'].includes(k) || (k !== 'аренда склад' && (FIXED[k] || [])[0] === 'Бизнес');
 const AIR_LINE = (k) => /^аренда \d+$/.test(k) || k === 'уборка' || k === 'аренда квартир';
@@ -230,6 +250,7 @@ async function viewTable(kind) {
 async function viewCapTable() {
   const [{ data: CAP, error: e1 }, { data: HIST, error: e2 }] = await Promise.all([sb.from('fin_capital').select('*').order('sort'), sb.from('fin_capital_hist').select('d,total').order('d', { ascending: false })]);
   if (e1 || e2) throw (e1 || e2);
+  await applyGold(CAP);
   const tot = CAP.reduce((a, c) => a + +c.value, 0);
   const asc = [...HIST].reverse(); const first = asc[0], last = asc[asc.length - 1];
   const labels = asc.map((h, i) => { const yy = h.d.slice(0, 4); return i === 0 || asc[i - 1].d.slice(0, 4) !== yy ? yy : ''; });
@@ -495,6 +516,7 @@ function groupBars(B) {
 async function viewMoney() {
   const [B, { data: CAP, error: e1 }, { data: HIST, error: e2 }] = await Promise.all([loadBalances(true), sb.from('fin_capital').select('*').order('sort'), sb.from('fin_capital_hist').select('d,total').order('d')]);
   if (e1 || e2) throw (e1 || e2);
+  await applyGold(CAP);
   S.mview ||= 'cap';
   const live = B.filter((r) => r.kind !== 'ip' && !/не в остатках/i.test(r.grp)); const money = live.reduce((a, r) => a + +r.value, 0);
   const dt = (d) => d ? new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') : '';
