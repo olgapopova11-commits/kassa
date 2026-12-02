@@ -4032,6 +4032,14 @@ function trkHtml(){
 /* общая таблица «Заказы и треки»: заказы и треки карго вместе — видно заказы без трека и треки без заказа */
 const PB = { f:'all', q:'', list:null };
 async function pbLoad(){ const { data, error } = await sb.rpc('po_cargo_board', { p_filter:PB.f, p_q:PB.q.trim()||null }); if(error) toast(errText(error)); PB.list = data||[]; }
+/* путь заказа: из Китая до полки — сколько заказов на каждом этапе */
+const pbStage = r => r.kind==='track' ? (r.arrived?'':'cargo') : r.status==='received' ? 'done' : r.arrived ? 'arrived' : r.sent ? 'cargo' : (r.tracks||[]).length ? 'tocargo' : 'ordered';
+function pbPipeHtml(L){ if(!L || !L.length) return '';
+  const S1 = [['ordered','📝','Заказано','продавец ещё не отправил'],['tocargo','🚚','Едет до карго','трек есть, в карго ещё не пришло'],['cargo','✈️','Карго в пути','отправлено из Китая в Казахстан'],['arrived','📦','Пришло','ждёт приёмки на складе'],['done','✅','Принято','разложено по магазинам']];
+  const c = {}, u = {}, late = L.filter(r=>pbStage(r)==='cargo' && r.sent && (Date.now()-new Date(r.sent))/864e5 > 20).length;
+  for(const r of L){ const k = pbStage(r); if(!k) continue; c[k] = (c[k]||0)+1; u[k] = (u[k]||0)+(+r.units||0); }
+  return `<div style="display:flex;gap:4px;align-items:stretch;overflow-x:auto;margin-bottom:10px;padding-bottom:2px">${S1.map(([k,ico,t,tip],i)=>`${i?'<div style="align-self:center;opacity:.4">➜</div>':''}<button class="card" data-pbstage="${k}" title="${tip}${u[k]?' · '+u[k].toLocaleString('ru-RU')+' шт.':''} — нажмите, чтобы показать только их" style="flex:1;min-width:96px;text-align:center;cursor:pointer;padding:8px 6px;${PB.stage===k?'outline:2px solid var(--accent,#6b5bd6)':''}"><div style="font-size:20px">${ico}</div><div class="num" style="font-size:20px;font-weight:700">${c[k]||0}</div><div class="meta" style="font-size:12px">${t}</div></button>`).join('')}</div>${late?`<div class="meta" style="margin:-4px 0 8px;color:var(--bad,#d44)">⚠️ ${late} посылок идут из Китая дольше 20 дней — стоит спросить карго</div>`:''}`; }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-pbstage]'); if(!b) return; PB.stage = PB.stage===b.dataset.pbstage ? '' : b.dataset.pbstage; render(); });
 function pbHtml(ed){
   const F = [['open','Заказано и в пути'],['notrack','Заказы без трека'],['all','Все']], L = PB.list;
   const st = r => r.kind==='track' ? (r.arrived?'<span class="chip">📦 пришло '+dshort(r.arrived)+'</span>':'<span class="chip warn">🚚 карго'+(r.sent?' с '+dshort(r.sent):'')+'</span>')
@@ -4041,8 +4049,9 @@ function pbHtml(ed){
     ? `<tr><td><span class="chip zero">заказ не найден</span></td><td class="meta">${r.who?'принял(а) '+esc(r.who):'—'}</td><td style="font-family:monospace;font-size:12px">${esc(r.track)}</td><td>${st(r)}</td><td><button class="btn small" data-pbpers="${esc(r.track)}" title="Личная посылка, не для Silver — убрать из списка">🙈 Личное</button></td></tr>`
     : `<tr><td><b>№${esc(String(r.number))}</b><br><span class="meta">${r.source==='alibaba'?'Alibaba':'Китай'} · ${dshort(r.created)}</span></td><td class="meta">${esc(noZh(r.supplier)||'')}<br>${r.n} поз. · ${r.units} шт.${r.unl?` · <span style="color:var(--bad)">не связано ${r.unl}</span>`:''}</td><td style="font-family:monospace;font-size:12px">${(r.tracks||[]).map(t=>esc(t.track)).join('<br>')||'—'}</td><td>${st(r)}</td><td><button class="btn small" data-trkpo="${r.id}">${TRK.open===r.id?'▾ свернуть':'▸ открыть'}</button></td></tr>${TRK.open===r.id?`<tr><td colspan="5">${trkPoHtml(r.id)}</td></tr>`:''}`;
   return `${ed?`<div class="card" style="margin-bottom:8px"><div class="row" style="gap:8px;flex-wrap:wrap"><input id="trk-scan" placeholder="📦 Пришла посылка: отсканируйте трек и Enter — заказ уйдёт в «Приёмку посылок»" style="flex:1;min-width:220px" autocomplete="off"><label class="btn small" style="cursor:pointer">⬆ Отправка из Китая (файлы «Карго»)<input type="file" id="trk-sent" accept=".xlsx,.xls,.csv" multiple hidden></label></div>${TRK.msg?`<div class="meta" style="margin-top:6px">${esc(TRK.msg)}</div>`:''}</div>`:''}
-  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px"><input id="pb-q" placeholder="🔍 Заказ, трек, поставщик + Enter" value="${esc(PB.q)}" style="max-width:240px"></div>
-  ${L===null?'<p class="meta">Загрузка…</p>':!L.length?'<p class="meta">Пусто</p>':`<div class="scroll"><table><thead><tr><th>Заказ</th><th>Поставщик и товары</th><th>Трек</th><th>Где сейчас</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>`}`;
+  ${pbPipeHtml(L)}
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">${PB.stage?`<button class="btn small" data-pbstage="">✕ показать все</button>`:''}<input id="pb-q" placeholder="🔍 Заказ, трек, поставщик + Enter" value="${esc(PB.q)}" style="max-width:240px"></div>
+  ${L===null?'<p class="meta">Загрузка…</p>':!L.length?'<p class="meta">Пусто</p>':`<div class="scroll"><table><thead><tr><th>Заказ</th><th>Поставщик и товары</th><th>Трек</th><th>Где сейчас</th><th></th></tr></thead><tbody>${(PB.stage?L.filter(r=>pbStage(r)===PB.stage):L).map(row).join('')}</tbody></table></div>`}`;
 }
 document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='orders') return;
   const f = e.target.closest && e.target.closest('[data-pbf]'); if(f){ PB.f = f.dataset.pbf; PB.list = null; render(); await pbLoad(); render(); return; }
@@ -4072,7 +4081,8 @@ function afHtml(){
     const chips = (needN(o)?'<span class="chip warn">Наташа: карточки '+o.unlinked+'</span>':'<span class="chip ok">Наташа ✓</span>')
       + (needA(o)?'<span class="chip warn">Анна: название и цена '+it.filter(i=>i.product_id && (afBad(i.name) || !(+i.price>0))).length+'</span>':'<span class="chip ok">Анна ✓</span>')
       + (ready?'<span class="chip ok">Готово к раскладке</span>':'');
-    let body = '';
+    let body = (() => { const n = it.length||1, ok = it.filter(i=>i.product_id && !afBad(i.name) && +i.price>0).length, p = Math.round(ok/n*100);
+      return `<div title="Готово ${ok} из ${it.length} позиций: связаны с базой, есть название и цена"><div class="row" style="justify-content:space-between"><span class="meta">Готовность к раскладке</span><b class="num" style="color:${p===100?'var(--ok,#2a8)':p>=50?'#e0a020':'var(--bad,#d44)'}">${p}% · ${ok} из ${it.length}</b></div><div style="height:10px;border-radius:5px;background:var(--soft,rgba(127,127,127,.12));overflow:hidden;margin-top:3px"><div style="width:${p}%;height:100%;background:${p===100?'var(--ok,#2a8)':p>=50?'#e0a020':'var(--bad,#d44)'}"></div></div></div>`; })();
     if(needN(o)) body += `<div class="meta"><b>Наташа:</b> сверьте коробку с заказом 1688 (чего не хватает — напишите поставщику), для новых товаров создайте карточку: фото, категория, MOON / Sunshine.</div>
       <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start">${it.filter(i=>!i.product_id).slice(0,8).map(i=>`<span class="chip">${i.photo?`<img src="${esc(i.photo)}" alt="" style="width:22px;height:22px;object-fit:cover;border-radius:4px;vertical-align:middle"> `:''}${esc((i.title_ru||'товар').slice(0,30))} × ${i.qty}</span>`).join('')}</div>
       <button class="btn small primary" data-flopen="${o.id}" style="align-self:flex-start">Открыть заказ для сверки и карточек</button>`;
