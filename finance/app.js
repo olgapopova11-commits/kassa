@@ -109,16 +109,18 @@ ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
 const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], ['story', 'Наша история'], ['fc', 'Прогноз'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
+function oldOpen() { if (S.oldOpen === undefined) { try { S.oldOpen = localStorage.getItem('fin-old') === '1'; } catch (e) { S.oldOpen = false; } } return S.oldOpen || S.tab.startsWith('t-'); }
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
   $('#app').innerHTML = `<div class="shell">
     <aside class="side" id="side"><div class="brand"><span class="logo">₸</span><div><b>Финансы</b><div class="muted" style="font-size:12px">семья Кудренко</div></div></div>
-      <nav>${TABS.map((t) => t ? `${t[2] ? `<div class="nav-h">${t[2]}</div>` : ''}<button data-t="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${ico(t[0].startsWith('t-') ? 'tbl' : t[0])}<span>${t[1]}</span></button>` : '<div class="sep"></div>').join('')}</nav>
+      <nav>${TABS.map((t) => t ? `${t[2] ? `<div class="nav-h click" id="oldtog">${t[2]} <span>${oldOpen() ? '▾' : '▸'}</span></div>` : ''}<button data-t="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}" ${t[0].startsWith('t-') && !oldOpen() ? 'hidden' : ''}>${ico(t[0].startsWith('t-') ? 'tbl' : t[0])}<span>${t[1]}</span></button>` : '<div class="sep"></div>').join('')}</nav>
       <div class="side-f muted">${esc(S.me.name || S.me.email)}</div></aside>
     <div class="scrim" id="scrim"></div>
     <main class="main"><button class="burger" id="burger" aria-label="Меню"><span></span><span></span><span></span></button><div id="view"><div class="center muted">Загрузка…</div></div></main><button class="fab" id="fab" title="Записать наличные">+</button></div>`;
   $('#fab').onclick = () => addRecord();
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
+  $('#oldtog').onclick = () => { const v = !oldOpen(); try { localStorage.setItem('fin-old', v ? '1' : ''); } catch (e) {} S.oldOpen = v; document.querySelectorAll('.side nav button[data-t^="t-"]').forEach((x) => { x.hidden = !v; }); $('#oldtog span').textContent = v ? '▾' : '▸'; };
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
   const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, story: viewStory, fc: viewForecast, biz: viewHome, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];

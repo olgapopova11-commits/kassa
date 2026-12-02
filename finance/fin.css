@@ -259,3 +259,5 @@ input,select,textarea{background:#1c1c27;color:var(--fg);border-color:#383844}
 .fct{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.fct th,.fct td{padding:7px 10px;text-align:right;border-bottom:1px solid var(--line)}.fct th:first-child,.fct td:first-child{text-align:left}
 
 .yl{font-size:12px;font-weight:600;white-space:nowrap}.yl.good{color:var(--good)}.yl.bad{color:var(--bad)}
+
+.nav-h.click{cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border-radius:10px}.nav-h.click:hover{background:var(--line)}.side nav button[hidden]{display:none}
