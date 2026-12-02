@@ -215,13 +215,14 @@ async function viewHome() {
   let y = S.year || lastY, m = S.month || lastM;
   const mode = S.mode, [mName, , sign] = MODES[mode];
   // последние 12 месяцев до выбранного включительно — для столбиков
-  const hist = []; { let yy = y, mm = m; for (let i = 0; i < 12; i++) { hist.unshift({ y: yy, m: mm }); mm--; if (!mm) { mm = 12; yy--; } } }
+  const hist = []; for (let mm = 1; mm <= (y === lastY ? lastM : 12); mm++) hist.push({ y, m: mm });
+  const years = Object.keys(A).map(Number).sort((a, b) => b - a);
   const totalOf = (yy, mm) => catsFor(A, yy, mm, mode).reduce((a, c) => a + c.v, 0);
   hist.forEach((h) => { h.v = totalOf(h.y, h.m); });
   const cats = catsFor(A, y, m, mode); const total = cats.reduce((a, c) => a + c.v, 0);
   const top = cats.slice(0, 8); const rest = cats.slice(8).reduce((a, c) => a + c.v, 0); if (rest > 0) top.push({ n: 'Остальное', v: rest });
   // среднее за прошлые 6 месяцев по каждой статье
-  const avg = new Map(); for (const h of hist.slice(-7, -1)) for (const c of catsFor(A, h.y, h.m, mode)) avg.set(c.n, (avg.get(c.n) || 0) + c.v / 6);
+  const avg = new Map(); { let yy = y, mm = m; for (let i = 0; i < 6; i++) { mm--; if (!mm) { mm = 12; yy--; } for (const c of catsFor(A, yy, mm, mode)) avg.set(c.n, (avg.get(c.n) || 0) + c.v / 6); } }
   // бублик
   let a0 = 0; const gap = top.length > 1 ? 0.025 : 0;
   const donut = total > 0 ? top.map((c, i) => { const a1 = a0 + c.v / total * Math.PI * 2; const d = arc(120, 120, 74, 112, a0 + gap / 2, Math.max(a0 + gap / 2 + 0.001, a1 - gap / 2)); const mid = (a0 + a1) / 2; a0 = a1; const pc = c.v / total * 100;
@@ -229,7 +230,7 @@ async function viewHome() {
     return `<path d="${d}" fill="${PAL[i % PAL.length]}"><title>${esc(c.n)}: ${tg(c.v)}</title></path>${lab}`; }).join('') : '<circle cx="120" cy="120" r="93" fill="none" stroke="#e5e5ea" stroke-width="38"/>';
   const maxH = Math.max(1, ...hist.map((h) => h.v));
   const bars = hist.map((h, i) => `<button class="mb ${h.y === y && h.m === m ? 'on' : ''}" data-ym="${h.y}-${h.m}" title="${MONF[h.m - 1]} ${h.y}: ${tg(h.v)}"><span class="mb-b"><i style="height:${Math.max(3, h.v / maxH * 100)}%"></i></span><span class="mb-l">${MON[h.m - 1]}</span></button>`).join('');
-  const prevM = hist[hist.length - 2]; const pv = prevM ? prevM.v : 0; const dp = pct(total, pv);
+  const prevM = m > 1 ? { y, m: m - 1 } : { y: y - 1, m: 12 }; const pv = totalOf(prevM.y, prevM.m); const dp = pct(total, pv);
   const list = top.map((c, i) => { const av = avg.get(c.n) || 0; const share = total ? c.v / total : 0; const r = 15, L = 2 * Math.PI * r;
     const diff = av ? Math.round((c.v / av - 1) * 100) : null;
     return `<div class="ct"><svg width="38" height="38" viewBox="0 0 38 38"><circle cx="19" cy="19" r="${r}" fill="none" stroke="#eee" stroke-width="4"/><circle cx="19" cy="19" r="${r}" fill="none" stroke="${PAL[i % PAL.length]}" stroke-width="4" stroke-dasharray="${share * L} ${L}" transform="rotate(-90 19 19)" stroke-linecap="round"/><text x="19" y="23" text-anchor="middle" font-size="10" font-weight="600" fill="#1c1c1e">${Math.round(share * 100)}</text></svg>
@@ -239,15 +240,16 @@ async function viewHome() {
   const kp = TOTALS.map(([name, secs]) => { const v = totSum(A, y, secs, m, m), ytd = totSum(A, y, secs, 1, m); return `<div class="kpi"><div class="l">${name}</div><div class="v ${v < 0 ? 'bad' : ''}">${tg(v)}</div><div class="n muted">с начала года ${tg(ytd)}</div></div>`; }).join('');
   $('#view').innerHTML = `<div class="top"><h1>Обзор</h1></div>
   <div class="seg">${Object.entries(MODES).map(([k, [n]]) => `<button data-mode="${k}" class="${k === mode ? 'on' : ''}">${n}</button>`).join('')}</div>
-  <div class="grid2"><div class="card">
+  <div class="grid2"><div class="card picker"><div class="yrs">${years.map((yy) => `<button data-y="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div><div class="pk-main">
     <div class="mnav"><button id="mp">←</button><b>${MONF[m - 1][0].toUpperCase() + MONF[m - 1].slice(1)} ${y}</b><button id="mn" ${y === lastY && m === lastM ? 'disabled' : ''}>→</button></div>
     <div class="donut"><svg viewBox="0 0 240 240">${donut}</svg><div class="donut-c"><div class="muted" style="font-size:12px">${mName.toLowerCase()}</div><div class="donut-v">${tg(total)}</div>${dp !== null ? `<div class="${(dp > 0) === (sign < 0) ? 'bad' : 'good'}" style="font-size:12px">${dp > 0 ? '+' : '−'}${Math.abs(dp)}% к ${MON[prevM.m - 1]}</div>` : ''}</div></div>
     <div class="mbars">${bars}</div>
-  </div>
+  </div></div>
   <div class="card"><h2>Категории</h2>${list || '<div class="muted">Нет данных за этот месяц</div>'}</div></div>
   <div class="kpis">${kp}</div>
   <div class="card"><h2>По разделам</h2>${sectionsList(A, y, m)}</div>`;
   document.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { S.mode = b.dataset.mode; viewHome(); });
+  document.querySelectorAll('[data-y]').forEach((b) => b.onclick = () => { const yy = +b.dataset.y; S.year = yy; S.month = yy === lastY ? Math.min(m, lastM) : m; viewHome(); });
   document.querySelectorAll('[data-ym]').forEach((b) => b.onclick = () => { const [yy, mm] = b.dataset.ym.split('-').map(Number); S.year = yy; S.month = mm; viewHome(); });
   $('#mp').onclick = () => { m--; if (!m) { m = 12; y--; } S.year = y; S.month = m; viewHome(); };
   $('#mn').onclick = () => { m++; if (m > 12) { m = 1; y++; } S.year = y; S.month = m; viewHome(); };

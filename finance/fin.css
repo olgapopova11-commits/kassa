@@ -109,3 +109,9 @@ tr.old td{color:var(--mut)}
 .leg-list{display:flex;flex-direction:column;gap:8px;font-size:14px;margin-top:10px}
 .leg-list>div{display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
 .leg-list i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.picker{display:flex;gap:14px}
+.yrs{display:flex;flex-direction:column;gap:6px;padding-right:12px;border-right:1px solid var(--line);max-height:520px;overflow-y:auto}
+.yrs button{border:0;background:#f1f1f8;border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:550;color:#55586e;font-variant-numeric:tabular-nums}
+.yrs button.on{background:linear-gradient(135deg,#6c5ce7,#2e62d9);color:#fff}
+.pk-main{flex:1;min-width:0}
+@media (max-width:520px){.picker{flex-direction:column}.yrs{flex-direction:row;border-right:0;border-bottom:1px solid var(--line);padding:0 0 10px;overflow-x:auto}}
