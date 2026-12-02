@@ -5436,10 +5436,10 @@ function sunDark(now){
   return past ? past[1] : false;
 }
 function applyTheme(){
-  try{ const dark = sunDark(Date.now()), el = document.documentElement;
+  try{ const dark = true, el = document.documentElement;  // «Ночная витрина» — один вид днём и ночью
     if(dark === (el.dataset.theme==='dark')) return;
     if(dark) el.dataset.theme = 'dark'; else delete el.dataset.theme;
-    const m = document.querySelector('meta[name="theme-color"]'); if(m) m.content = dark ? '#0b0b0f' : '#F2F2F7';
+    const m = document.querySelector('meta[name="theme-color"]'); if(m) m.content = '#121316';
   }catch(_){}
 }
 applyTheme(); setInterval(applyTheme, 600000);
