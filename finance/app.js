@@ -170,18 +170,19 @@ function groupBars(B) {
 }
 async function viewMoney() {
   const B = await loadBalances(true);
-  let g = null, html = '', total = 0;
-  for (const r of B) {
-    if (r.grp !== g) { g = r.grp; html += `<tr class="grp"><td colspan="3">${esc(g)}</td></tr>`; }
-    const inTotal = r.kind !== 'ip' && !/не в остатках/i.test(r.grp); if (inTotal) total += +r.value;
-    html += `<tr><td class="l">${esc(r.account)}${r.note ? `<div class="note" style="margin:0">${esc(r.note)}</div>` : ''}</td>
-      <td><b>${tg(r.value)}</b></td>
-      <td class="muted" style="font-size:12px">${r.as_of ? 'на ' + new Date(r.as_of).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : ''}</td></tr>`;
-  }
+  const groups = []; for (const r of B) { let g = groups.find((x) => x.name === r.grp); if (!g) { g = { name: r.grp, rows: [], sum: 0, off: r.kind === 'ip' || /не в остатках/i.test(r.grp) }; groups.push(g); } g.rows.push(r); g.sum += +r.value; }
+  const total = groups.filter((g) => !g.off).reduce((a, g) => a + g.sum, 0);
+  S.mopen ||= new Set();
+  const dt = (d) => d ? new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') : '';
+  const html = groups.filter((g) => g.rows.some((r) => +r.value) || !g.off).map((g) => {
+    const open = S.mopen.has(g.name);
+    return `<div class="mg click" data-g="${esc(g.name)}"><div class="mg-h"><span>${open ? '▾' : '▸'} ${esc(g.name)}${g.off ? ' <span class="chip">не в итоге</span>' : ''}</span><b>${tg(g.sum)}</b></div>
+    ${open ? `<div class="mg-l">${g.rows.map((r) => `<div class="mg-r"><span>${esc(r.account)}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}</span><span>${tg(r.value)} <span class="muted">${dt(r.as_of)}</span></span></div>`).join('')}</div>` : ''}</div>`;
+  }).join('');
   $('#view').innerHTML = `<div class="top"><h1>Остатки</h1></div>
   <div class="kpis"><div class="kpi"><div class="l">Всего денег</div><div class="v">${tg(total)}</div>${groupBars(B)}</div></div>
-  <div class="card"><div class="tw"><table><tbody>${html}</tbody></table></div>
-  <p class="note">Остатки здесь не редактируются. Они обновляются сами, когда вы загружаете выписку (Kaspi Gold, депозиты Kaspi, Kaspi Pay, Halyk), или по вашей просьбе в чате с Claude. Счета ИП в итог не входят.</p></div>`;
+  <div class="card">${html}<p class="note">Нажмите на группу, чтобы раскрыть счета. Остатки меняются только из выписок или через чат.</p></div>`;
+  document.querySelectorAll('[data-g]').forEach((d) => d.onclick = () => { const g = d.dataset.g; S.mopen.has(g) ? S.mopen.delete(g) : S.mopen.add(g); viewMoney(); });
 }
 
 /* ---------- Операции ---------- */

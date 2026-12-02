@@ -52,3 +52,7 @@ tr.click{cursor:pointer}
 .ln-h{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
 .ln-s{font-size:11px;margin-top:2px}
 .kpi .v{font-size:22px}
+.mg{border-top:1px solid var(--line);padding:10px 2px}.mg:first-child{border-top:0}
+.mg-h{display:flex;justify-content:space-between;gap:8px;font-weight:600;font-variant-numeric:tabular-nums}
+.mg-l{margin:8px 0 0 14px;display:flex;flex-direction:column;gap:6px}
+.mg-r{display:flex;justify-content:space-between;gap:8px;font-size:14px;font-variant-numeric:tabular-nums}
