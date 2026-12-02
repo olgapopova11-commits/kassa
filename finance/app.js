@@ -103,7 +103,7 @@ const ICON = {
 ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
 ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
+const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
@@ -117,7 +117,7 @@ function render() {
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-cap': viewCapTable }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
 }
 
@@ -162,15 +162,19 @@ async function viewAirbnb() {
 }
 
 /* ---------- Таблицы «как раньше» ---------- */
+const BIZ_LINE = (k) => ['sunshine', 'moon', 'forever', 'дивиденды'].includes(k) || (k !== 'аренда склад' && (FIXED[k] || [])[0] === 'Бизнес');
+const AIR_LINE = (k) => /^аренда \d+$/.test(k) || k === 'уборка' || k === 'аренда квартир';
 const T_DD = [
   { g: 'Операционная деятельность', lvl: 0, sub: [
-    { g: 'Приход', lvl: 1, sub: [
-      { g: 'Доход от бизнеса', lvl: 2, rows: ['Продажи', 'Закуп', 'Упаковка', 'Аренда', 'зп', 'Реклама', 'Доставка', 'хоз товары', 'Налоги', 'Оборудование', 'Sunshine', 'Forever', 'Moon', 'Дивиденды'] },
-      { rows: ['Астана', 'Зарплата', 'Бонусы', 'Аренда склад'] },
-      { g: 'AirBnb', lvl: 2, dyn: /^аренда \d+$/ } ] },
-    { g: 'Расход', lvl: 1, rows: ['Продукты', 'Кафе', 'Электроника', 'Красота', 'Машина', 'Здоровье', 'Развлечения', 'няня', 'Луна', 'Дом', 'Транспорт', 'Одежда', 'Подарки'] } ] },
-  { g: 'Инвестиционная деятельность', lvl: 0, rows: ['Акции', 'крипта', 'Адеми инв', 'Deep инв', 'Инвеств Regnote', 'Онкоцентр инв', 'склад', 'Forever инв', 'астана инв', 'покупка квартиры air'], dyn: /^ремонт \d+$/, rows2: ['уборка', 'футбол', 'приложение', 'sam linkoln'] },
+    { g: 'Приход', lvl: 1, aggs: [['Бизнес (Sunshine и Moon), одной строкой', BIZ_LINE], ['Airbnb: аренда минус уборка, одной строкой', AIR_LINE]], rows: ['Астана', 'Аренда склад', 'Зарплата', 'Бонусы'] },
+    { g: 'Расход семьи', lvl: 1, rows: ['Продукты', 'Кафе', 'Электроника', 'Красота', 'Машина', 'Здоровье', 'Развлечения', 'няня', 'Луна', 'Дом', 'Транспорт', 'Одежда', 'Подарки'] } ] },
+  { g: 'Инвестиционная деятельность', lvl: 0, rows: ['Акции', 'крипта', 'Адеми инв', 'Deep инв', 'Инвеств Regnote', 'Онкоцентр инв', 'склад', 'Forever инв', 'астана инв', 'покупка квартиры air'], dyn: /^ремонт \d+$/, rows2: ['футбол', 'приложение', 'sam linkoln'] },
   { g: 'Финансовая деятельность', lvl: 0, rows: ['Ипотека', 'Лиза долг', 'Машина покупка'] }
+];
+const T_AIR = [
+  { g: 'Доходы: аренда по квартирам', lvl: 0, dyn: /^аренда \d+$/ },
+  { g: 'Расходы', lvl: 0, rows: ['Уборка', 'Аренда квартир'] },
+  { g: 'Вложения в квартиры', lvl: 0, noNet: true, rows: ['Покупка квартиры air'], dyn: /^ремонт \d+$/ }
 ];
 const T_BIZ = [
   { g: 'Операционная деятельность', lvl: 0, sub: [
@@ -179,7 +183,7 @@ const T_BIZ = [
   { g: 'Инвестиционная деятельность', lvl: 0, rows: ['Оборудование'] },
   { g: 'Финансовая деятельность', lvl: 0, rows: ['Кредит', 'ЗП У', 'Еда', 'Общие', 'Дивиденды'] }
 ];
-function buildTable(tree, data, cols) {
+function buildTable(tree, data, cols, netLabel = 'Чистый денежный поток') {
   // data: Map(категория в нижнем регистре → массив по колонкам)
   const used = new Set(); const out = []; const zero = () => new Array(cols).fill(0);
   const add = (a, b) => { for (let i = 0; i < cols; i++) a[i] += b[i]; };
@@ -187,6 +191,7 @@ function buildTable(tree, data, cols) {
   const walk = (node) => {
     const sum = zero(); const mine = []; const head = node.g ? { label: node.g, v: sum, lvl: node.lvl, group: true } : null;
     const pushLeaves = (labels) => { for (const l of labels || []) { const r = leaf(l, l.toLowerCase()); if (r.v.some((x) => Math.abs(x) > 0.5)) mine.push(r); add(sum, r.v); } };
+    for (const [label, test] of node.aggs || []) { const v = zero(); for (const [k, arr] of data) if (!used.has(k) && test(k)) { used.add(k); add(v, arr); } if (v.some((x) => Math.abs(x) > 0.5)) mine.push({ label, v, lvl: 9, agg: true }); add(sum, v); }
     pushLeaves(node.rows);
     if (node.dyn) { const ks = [...data.keys()].filter((k) => node.dyn.test(k)).sort((a, b) => a.localeCompare(b, 'ru', { numeric: true })); pushLeaves(ks); }
     pushLeaves(node.rows2);
@@ -194,29 +199,32 @@ function buildTable(tree, data, cols) {
     return { rows: [...(head ? [head] : []), ...mine, ...kids], sum };
   };
   const net = zero();
-  for (const n of tree) { const r = walk(n); out.push(...r.rows); add(net, r.sum); }
+  let netDone = false; const netRow = { label: netLabel, v: net, lvl: 0, group: true, net: true };
+  for (const n of tree) { if (n.noNet && !netDone) { out.push(netRow); netDone = true; } const r = walk(n); out.push(...r.rows); if (!n.noNet) add(net, r.sum); }
+  if (netDone) return out;
   const rest = [...data.keys()].filter((k) => !used.has(k) && data.get(k).some((x) => Math.abs(x) > 0.5));
   if (rest.length) { const sum = zero(); const rs = rest.map((k) => { add(sum, data.get(k)); return { label: k, v: data.get(k), lvl: 9 }; }); out.push({ label: 'Прочее (нет в старой таблице)', v: sum, lvl: 0, group: true }, ...rs); add(net, sum); }
-  out.push({ label: 'Чистый денежный поток', v: net, lvl: 0, group: true, net: true });
+  out.push(netRow);
   return out;
 }
 async function viewTable(kind) {
   const rows = await loadMonthly();
-  const isBiz = kind === 'biz';
+  const isBiz = kind === 'biz', isAir = kind === 'air';
   // бизнес: до 2026 — из архива Sunshine и Moon, с 2026 — бизнес-статьи общего журнала
   const bizNew = (r) => { if (r.y < 2026 || r.category.startsWith('бизнес: ')) return false; const k = r.category.toLowerCase().trim(); return k !== 'аренда склад' && (FIXED[k] || [])[0] === 'Бизнес'; };
-  const src = rows.filter((r) => isBiz ? (r.category.startsWith('бизнес: ') ? r.y < 2026 : bizNew(r)) : !r.category.startsWith('бизнес: '));
+  const airKey = (k) => AIR_LINE(k) || /^ремонт \d+$/.test(k) || k === 'покупка квартиры air';
+  const src = rows.filter((r) => isBiz ? (r.category.startsWith('бизнес: ') ? r.y < 2026 : bizNew(r)) : isAir ? airKey(r.category.toLowerCase().trim()) : !r.category.startsWith('бизнес: '));
   const years = [...new Set(src.map((r) => r.y))].sort((a, b) => b - a);
   S.ty ||= {}; let y = S.ty[kind] || years[0]; if (!years.includes(y)) y = years[0];
   const data = new Map();
   for (const r of src) { if (r.y !== y) continue; let k = (isBiz && r.category.startsWith('бизнес: ') ? r.category.slice(8) : r.category).toLowerCase().trim(); if (!isBiz && k === 'аренда' && y < 2026) k = 'аренда склад'; if (!data.has(k)) data.set(k, new Array(13).fill(0)); const a = data.get(k); a[r.m - 1] += +r.amount; a[12] += +r.amount; }
-  const tbl = buildTable(isBiz ? T_BIZ : T_DD, data, 13);
+  const tbl = isAir ? buildTable(T_AIR, data, 13, 'Чистый доход Airbnb') : buildTable(isBiz ? T_BIZ : T_DD, data, 13);
   const cell = (v) => Math.abs(v) < 0.5 ? '' : fmt(Math.round(v));
-  $('#view').innerHTML = `<div class="top"><h1>${isBiz ? 'Бизнес по статьям' : 'Движение денег'}</h1><div class="yrow">${years.map((yy) => `<button data-ty="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div></div>
-  <div class="card" style="padding:0"><div class="tw old"><table><thead><tr><th>${isBiz ? 'Sunshine и Moon' : 'Кудренко'}, ${y}</th>${MON.map((mm) => `<th>${mm}</th>`).join('')}<th>Итого</th></tr></thead><tbody>
-  ${tbl.map((r) => `<tr class="${r.group ? 'g' + r.lvl : ''} ${r.net ? 'net' : ''}"><td style="padding-left:${r.group ? 10 + r.lvl * 12 : 40}px">${esc(r.label)}</td>${r.v.map((v, i) => `<td class="${v < -0.5 ? 'neg' : ''} ${i === 12 ? 'tot' : ''}">${cell(v)}</td>`).join('')}</tr>`).join('')}
+  $('#view').innerHTML = `<div class="top"><h1>${isBiz ? 'Бизнес по статьям' : isAir ? 'Airbnb по статьям' : 'Движение денег'}</h1><div class="yrow">${years.map((yy) => `<button data-ty="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div></div>
+  <div class="card" style="padding:0"><div class="tw old"><table><thead><tr><th>${isBiz ? 'Sunshine и Moon' : isAir ? 'Airbnb' : 'Кудренко'}, ${y}</th>${MON.map((mm) => `<th>${mm}</th>`).join('')}<th>Итого</th></tr></thead><tbody>
+  ${tbl.map((r) => `<tr class="${r.group ? 'g' + r.lvl : ''} ${r.net ? 'net' : ''}"><td style="padding-left:${r.group ? 10 + r.lvl * 12 : 40}px${r.agg ? ';font-weight:600' : ''}">${esc(r.label)}</td>${r.v.map((v, i) => `<td class="${v < -0.5 ? 'neg' : ''} ${i === 12 ? 'tot' : ''}">${cell(v)}</td>`).join('')}</tr>`).join('')}
   </tbody></table></div></div>
-  <p class="note">${isBiz ? 'До 2025 года — как лист «Движение денег» в файле «SunShine и Moon Финка АРХИВ ДО 2025». С 2026 года — бизнес-статьи из общего журнала (продажи, закуп, зарплаты, аренда и остальное), в той же раскладке.' : 'Та же раскладка, что на листе «Движение денег» в «Кудренко семейный бюджет»: считается из журнала, суммы в тенге.'}</p>`;
+  <p class="note">${isBiz ? 'До 2025 года — как лист «Движение денег» в файле «SunShine и Moon Финка АРХИВ ДО 2025». С 2026 года — бизнес-статьи из общего журнала (продажи, закуп, зарплаты, аренда и остальное), в той же раскладке.' : isAir ? 'Доходы — аренда по каждой квартире, расходы — уборка и комиссии. «Чистый доход» — доходы минус расходы. Ремонт и покупка квартир показаны ниже отдельно, как вложения: в чистый доход они не входят.' : 'Семейное движение денег: бизнес и Airbnb — каждый одной строкой (подробно — во вкладках «Бизнес по статьям» и «Airbnb по статьям»), расходы семьи — по статьям. Итог совпадает с листом «Движение денег».'}</p>`;
   document.querySelectorAll('[data-ty]').forEach((b) => b.onclick = () => { S.ty[kind] = +b.dataset.ty; viewTable(kind); });
 }
 async function viewCapTable() {
@@ -578,24 +586,44 @@ function catBtn(val, attrs) { const w = val ? where(val, 2026) : null; const g =
 function catInput(val, attrs = '') { return `<input type="text" class="cat" list="cats" value="${esc(val)}" ${attrs}>`; }
 async function catsList() { const c = await loadCats(); const all = [...new Set([...Object.keys(FIXED), ...c.map((x) => x.toLowerCase()), 'перевод'])].sort(); return `<datalist id="cats">${all.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`; }
 
+const OPS_SEC = [['Бизнес', 'Бизнес'], ['Квартиры', 'Airbnb'], ['Семья', 'Расходы семьи'], ['Доходы семьи', 'Доходы семьи'], ['Астана', 'Астана'], ['Вложения', 'Вложения'], ['Инвестиции', 'Инвестиции и проекты'], ['Прочее', 'Прочее'], ['БизнесАрхив', 'Архив бизнеса до 2025']];
 async function viewOps() {
-  const o = S.ops;
-  let q = sb.from('fin_tx').select('id,d,amount,category,note,account,src').eq('excluded', false).order('d', { ascending: false }).order('id', { ascending: false }).limit(300);
-  if (o.month) { const [y, m] = o.month.split('-').map(Number); const to = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; q = q.gte('d', o.month + '-01').lt('d', to); }
-  if (o.cat) q = q.ilike('category', o.cat);
+  S.ops ||= {}; const o = S.ops; const LIM = 500;
+  const cats = await loadCats();
+  const secOf = (c) => { const w = where(c, 2026); return w ? w[0] : (SKIP.has((c || '').toLowerCase().trim()) ? 'Переводы' : null); };
+  let q = sb.from('fin_tx').select('id,d,amount,category,note,account,src').eq('excluded', false).order('d', { ascending: false }).order('id', { ascending: false }).limit(LIM);
+  if (o.from) q = q.gte('d', o.from);
+  if (o.to) q = q.lte('d', o.to);
+  if (o.cat && o.cat.startsWith('s:')) { const list = cats.filter((c) => secOf(c) === o.cat.slice(2)); q = q.in('category', list.length ? list : ['—']); }
+  else if (o.cat) q = q.eq('category', o.cat);
+  else if (!o.arch) q = q.not('category', 'like', 'бизнес: %');
   if (o.q) q = q.ilike('note', '%' + o.q + '%');
-  const [{ data, error }, dl] = await Promise.all([q, catsList()]);
-  if (error) throw error;
-  const sum = data.reduce((a, r) => a + +r.amount, 0);
-  $('#view').innerHTML = `${dl}<div class="top"><h1>Журнал</h1><button class="btn" id="addbtn">+ Записать наличные</button></div>
-  <div class="card"><div class="row"><input type="month" id="fm" value="${o.month}"><input type="text" id="fc" list="cats" placeholder="Категория" value="${esc(o.cat)}" style="width:150px"><input type="text" id="fq" placeholder="Поиск в описании" value="${esc(o.q)}" style="flex:1;min-width:140px"><button class="btn sm sec" id="fx">Сброс</button></div>
-  <p class="note">${data.length === 300 ? 'Показаны последние 300 — уточните фильтр. ' : ''}Сумма показанного: ${fmt(sum)} ₸</p></div>
-  <div class="card"><div class="tw"><table><thead><tr><th>Дата</th><th>Сумма</th><th>Категория</th><th style="text-align:left">Описание</th><th></th></tr></thead><tbody>
-  ${data.map((r) => `<tr><td>${new Date(r.d).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td class="${r.amount < 0 ? 'bad' : 'good'}">${fmt(r.amount)}</td><td><span class="chip">${esc(r.category || '—')}</span></td><td class="l">${esc(r.note)}${r.account ? ` <span class="chip">${esc(r.account)}</span>` : ''}</td><td><button class="btn sm sec" data-del="${r.id}" title="Удалить">✕</button></td></tr>`).join('')}
-  </tbody></table></div></div>`;
-  const reload = () => { S.ops = { month: $('#fm').value, cat: $('#fc').value.trim(), q: $('#fq').value.trim() }; viewOps(); };
-  $('#fm').onchange = reload; $('#fc').onchange = reload; $('#fq').onchange = reload;
-  $('#fx').onclick = () => { S.ops = { month: '', cat: '', q: '' }; viewOps(); };
+  const { data, error } = await q; if (error) throw error;
+  const inc = data.filter((r) => r.amount > 0).reduce((a, r) => a + +r.amount, 0), out = data.filter((r) => r.amount < 0).reduce((a, r) => a + +r.amount, 0);
+  const visible = cats.filter((c) => !c.startsWith('бизнес: ')).sort((a, b) => a.localeCompare(b, 'ru'));
+  const opt = (v, t) => `<option value="${esc(v)}" ${o.cat === v ? 'selected' : ''}>${esc(t)}</option>`;
+  const now = new Date(); const iso = (d) => d.toISOString().slice(0, 10);
+  const ym = (y, m) => [iso(new Date(Date.UTC(y, m, 1))), iso(new Date(Date.UTC(y, m + 1, 0)))];
+  const quick = [['Этот месяц', ym(now.getFullYear(), now.getMonth())], ['Прошлый месяц', ym(now.getFullYear(), now.getMonth() - 1)], ['Этот год', [now.getFullYear() + '-01-01', now.getFullYear() + '-12-31']], ['Всё время', ['', '']]];
+  // группировка по месяцам
+  const groups = []; for (const r of data) { const k = r.d.slice(0, 7); let g = groups[groups.length - 1]; if (!g || g.k !== k) groups.push(g = { k, rows: [], s: 0 }); g.rows.push(r); g.s += +r.amount; }
+  const mname = (k) => { const [y, m] = k.split('-').map(Number); return cap(MONF[m - 1]) + ' ' + y; };
+  $('#view').innerHTML = `<div class="top"><h1>Журнал</h1><button class="btn" id="addbtn">+ Записать наличные</button></div>
+  <div class="card jf">
+    <div class="jf-r"><label>С <input type="date" id="ff" value="${o.from || ''}"></label><label>по <input type="date" id="ft" value="${o.to || ''}"></label>
+      <select id="fc"><option value="">Все категории</option><optgroup label="Разделы">${OPS_SEC.map(([k, t]) => opt('s:' + k, t)).join('')}</optgroup><optgroup label="Категории">${visible.map((c) => opt(c, cap(c))).join('')}</optgroup></select>
+      <input type="search" id="fq" placeholder="Поиск в описании" value="${esc(o.q || '')}"></div>
+    <div class="jf-r">${quick.map(([t, [a, b]]) => `<button class="pill ${(o.from || '') === a && (o.to || '') === b ? 'on' : ''}" data-qf="${a}|${b}">${t}</button>`).join('')}<button class="pill" id="fx">Сбросить</button>
+      <label class="muted" style="font-size:12px;margin-left:auto"><input type="checkbox" id="fa" ${o.arch ? 'checked' : ''}> показывать архив бизнеса</label></div>
+    <div class="jf-s"><span>Записей: <b>${data.length}${data.length === LIM ? '+' : ''}</b></span><span>Пришло: <b class="good">${fmt(inc)} ₸</b></span><span>Ушло: <b class="bad">${fmt(out)} ₸</b></span><span>Итого: <b>${fmt(inc + out)} ₸</b></span></div>
+    ${data.length === LIM ? `<p class="note" style="margin:4px 0 0">Показаны последние ${LIM} записей — сузьте даты или категорию.</p>` : ''}
+  </div>
+  <div class="card jl">${groups.length ? groups.map((g) => `<div class="jm"><span>${mname(g.k)}</span><span class="${g.s < 0 ? 'bad' : 'good'}">${fmt(g.s)} ₸</span></div>${g.rows.map((r) => `<div class="jr"><span class="jd">${r.d.slice(8, 10)}.${r.d.slice(5, 7)}</span><button class="jc" data-cf="${esc(r.category || '')}" title="Показать только эту категорию">${esc(cap(r.category || '—'))}</button><span class="jn">${esc(r.note || '')}${r.account && r.account !== 'journal' ? ` · <i>${esc(r.account)}</i>` : ''}</span><b class="ja ${r.amount < 0 ? 'bad' : 'good'}">${r.amount > 0 ? '+' : ''}${fmt(r.amount)}</b><button class="jx" data-del="${r.id}" title="Удалить">✕</button></div>`).join('')}`).join('') : '<p class="muted" style="padding:16px">Ничего не найдено.</p>'}</div>`;
+  const reload = () => { S.ops = { from: $('#ff').value, to: $('#ft').value, cat: $('#fc').value, q: $('#fq').value.trim(), arch: $('#fa').checked }; viewOps(); };
+  ['#ff', '#ft', '#fc', '#fq', '#fa'].forEach((id) => $(id).onchange = reload);
+  document.querySelectorAll('[data-qf]').forEach((b) => b.onclick = () => { const [a, c] = b.dataset.qf.split('|'); $('#ff').value = a; $('#ft').value = c; reload(); });
+  document.querySelectorAll('[data-cf]').forEach((b) => b.onclick = () => { S.ops.cat = b.dataset.cf; viewOps(); });
+  $('#fx').onclick = () => { S.ops = {}; viewOps(); };
   $('#addbtn').onclick = () => addRecord();
   document.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
     if (!confirm('Удалить операцию?')) return;
