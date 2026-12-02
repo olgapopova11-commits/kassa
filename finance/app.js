@@ -203,31 +203,40 @@ function buildTable(tree, data, cols) {
 async function viewTable(kind) {
   const rows = await loadMonthly();
   const isBiz = kind === 'biz';
-  const src = rows.filter((r) => isBiz ? r.category.startsWith('бизнес: ') : !r.category.startsWith('бизнес: '));
+  // бизнес: до 2026 — из архива Sunshine и Moon, с 2026 — бизнес-статьи общего журнала
+  const bizNew = (r) => { if (r.y < 2026 || r.category.startsWith('бизнес: ')) return false; const k = r.category.toLowerCase().trim(); return k !== 'аренда склад' && (FIXED[k] || [])[0] === 'Бизнес'; };
+  const src = rows.filter((r) => isBiz ? (r.category.startsWith('бизнес: ') ? r.y < 2026 : bizNew(r)) : !r.category.startsWith('бизнес: '));
   const years = [...new Set(src.map((r) => r.y))].sort((a, b) => b - a);
   S.ty ||= {}; let y = S.ty[kind] || years[0]; if (!years.includes(y)) y = years[0];
   const data = new Map();
-  for (const r of src) { if (r.y !== y) continue; let k = (isBiz ? r.category.slice(8) : r.category).toLowerCase().trim(); if (!isBiz && k === 'аренда' && y < 2026) k = 'аренда склад'; if (!data.has(k)) data.set(k, new Array(13).fill(0)); const a = data.get(k); a[r.m - 1] += +r.amount; a[12] += +r.amount; }
+  for (const r of src) { if (r.y !== y) continue; let k = (isBiz && r.category.startsWith('бизнес: ') ? r.category.slice(8) : r.category).toLowerCase().trim(); if (!isBiz && k === 'аренда' && y < 2026) k = 'аренда склад'; if (!data.has(k)) data.set(k, new Array(13).fill(0)); const a = data.get(k); a[r.m - 1] += +r.amount; a[12] += +r.amount; }
   const tbl = buildTable(isBiz ? T_BIZ : T_DD, data, 13);
   const cell = (v) => Math.abs(v) < 0.5 ? '' : fmt(Math.round(v));
   $('#view').innerHTML = `<div class="top"><h1>${isBiz ? 'Бизнес по статьям' : 'Движение денег'}</h1><div class="yrow">${years.map((yy) => `<button data-ty="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div></div>
   <div class="card" style="padding:0"><div class="tw old"><table><thead><tr><th>${isBiz ? 'Sunshine и Moon' : 'Кудренко'}, ${y}</th>${MON.map((mm) => `<th>${mm}</th>`).join('')}<th>Итого</th></tr></thead><tbody>
   ${tbl.map((r) => `<tr class="${r.group ? 'g' + r.lvl : ''} ${r.net ? 'net' : ''}"><td style="padding-left:${r.group ? 10 + r.lvl * 12 : 40}px">${esc(r.label)}</td>${r.v.map((v, i) => `<td class="${v < -0.5 ? 'neg' : ''} ${i === 12 ? 'tot' : ''}">${cell(v)}</td>`).join('')}</tr>`).join('')}
   </tbody></table></div></div>
-  <p class="note">${isBiz ? 'Как лист «Движение денег» в файле «SunShine и Moon Финка АРХИВ ДО 2025» (он же «сан архив до 2025»). С 2026 года бизнес ведётся в общем журнале — смотрите вкладку «Движение денег».' : 'Та же раскладка, что на листе «Движение денег» в «Кудренко семейный бюджет»: считается из журнала, суммы в тенге.'}</p>`;
+  <p class="note">${isBiz ? 'До 2025 года — как лист «Движение денег» в файле «SunShine и Moon Финка АРХИВ ДО 2025». С 2026 года — бизнес-статьи из общего журнала (продажи, закуп, зарплаты, аренда и остальное), в той же раскладке.' : 'Та же раскладка, что на листе «Движение денег» в «Кудренко семейный бюджет»: считается из журнала, суммы в тенге.'}</p>`;
   document.querySelectorAll('[data-ty]').forEach((b) => b.onclick = () => { S.ty[kind] = +b.dataset.ty; viewTable(kind); });
 }
 async function viewCapTable() {
   const [{ data: CAP, error: e1 }, { data: HIST, error: e2 }] = await Promise.all([sb.from('fin_capital').select('*').order('sort'), sb.from('fin_capital_hist').select('d,total').order('d', { ascending: false })]);
   if (e1 || e2) throw (e1 || e2);
   const tot = CAP.reduce((a, c) => a + +c.value, 0);
+  const asc = [...HIST].reverse(); const first = asc[0], last = asc[asc.length - 1];
+  const labels = asc.map((h, i) => { const yy = h.d.slice(0, 4); return i === 0 || asc[i - 1].d.slice(0, 4) !== yy ? yy : ''; });
+  const chart = lineChart([{ name: 'Капитал', color: '#5b5bd6', dots: asc.length <= 150, w: 2.5, vals: asc.map((h) => ({ x: new Date(h.d).toLocaleDateString('ru-RU'), v: +h.total })) }], { labels });
+  const yearAgo = asc.filter((h) => new Date(h.d) <= new Date(new Date(last.d).setFullYear(new Date(last.d).getFullYear() - 1))).pop();
   $('#view').innerHTML = `<div class="top"><h1>Капитал по сверкам</h1></div>
+  <div class="card"><h3>Как рос капитал</h3>
+    <div class="capk"><div><small>Сейчас</small><b>${fmt(+last.total)} ₸</b></div>${yearAgo ? `<div><small>За год</small><b style="${+last.total - +yearAgo.total < 0 ? 'color:var(--bad)' : ''}">${+last.total - +yearAgo.total > 0 ? '+' : ''}${fmt(+last.total - +yearAgo.total)} ₸</b></div>` : ''}<div><small>С ${new Date(first.d).toLocaleDateString('ru-RU')}</small><b>${+last.total - +first.total > 0 ? '+' : ''}${fmt(+last.total - +first.total)} ₸</b></div></div>
+    ${chart}<p class="note" style="margin:6px 0 0">Каждая точка — одна сверка. Наведите на точку, чтобы увидеть дату и сумму.</p></div>
   <div class="grid2"><div class="card" style="padding:0"><div class="tw old"><table><thead><tr><th>Баланс Кудренко</th><th>на ${new Date(HIST[0].d).toLocaleDateString('ru-RU')}</th></tr></thead><tbody>
     ${CAP.map((c, i) => `${i === 0 || CAP[i - 1].grp !== c.grp ? `<tr class="g1"><td>${esc(c.grp)}</td><td>${fmt(CAP.filter((x) => x.grp === c.grp).reduce((a, x) => a + +x.value, 0))}</td></tr>` : ''}<tr><td style="padding-left:40px">${esc(c.item)}</td><td>${fmt(+c.value)}</td></tr>`).join('')}
     <tr class="g0 net"><td>Итого баланс</td><td>${fmt(tot)}</td></tr></tbody></table></div></div>
-  <div class="card" style="padding:0"><div class="tw old" style="max-height:75vh;overflow-y:auto"><table><thead><tr><th>Дата сверки</th><th>Итого баланс</th><th>Изменение</th></tr></thead><tbody>
-    ${HIST.map((h, i) => { const p = HIST[i + 1]; const d = p ? +h.total - +p.total : null; return `<tr><td>${new Date(h.d).toLocaleDateString('ru-RU')}</td><td>${fmt(+h.total)}</td><td class="${d < 0 ? 'neg' : ''}">${d === null ? '' : (d > 0 ? '+' : '') + fmt(d)}</td></tr>`; }).join('')}</tbody></table></div></div></div>
-  <p class="note">Как лист «Капитал»: слева состав на последнюю сверку, справа итог по каждой сверке с 2020 года.</p>`;
+  <details class="card" style="padding:0"><summary style="padding:12px 14px;cursor:pointer;font-weight:600">Все сверки таблицей</summary><div class="tw old" style="max-height:60vh;overflow-y:auto"><table><thead><tr><th>Дата сверки</th><th>Итого баланс</th><th>Изменение</th></tr></thead><tbody>
+    ${HIST.map((h, i) => { const p = HIST[i + 1]; const d = p ? +h.total - +p.total : null; return `<tr><td>${new Date(h.d).toLocaleDateString('ru-RU')}</td><td>${fmt(+h.total)}</td><td class="${d < 0 ? 'neg' : ''}">${d === null ? '' : (d > 0 ? '+' : '') + fmt(d)}</td></tr>`; }).join('')}</tbody></table></div></details></div>
+  <p class="note">Как лист «Капитал»: сверху график по всем сверкам с 2020 года, ниже состав на последнюю сверку; список сверок открывается по нажатию.</p>`;
 }
 
 /* ---------- Аналитика ---------- */

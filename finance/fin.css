@@ -170,3 +170,5 @@ input.big{width:100%;font-size:26px;font-weight:700;padding:10px 12px;border-rad
 .plain.down{border-left-color:var(--bad)}
 .help p{margin:0 0 10px;line-height:1.5}
 .hstep{display:flex;gap:12px;margin-bottom:14px;line-height:1.5}.hstep>b{flex:none;width:30px;height:30px;border-radius:50%;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
+
+.capk{display:flex;flex-wrap:wrap;gap:10px 36px;margin:4px 0 12px}.capk small{display:block;color:var(--mut,#7a7b8c);font-size:12px}.capk b{font-size:20px;font-variant-numeric:tabular-nums}
