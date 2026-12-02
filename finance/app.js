@@ -1,0 +1,400 @@
+/* Финансы Кудренко — учёт денег семьи. Данные: Supabase (таблицы fin_*), доступ только участникам из fin_members. */
+'use strict';
+const SB_URL = 'https://ottuadjdksxipfjytlyv.supabase.co';
+const SB_KEY = 'sb_publishable_OyN1810CuHrR9Ys0VTSExA_XY-nO7zo';
+const sb = supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'fin-auth' } });
+const F = window.FinParse;
+const CUTOFF = '2026-12-01'; // всё раньше этой даты уже есть в журнале финки
+const MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const MONF = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const SKIP = new Set(['перевод', 'дивиденды']); // не учитываются в доходах и расходах
+
+const S = { me: null, tab: location.hash.slice(1) || 'home', monthly: null, balances: null, rules: null, cats: null, imp: null, ops: { month: '', cat: '', q: '' }, open: new Set(), year: null, month: null };
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (v, d = 0) => (v === null || v === undefined || isNaN(v)) ? '' : (+v).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '−');
+const mln = (v) => (v === null || v === undefined) ? '' : (Math.abs(v) < 0.05e6 && v !== 0 ? '≈0' : fmt(v / 1e6, 1));
+const pct = (a, b) => (!b || !isFinite(a / b)) ? null : Math.round((a / b - 1) * 100);
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2800); }
+const errText = (e) => (e && (e.message || e.error_description)) || String(e);
+
+/* ---------- разделы, как в дашборде ---------- */
+const FIXED = {
+  'продажи': ['Бизнес', 'Выручка'], 'закуп': ['Бизнес', 'Закуп'], 'зп': ['Бизнес', 'Зарплаты'], 'аренда': ['Бизнес', 'Аренда магазинов'], 'упаковка': ['Бизнес', 'Упаковка'], 'доставка': ['Бизнес', 'Доставка'], 'реклама': ['Бизнес', 'Реклама'], 'налоги': ['Бизнес', 'Налоги'], 'оборудование': ['Бизнес', 'Оборудование и хозтовары'], 'хоз товары': ['Бизнес', 'Оборудование и хозтовары'], 'аренда склад': ['Бизнес', 'Аренда склада'],
+  'астана': ['Астана', 'Ваша доля'],
+  'уборка': ['Квартиры', 'Уборка и комиссии'], 'аренда квартир': ['Квартиры', 'Уборка и комиссии'],
+  'покупка квартиры air': ['Вложения', 'Покупка и продажа квартир'], 'склад': ['Вложения', 'Склад'], 'машина покупка': ['Прочее', 'Покупка/продажа машины'],
+  'акции': ['Инвестиции', 'Акции и Форекс'], 'deep инв': ['Инвестиции', 'Deep, Адеми, Regnote, крипта'], 'адеми инв': ['Инвестиции', 'Deep, Адеми, Regnote, крипта'], 'инвеств regnote': ['Инвестиции', 'Deep, Адеми, Regnote, крипта'], 'крипта': ['Инвестиции', 'Deep, Адеми, Regnote, крипта'],
+  'астана инв': ['Прочее', 'Астана инв'], 'онкоцентр инв': ['Прочее', 'Онкоцентр инв'], 'forever инв': ['Прочее', 'Forever инв'], 'лиза долг': ['Прочее', 'Лиза долг'],
+  'приложение': ['Проекты', 'Приложение'], 'футбол': ['Проекты', 'Футбол'], 'sam linkoln': ['Проекты', 'Sam Lincoln'],
+  'продукты': ['Семья', 'Продукты'], 'кафе': ['Семья', 'Кафе'], 'здоровье': ['Семья', 'Здоровье'], 'дом': ['Семья', 'Дом'], 'няня': ['Семья', 'Няня'], 'луна': ['Семья', 'Луна'], 'подарки': ['Семья', 'Подарки'], 'одежда': ['Семья', 'Одежда'], 'электроника': ['Семья', 'Электроника'], 'развлечения': ['Семья', 'Развлечения'], 'красота': ['Семья', 'Красота'], 'машина': ['Семья', 'Машина'], 'транспорт': ['Семья', 'Транспорт'], 'ипотека': ['Семья', 'Ипотека'],
+  'зарплата': ['Доходы семьи', 'Зарплата и бонусы'], 'бонусы': ['Доходы семьи', 'Зарплата и бонусы']
+};
+function where(cat, y) {
+  cat = (cat || '').toLowerCase().trim();
+  if (FIXED[cat]) return FIXED[cat];
+  let m = cat.match(/^аренда (\d+)$/); if (m) return ['Квартиры', 'Аренда · кв ' + m[1]];
+  m = cat.match(/^ремонт (\d+)$/); if (m) return ['Вложения', 'Ремонт · кв ' + m[1]];
+  if (SKIP.has(cat)) return null;
+  if (['sunshine', 'moon', 'forever'].includes(cat)) return y < 2026 ? ['Бизнес', 'Прибыль (как записано)'] : null;
+  return ['Прочее', cat || '(без категории)'];
+}
+const SECTIONS = ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи', 'Семья', 'Проекты', 'Вложения', 'Инвестиции', 'Прочее'];
+const TOTALS = [['Заработали', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи']], ['Семья и проекты', ['Семья', 'Проекты']], ['Осталось', ['Бизнес', 'Астана', 'Квартиры', 'Доходы семьи', 'Семья', 'Проекты']]];
+
+/* ---------- данные ---------- */
+async function fetchAll(make) {
+  const out = []; for (let from = 0; ; from += 1000) { const { data, error } = await make().range(from, from + 999); if (error) throw error; out.push(...data); if (data.length < 1000) break; } return out;
+}
+async function loadMonthly(force) { if (S.monthly && !force) return S.monthly; S.monthly = await fetchAll(() => sb.from('fin_monthly').select('y,m,category,amount')); return S.monthly; }
+async function loadBalances(force) { if (S.balances && !force) return S.balances; const { data, error } = await sb.from('fin_balances').select('*').order('sort'); if (error) throw error; S.balances = data; return data; }
+async function loadRules(force) { if (S.rules && !force) return S.rules; const { data, error } = await sb.from('fin_rules').select('*').order('pattern'); if (error) throw error; S.rules = data; return data; }
+async function loadCats(force) { if (S.cats && !force) return S.cats; const { data, error } = await sb.from('fin_categories').select('category,n').order('n', { ascending: false }); if (error) throw error; S.cats = data.map((r) => r.category).filter(Boolean); return S.cats; }
+function invalidate() { S.monthly = null; S.cats = null; }
+
+/* ---------- вход ---------- */
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return renderLogin();
+  const email = session.user.email;
+  const { data, error } = await sb.from('fin_members').select('email,name');
+  if (error) return renderMsg('Не удалось проверить доступ: ' + errText(error), true);
+  const me = (data || []).find((r) => r.email.toLowerCase() === (email || '').toLowerCase());
+  if (!me) return renderMsg(`У ${esc(email)} нет доступа к финансам. Попросите Ольгу добавить этот адрес в «Настройках».`, true);
+  S.me = me; render();
+}
+function renderLogin() {
+  $('#app').innerHTML = `<div class="login card"><h2>Финансы</h2><p class="note" style="margin:0 0 12px">Вход по той же почте и паролю, что в Silver.</p>
+  <form id="lf"><input type="email" id="em" placeholder="Почта" autocomplete="username" required><input type="password" id="pw" placeholder="Пароль" autocomplete="current-password" required>
+  <button class="btn" style="width:100%">Войти</button></form></div>`;
+  $('#lf').onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value }); if (error) return toast('Не удалось войти: ' + errText(error)); boot(); };
+}
+function renderMsg(html, withLogout) {
+  $('#app').innerHTML = `<div class="center">${html}${withLogout ? '<p><button class="btn sec" id="out">Выйти</button></p>' : ''}</div>`;
+  if (withLogout) $('#out').onclick = async () => { await sb.auth.signOut(); renderLogin(); };
+}
+
+/* ---------- каркас ---------- */
+const TABS = [['home', '◔', 'Обзор'], ['money', '₸', 'Остатки'], ['ops', '≡', 'Операции'], ['import', '⇪', 'Выписка'], ['set', '⚙', 'Настройки']];
+function render() {
+  if (!TABS.some((t) => t[0] === S.tab)) S.tab = 'home';
+  $('#app').innerHTML = `<div id="view"><div class="center muted">Загрузка…</div></div>
+  <nav class="tabs">${TABS.map(([k, i, n]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}"><b>${i}</b>${n}</button>`).join('')}</nav>`;
+  document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); render(); });
+  const fn = { home: viewHome, money: viewMoney, ops: viewOps, import: viewImport, set: viewSet }[S.tab];
+  fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
+}
+
+/* ---------- Обзор ---------- */
+function aggregate(rows) {
+  // sec[y][section][line][m] = сумма
+  const A = {}; let last = 0;
+  for (const r of rows) {
+    const w = where(r.category, r.y); if (!w) continue;
+    const [sec, line] = w; const y = r.y, m = r.m, v = +r.amount;
+    ((A[y] ||= {})[sec] ||= {})[line] ||= new Array(13).fill(0);
+    A[y][sec][line][m] += v;
+    const k = y * 12 + m; if (k > last) last = k;
+  }
+  return { A, lastY: Math.floor((last - 1) / 12), lastM: ((last - 1) % 12) + 1 };
+}
+const secSum = (A, y, sec, m1, m2) => { const L = (A[y] || {})[sec] || {}; let s = 0; for (const k in L) for (let m = m1; m <= m2; m++) s += L[k][m]; return s; };
+const totSum = (A, y, secs, m1, m2) => secs.reduce((a, s) => a + secSum(A, y, s, m1, m2), 0);
+
+async function viewHome() {
+  const rows = await loadMonthly();
+  const { A, lastY, lastM } = aggregate(rows);
+  const years = Object.keys(A).map(Number).sort((a, b) => b - a);
+  const y = S.year || lastY; const mEnd = S.month || (y === lastY ? lastM : 12);
+  const yearOpts = years.map((v) => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('');
+  const monthOpts = MONF.map((n, i) => `<option value="${i + 1}" ${i + 1 === mEnd ? 'selected' : ''}>${n}</option>`).join('');
+  const kpi = TOTALS.map(([name, secs]) => {
+    const mon = totSum(A, y, secs, mEnd, mEnd), ytd = totSum(A, y, secs, 1, mEnd), prev = totSum(A, y - 1, secs, 1, mEnd);
+    const p = pct(ytd, prev); const good = name === 'Семья и проекты' ? (Math.abs(ytd) < Math.abs(prev)) : ytd > prev;
+    return `<div class="kpi"><div class="l">${name}, ${MONF[mEnd - 1]}</div><div class="v">${mln(mon)} млн</div>
+      <div class="n muted">с начала года ${mln(ytd)} млн${p === null ? '' : ` · <span class="${good ? 'good' : 'bad'}">${p > 0 ? '+' : '−'}${Math.abs(p)}% к ${y - 1}</span>`}</div></div>`;
+  }).join('');
+  const months = Array.from({ length: mEnd }, (_, i) => i + 1);
+  let body = '';
+  for (const sec of SECTIONS) {
+    const L = (A[y] || {})[sec] || {}, P = (A[y - 1] || {})[sec] || {};
+    const ytd = secSum(A, y, sec, 1, mEnd), prev = secSum(A, y - 1, sec, 1, mEnd);
+    if (Math.abs(ytd) < 1 && Math.abs(prev) < 1) continue;
+    const open = S.open.has(sec);
+    body += `<tr class="grp click" data-sec="${esc(sec)}"><td>${open ? '▾' : '▸'} ${sec}</td>${months.map((m) => `<td class="${secSum(A, y, sec, m, m) < 0 ? 'bad' : ''}">${mln(secSum(A, y, sec, m, m))}</td>`).join('')}<td><b>${mln(ytd)}</b></td><td class="muted">${mln(prev)}</td></tr>`;
+    if (open) {
+      const lines = [...new Set([...Object.keys(L), ...Object.keys(P)])].sort();
+      for (const ln of lines) {
+        const a = L[ln] || new Array(13).fill(0), b = P[ln] || new Array(13).fill(0);
+        const t = months.reduce((s, m) => s + a[m], 0), pv = months.reduce((s, m) => s + b[m], 0);
+        if (Math.abs(t) < 1 && Math.abs(pv) < 1) continue;
+        body += `<tr><td style="padding-left:20px">${esc(ln)}</td>${months.map((m) => `<td class="${a[m] < 0 ? 'bad' : ''}">${a[m] ? mln(a[m]) : ''}</td>`).join('')}<td>${mln(t)}</td><td class="muted">${mln(pv)}</td></tr>`;
+      }
+    }
+  }
+  for (const [name, secs] of TOTALS) body += `<tr class="sum"><td>${name}</td>${months.map((m) => `<td>${mln(totSum(A, y, secs, m, m))}</td>`).join('')}<td>${mln(totSum(A, y, secs, 1, mEnd))}</td><td class="muted">${mln(totSum(A, y - 1, secs, 1, mEnd))}</td></tr>`;
+  $('#view').innerHTML = `<div class="top"><h1>Финансы</h1><div class="row"><select id="yy">${yearOpts}</select><select id="mm">${monthOpts}</select></div></div>
+  <div class="kpis">${kpi}</div>
+  <div class="card"><h2>По разделам, млн ₸</h2><div class="tw"><table><thead><tr><th>Раздел</th>${months.map((m) => `<th>${MON[m - 1]}</th>`).join('')}<th>с начала года</th><th>${y - 1}</th></tr></thead><tbody>${body}</tbody></table></div>
+  <p class="note">Нажмите на раздел, чтобы раскрыть статьи. Переводы между своими счетами не считаются. Последняя колонка — тот же период прошлого года.</p></div>`;
+  $('#yy').onchange = (e) => { S.year = +e.target.value; S.month = null; viewHome(); };
+  $('#mm').onchange = (e) => { S.month = +e.target.value; viewHome(); };
+  document.querySelectorAll('tr[data-sec]').forEach((tr) => tr.onclick = () => { const s = tr.dataset.sec; S.open.has(s) ? S.open.delete(s) : S.open.add(s); viewHome(); });
+}
+
+/* ---------- Остатки ---------- */
+async function viewMoney() {
+  const B = await loadBalances(true);
+  let g = null, html = '', total = 0;
+  for (const r of B) {
+    if (r.grp !== g) { g = r.grp; html += `<tr class="grp"><td colspan="3">${esc(g)}</td></tr>`; }
+    const inTotal = r.kind !== 'ip' && !/не в остатках/i.test(r.grp); if (inTotal) total += +r.value;
+    html += `<tr><td class="l">${esc(r.account)}${r.note ? `<div class="note" style="margin:0">${esc(r.note)}</div>` : ''}</td>
+      <td><input type="text" inputmode="decimal" data-acc="${esc(r.account)}" value="${fmt(r.value)}" style="width:140px;text-align:right"></td>
+      <td class="muted" style="font-size:12px">${r.as_of ? new Date(r.as_of).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : ''}</td></tr>`;
+  }
+  $('#view').innerHTML = `<div class="top"><h1>Остатки</h1></div>
+  <div class="kpis"><div class="kpi"><div class="l">Всего денег</div><div class="v">${mln(total)} млн</div><div class="n muted">${fmt(total)} ₸</div></div></div>
+  <div class="card"><div class="tw"><table><tbody>${html}</tbody></table></div>
+  <p class="note">Поменяйте сумму и нажмите Enter или уйдите из поля — сохранится с сегодняшней датой. Счета ИП в итог не входят.</p>
+  <div class="row" style="margin-top:10px"><input type="text" id="na" placeholder="Новый счёт"><select id="ng">${[...new Set(B.map((r) => r.grp))].map((x) => `<option>${esc(x)}</option>`).join('')}</select><button class="btn sm" id="nb">Добавить</button></div></div>`;
+  document.querySelectorAll('input[data-acc]').forEach((inp) => {
+    const save = async () => {
+      const v = F.parseAmount(inp.value); const acc = inp.dataset.acc; const r = B.find((x) => x.account === acc);
+      if (v === null || +r.value === v) return;
+      const { error } = await sb.from('fin_balances').update({ value: v, as_of: new Date().toISOString().slice(0, 10) }).eq('account', acc);
+      if (error) return toast('Не сохранилось: ' + errText(error)); toast('Сохранено'); viewMoney();
+    };
+    inp.onchange = save; inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
+  });
+  $('#nb').onclick = async () => { const a = $('#na').value.trim(); if (!a) return; const { error } = await sb.from('fin_balances').insert({ account: a, grp: $('#ng').value, sort: 100 }); if (error) return toast(errText(error)); viewMoney(); };
+}
+
+/* ---------- Операции ---------- */
+function catInput(val, attrs = '') { return `<input type="text" class="cat" list="cats" value="${esc(val)}" ${attrs}>`; }
+async function catsList() { const c = await loadCats(); const all = [...new Set([...Object.keys(FIXED), ...c.map((x) => x.toLowerCase()), 'перевод'])].sort(); return `<datalist id="cats">${all.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`; }
+
+async function viewOps() {
+  const o = S.ops;
+  let q = sb.from('fin_tx').select('id,d,amount,category,note,account,src').order('d', { ascending: false }).order('id', { ascending: false }).limit(300);
+  if (o.month) { const [y, m] = o.month.split('-').map(Number); const to = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`; q = q.gte('d', o.month + '-01').lt('d', to); }
+  if (o.cat) q = q.ilike('category', o.cat);
+  if (o.q) q = q.ilike('note', '%' + o.q + '%');
+  const [{ data, error }, dl] = await Promise.all([q, catsList()]);
+  if (error) throw error;
+  const sum = data.reduce((a, r) => a + +r.amount, 0);
+  $('#view').innerHTML = `${dl}<div class="top"><h1>Операции</h1></div>
+  <div class="card"><div class="row"><input type="month" id="fm" value="${o.month}"><input type="text" id="fc" list="cats" placeholder="Категория" value="${esc(o.cat)}" style="width:150px"><input type="text" id="fq" placeholder="Поиск в описании" value="${esc(o.q)}" style="flex:1;min-width:140px"><button class="btn sm sec" id="fx">Сброс</button></div>
+  <p class="note">${data.length === 300 ? 'Показаны последние 300 — уточните фильтр. ' : ''}Сумма показанного: ${fmt(sum)} ₸</p></div>
+  <div class="card"><h2>Добавить вручную</h2><div class="row"><input type="date" id="ad" value="${new Date().toISOString().slice(0, 10)}"><input type="text" id="aa" inputmode="decimal" placeholder="Сумма, минус — расход" style="width:170px">${catInput('', 'id="ac" placeholder="категория"')}<input type="text" id="an" placeholder="Описание" style="flex:1;min-width:140px"><button class="btn sm" id="ab">Добавить</button></div></div>
+  <div class="card"><div class="tw"><table><thead><tr><th>Дата</th><th>Сумма</th><th>Категория</th><th style="text-align:left">Описание</th><th></th></tr></thead><tbody>
+  ${data.map((r) => `<tr><td>${new Date(r.d).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td class="${r.amount < 0 ? 'bad' : 'good'}">${fmt(r.amount)}</td><td>${catInput(r.category, `data-id="${r.id}"`)}</td><td class="l">${esc(r.note)}${r.account ? ` <span class="chip">${esc(r.account)}</span>` : ''}</td><td><button class="btn sm sec" data-del="${r.id}" title="Удалить">✕</button></td></tr>`).join('')}
+  </tbody></table></div></div>`;
+  const reload = () => { S.ops = { month: $('#fm').value, cat: $('#fc').value.trim(), q: $('#fq').value.trim() }; viewOps(); };
+  $('#fm').onchange = reload; $('#fc').onchange = reload; $('#fq').onchange = reload;
+  $('#fx').onclick = () => { S.ops = { month: '', cat: '', q: '' }; viewOps(); };
+  $('#ab').onclick = async () => {
+    const amount = F.parseAmount($('#aa').value), cat = $('#ac').value.trim().toLowerCase();
+    if (!amount) return toast('Укажите сумму'); if (!cat) return toast('Укажите категорию');
+    const { error } = await sb.from('fin_tx').insert({ d: $('#ad').value, amount, category: cat, note: $('#an').value.trim(), src: 'manual' });
+    if (error) return toast(errText(error)); invalidate(); toast('Добавлено'); viewOps();
+  };
+  document.querySelectorAll('input.cat[data-id]').forEach((inp) => inp.onchange = async () => {
+    const { error } = await sb.from('fin_tx').update({ category: inp.value.trim().toLowerCase() }).eq('id', inp.dataset.id);
+    if (error) return toast(errText(error)); invalidate(); toast('Категория изменена');
+  });
+  document.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+    if (!confirm('Удалить операцию?')) return;
+    const { error } = await sb.from('fin_tx').delete().eq('id', b.dataset.del);
+    if (error) return toast(errText(error)); invalidate(); viewOps();
+  });
+}
+
+/* ---------- Загрузка выписки ---------- */
+async function sha(t) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(b)].slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join(''); }
+let pdfjsLib = null;
+async function pdfLines(buf) {
+  if (!pdfjsLib) { pdfjsLib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs'; }
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; const out = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const pg = await doc.getPage(p); const tc = await pg.getTextContent();
+    const items = tc.items.filter((i) => i.str.trim()).map((i) => { const [a, b, , d, e, f] = i.transform; const rot = Math.abs(b) > Math.abs(a); return rot ? { s: i.str, x: f * Math.sign(b), y: Math.round(e * Math.sign(b)), w: i.width } : { s: i.str, x: e, y: Math.round(f), w: i.width }; });
+    const rows = [];
+    for (const it of items.sort((a, b) => b.y - a.y)) { let r = rows.find((r) => Math.abs(r.y - it.y) <= 2); if (!r) { r = { y: it.y, c: [] }; rows.push(r); } r.c.push(it); }
+    for (const r of rows.sort((a, b) => b.y - a.y)) out.push({ page: p, y: r.y, cells: r.c.sort((a, b) => a.x - b.x).map((i) => ({ s: i.s.trim(), x: i.x, r: i.x + i.w })) });
+  }
+  return out;
+}
+let xlsxReady = null;
+function loadXlsx() { return xlsxReady ||= new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('Не загрузилась библиотека Excel')); document.head.appendChild(s); }); }
+
+function guessCategory(desc, rules, hist) {
+  const d = String(desc || '').toLowerCase();
+  let best = null; for (const r of rules) if (d.includes(r.pattern) && (!best || r.pattern.length > best.pattern.length)) best = r;
+  if (best) return { category: best.category, how: 'правило «' + best.pattern + '»' };
+  const k = merchantKey(desc); if (k && hist.has(k)) return { category: hist.get(k), how: 'как раньше' };
+  return { category: '', how: '' };
+}
+function merchantKey(desc) {
+  const w = F.normDesc(desc).split(' ').filter((x) => x.length > 2 && !/^(покупка|перевод|платеж|пополнение|almaty|kz|оплата|за|по|сумма|обработке|ип|тоо|ао)$/.test(x));
+  return w.slice(0, 2).join(' ');
+}
+
+async function readFile(file) {
+  const buf = await file.arrayBuffer(); const name = file.name.toLowerCase();
+  if (name.endsWith('.pdf')) {
+    const L = await pdfLines(buf);
+    const info = F.detectAccount(L.slice(0, 80).map((l) => l.cells.map((c) => c.s).join(' ')).join(' | '));
+    return { kind: 'bank', tx: F.parseLines(L), info };
+  }
+  await loadXlsx();
+  const wb = XLSX.read(buf, { cellDates: false });
+  // финка: берём листы «Журнал» и «до 2025»
+  const jsheets = wb.SheetNames.filter((n) => /^(журнал|до 2025)$/i.test(n.trim()));
+  if (jsheets.length) {
+    let tx = []; for (const n of jsheets) { const r = F.parseRows(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' })); tx = tx.concat(r.tx); }
+    return { kind: 'journal', tx, info: { bank: 'Финка' } };
+  }
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
+  const info = F.detectAccount(rows.slice(0, 20).flat().join(' '));
+  const r = F.parseRows(rows); return { kind: r.kind, tx: r.tx, info };
+}
+
+async function viewImport() {
+  const [B, dl] = await Promise.all([loadBalances(), catsList()]);
+  const I = S.imp;
+  let html = `${dl}<div class="top"><h1>Загрузить выписку</h1></div>
+  <div class="card"><div class="drop" id="drop"><b>Перетащите файл сюда или нажмите</b><div class="note">PDF или Excel из Kaspi, Freedom, Halyk; CSV; выгрузка финки (xlsx) — для истории</div></div><input type="file" id="fi" accept=".pdf,.xlsx,.xls,.csv" hidden></div>`;
+  if (I) {
+    const accOpts = B.map((b) => `<option ${b.account === I.account ? 'selected' : ''}>${esc(b.account)}</option>`).join('');
+    const acc = B.find((b) => b.account === I.account);
+    const usd = acc && acc.currency !== 'KZT';
+    const inc = I.rows.filter((r) => r.include && !r.dup);
+    const noCat = inc.filter((r) => !r.category).length;
+    html += `<div class="card"><h2>${esc(I.fileName)}</h2>
+    <div class="row">${I.kind === 'journal' ? '<span class="chip ok">финка — категории из файла</span>' : `<label>Счёт <select id="ia"><option value="">— выберите —</option>${accOpts}</select></label>`}
+    ${usd ? `<label>Курс ${esc(acc.currency)} <input type="text" id="ir" inputmode="decimal" value="${I.rate || ''}" style="width:90px"></label>` : ''}
+    <span class="muted">${I.rows.length} операций · новых ${I.rows.filter((r) => !r.dup).length} · уже загружено ${I.rows.filter((r) => r.dup).length}</span></div>
+    ${I.info && I.info.bank ? `<p class="note">Определено: ${esc(I.info.bank)}${I.info.ident ? ' · ' + esc(I.info.ident) : ''}</p>` : ''}
+    ${acc && acc.kind === 'ip' ? '<p class="note">Счёт ИП: к каждому расходу автоматически добавится такая же сумма в «продажи» — как вы ведёте финку.</p>' : ''}
+    ${I.rows.some((r) => r.old) ? `<p class="note warn">Операции до ${new Date(CUTOFF).toLocaleDateString('ru-RU')} уже учтены в финке — по умолчанию сняты галочки.</p>` : ''}
+    <div class="row" style="margin:10px 0"><button class="btn" id="isave" ${!inc.length || (I.kind !== 'journal' && !I.account) ? 'disabled' : ''}>Сохранить ${inc.length}</button>${noCat ? `<span class="warn">без категории: ${noCat}</span>` : ''}<button class="btn sec sm" id="iall">Отметить все новые</button><button class="btn sec sm" id="inone">Снять все</button><button class="btn sec sm" id="icancel">Отмена</button></div>
+    <div class="tw"><table><thead><tr><th></th><th>Дата</th><th>Сумма</th><th>Категория</th><th style="text-align:left">Описание</th></tr></thead><tbody>
+    ${I.rows.slice(0, 1500).map((r, i) => `<tr class="${r.dup ? 'dup' : r.old ? 'old' : ''}"><td><input type="checkbox" data-i="${i}" ${r.include && !r.dup ? 'checked' : ''} ${r.dup ? 'disabled' : ''}></td><td>${r.date.split('-').reverse().join('.')}</td><td class="${r.amount < 0 ? 'bad' : 'good'}">${fmt(r.amount, r.amount % 1 ? 2 : 0)}</td><td>${catInput(r.category, `data-c="${i}"`)}${r.how ? `<div class="note" style="margin:0;font-size:10px">${esc(r.how)}</div>` : ''}</td><td class="l">${esc(r.desc)}</td></tr>`).join('')}
+    </tbody></table></div>${I.rows.length > 1500 ? `<p class="note">Показаны первые 1500 строк из ${I.rows.length}; сохранятся все отмеченные.</p>` : ''}</div>`;
+  }
+  $('#view').innerHTML = html;
+  const fi = $('#fi'), drop = $('#drop');
+  drop.onclick = () => fi.click();
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) startImport(e.dataTransfer.files[0]); };
+  fi.onchange = () => { if (fi.files[0]) startImport(fi.files[0]); };
+  if (!I) return;
+  if ($('#ia')) $('#ia').onchange = async (e) => { I.account = e.target.value; await markDups(); viewImport(); };
+  if ($('#ir')) $('#ir').onchange = (e) => { I.rate = F.parseAmount(e.target.value); };
+  document.querySelectorAll('input[data-i]').forEach((c) => c.onchange = () => { I.rows[c.dataset.i].include = c.checked; });
+  document.querySelectorAll('input[data-c]').forEach((c) => c.onchange = () => { const r = I.rows[c.dataset.c]; r.category = c.value.trim().toLowerCase(); r.changed = true; r.how = 'вручную'; propagate(r); });
+  $('#iall').onclick = () => { I.rows.forEach((r) => { if (!r.dup) r.include = true; }); viewImport(); };
+  $('#inone').onclick = () => { I.rows.forEach((r) => { r.include = false; }); viewImport(); };
+  $('#icancel').onclick = () => { S.imp = null; viewImport(); };
+  $('#isave').onclick = saveImport;
+}
+function propagate(r) {
+  // такая же категория для таких же продавцов в этом файле
+  const k = merchantKey(r.desc); if (!k) return;
+  let n = 0; S.imp.rows.forEach((x, i) => { if (x !== r && !x.changed && merchantKey(x.desc) === k) { x.category = r.category; x.how = 'как строка выше'; n++; const inp = document.querySelector(`input[data-c="${i}"]`); if (inp) inp.value = r.category; } });
+  if (n) toast(`Ещё ${n} таких же — тоже «${r.category}»`);
+}
+async function startImport(file) {
+  $('#view').querySelector('.drop').innerHTML = '<b>Читаю файл…</b>';
+  try {
+    const [parsed, rules, B] = await Promise.all([readFile(file), loadRules(true), loadBalances()]);
+    if (!parsed.tx.length) { toast('Не нашла операций в файле. Пришлите его в чат — доработаю разбор.'); S.imp = null; return viewImport(); }
+    let account = '';
+    if (parsed.kind === 'journal') account = 'Журнал';
+    else if (parsed.info && parsed.info.ident) { const b = B.find((b) => (b.ident || '').split(' ').includes(parsed.info.ident)); if (b) account = b.account; }
+    const hist = new Map();
+    if (parsed.kind !== 'journal') { const { data } = await sb.from('fin_tx').select('note,category').eq('src', 'import').order('id', { ascending: false }).limit(5000); for (const h of data || []) { const k = merchantKey(h.note); if (k && !hist.has(k)) hist.set(k, h.category); } }
+    S.imp = {
+      fileName: file.name, kind: parsed.kind, info: parsed.info, account, rate: null,
+      rows: parsed.tx.map((t) => { const g = parsed.kind === 'journal' ? { category: t.category, how: '' } : guessCategory(t.desc, rules, hist); const old = parsed.kind !== 'journal' && t.date < CUTOFF; return { ...t, ...g, include: !old, old }; })
+    };
+    await markDups();
+  } catch (e) { toast('Ошибка чтения: ' + errText(e)); S.imp = null; }
+  viewImport();
+}
+async function markDups() {
+  const I = S.imp; if (!I) return;
+  const acc = I.kind === 'journal' ? 'journal' : I.account; if (!acc) { I.rows.forEach((r) => { r.dup = false; }); return; }
+  const keys = await Promise.all(F.keys(I.rows.map((r) => ({ ...r, desc: I.kind === 'journal' ? r.category + ' ' + r.desc : r.desc })), acc).map(sha));
+  I.rows.forEach((r, i) => { r.hash = keys[i]; });
+  const found = new Set();
+  for (let i = 0; i < keys.length; i += 150) { const { data, error } = await sb.from('fin_tx').select('hash').in('hash', keys.slice(i, i + 150)); if (error) throw error; data.forEach((d) => found.add(d.hash)); }
+  I.rows.forEach((r) => { r.dup = found.has(r.hash); });
+}
+async function saveImport() {
+  const I = S.imp; const B = S.balances || [];
+  const acc = B.find((b) => b.account === I.account);
+  const rate = acc && acc.currency !== 'KZT' ? I.rate : 1;
+  if (acc && acc.currency !== 'KZT' && !rate) return toast('Укажите курс ' + acc.currency);
+  const sel = I.rows.filter((r) => r.include && !r.dup);
+  const out = [];
+  const src = I.kind === 'journal' ? 'journal' : 'import';
+  for (const r of sel) {
+    const amount = Math.round(r.amount * rate * 100) / 100;
+    const note = r.desc + (rate !== 1 ? ` (${acc.currency} ${fmt(r.amount, 2)} по ${rate})` : '');
+    out.push({ d: r.date, amount, category: r.category || '', note, account: I.kind === 'journal' ? '' : I.account, src, hash: r.hash });
+    if (acc && acc.kind === 'ip' && amount < 0 && !SKIP.has(r.category)) out.push({ d: r.date, amount: -amount, category: 'продажи', note: 'под расход с ' + I.account + ': ' + r.desc, account: I.account, src, hash: r.hash + '|ip' });
+  }
+  const btn = $('#isave'); btn.disabled = true;
+  const { data: batch } = await sb.from('fin_batches').insert({ file_name: I.fileName, account: I.account || 'Журнал', rows_total: I.rows.length, rows_dup: I.rows.filter((r) => r.dup).length }).select('id').single();
+  let added = 0;
+  for (let i = 0; i < out.length; i += 500) {
+    btn.textContent = `Сохраняю… ${i}/${out.length}`;
+    const chunk = out.slice(i, i + 500).map((r) => ({ ...r, batch_id: batch && batch.id }));
+    const { data, error } = await sb.from('fin_tx').upsert(chunk, { onConflict: 'hash', ignoreDuplicates: true }).select('id');
+    if (error) { toast('Ошибка: ' + errText(error)); btn.disabled = false; return; }
+    added += data.length;
+  }
+  if (batch) await sb.from('fin_batches').update({ rows_added: added }).eq('id', batch.id);
+  // запоминаем категории, которые поправили вручную
+  const newRules = new Map();
+  for (const r of sel) if (r.changed && r.category) { const k = merchantKey(r.desc); if (k && k.length >= 4) newRules.set(k, r.category); }
+  if (newRules.size) await sb.from('fin_rules').upsert([...newRules].map(([pattern, category]) => ({ pattern, category, updated_at: new Date().toISOString() })), { onConflict: 'pattern' });
+  invalidate(); S.imp = null;
+  toast(`Сохранено ${added} операций${newRules.size ? `, запомнила ${newRules.size} правил` : ''}`);
+  viewImport();
+}
+
+/* ---------- Настройки ---------- */
+async function viewSet() {
+  const [{ data: M }, R, { data: Bt }] = await Promise.all([sb.from('fin_members').select('*').order('added_at'), loadRules(true), sb.from('fin_batches').select('*').order('id', { ascending: false }).limit(15)]);
+  $('#view').innerHTML = `<div class="top"><h1>Настройки</h1><button class="btn sec sm" id="out">Выйти</button></div>
+  <div class="card"><h2>Доступ</h2><table><tbody>${M.map((m) => `<tr><td>${esc(m.name || '')}</td><td class="l">${esc(m.email)}</td><td>${m.email === S.me.email ? '<span class="chip">вы</span>' : `<button class="btn sm sec" data-rm="${esc(m.email)}">Убрать</button>`}</td></tr>`).join('')}</tbody></table>
+  <div class="row" style="margin-top:8px"><input type="text" id="mn" placeholder="Имя" style="width:120px"><input type="email" id="me" placeholder="Почта, с которой входит в Silver" style="flex:1"><button class="btn sm" id="ma">Дать доступ</button></div>
+  <p class="note">Человек входит той же почтой и паролем, что в Silver. Без этого списка данные не видны никому.</p></div>
+  <div class="card"><h2>Последние загрузки</h2><div class="tw"><table><thead><tr><th>Файл</th><th>Счёт</th><th>Добавлено</th><th>Дубли</th><th>Когда</th></tr></thead><tbody>${(Bt || []).map((b) => `<tr><td class="l">${esc(b.file_name)}</td><td>${esc(b.account)}</td><td>${b.rows_added ?? ''}</td><td>${b.rows_dup ?? ''}</td><td>${new Date(b.created_at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${esc((b.created_by || '').split('@')[0])}</td></tr>`).join('')}</tbody></table></div></div>
+  <div class="card"><h2>Правила категорий</h2><p class="note" style="margin-top:0">Если в описании операции встречается текст слева — ставится категория справа. Новые правила добавляются сами, когда вы меняете категорию при загрузке.</p>
+  <div class="tw"><table><tbody>${R.map((r) => `<tr><td class="l">${esc(r.pattern)}</td><td>${catInput(r.category, `data-rule="${esc(r.pattern)}"`)}</td><td><button class="btn sm sec" data-rdel="${esc(r.pattern)}">✕</button></td></tr>`).join('')}</tbody></table></div>
+  <div class="row" style="margin-top:8px"><input type="text" id="rp" placeholder="текст в описании" style="flex:1">${catInput('', 'id="rc" placeholder="категория"')}<button class="btn sm" id="ra">Добавить</button></div></div>
+  <div class="card"><h2>Резервная копия</h2><p class="note" style="margin-top:0">Раз в неделю копия уходит в Google Диск автоматически. Здесь можно скачать всё сейчас.</p><button class="btn sec" id="exp">Скачать все операции (CSV)</button></div>
+  ${await catsList()}`;
+  $('#out').onclick = async () => { await sb.auth.signOut(); renderLogin(); };
+  $('#ma').onclick = async () => { const email = $('#me').value.trim().toLowerCase(); if (!email) return; const { error } = await sb.from('fin_members').insert({ email, name: $('#mn').value.trim() || null }); if (error) return toast(errText(error)); toast('Доступ выдан'); viewSet(); };
+  document.querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { if (!confirm('Убрать доступ у ' + b.dataset.rm + '?')) return; const { error } = await sb.from('fin_members').delete().eq('email', b.dataset.rm); if (error) return toast(errText(error)); viewSet(); });
+  document.querySelectorAll('input[data-rule]').forEach((i) => i.onchange = async () => { const { error } = await sb.from('fin_rules').update({ category: i.value.trim().toLowerCase(), updated_at: new Date().toISOString() }).eq('pattern', i.dataset.rule); toast(error ? errText(error) : 'Сохранено'); });
+  document.querySelectorAll('[data-rdel]').forEach((b) => b.onclick = async () => { const { error } = await sb.from('fin_rules').delete().eq('pattern', b.dataset.rdel); if (error) return toast(errText(error)); viewSet(); });
+  $('#ra').onclick = async () => { const p = $('#rp').value.trim().toLowerCase(), c = $('#rc').value.trim().toLowerCase(); if (!p || !c) return; const { error } = await sb.from('fin_rules').upsert({ pattern: p, category: c }); if (error) return toast(errText(error)); viewSet(); };
+  $('#exp').onclick = async () => {
+    toast('Готовлю файл…');
+    const all = await fetchAll(() => sb.from('fin_tx').select('d,amount,category,note,account,src,created_at').order('d').order('id'));
+    const csv = '﻿Дата;Сумма;Категория;Описание;Счёт;Источник;Добавлено\n' + all.map((r) => [r.d, String(r.amount).replace('.', ','), r.category, r.note, r.account, r.src, r.created_at].map((v) => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(';')).join('\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = `finansy-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+  };
+}
+
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') renderLogin(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+boot();

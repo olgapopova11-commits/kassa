@@ -1,0 +1,45 @@
+:root{--bg:#F2F2F7;--card:#fff;--fg:#1c1c1e;--mut:#8e8e93;--line:#e5e5ea;--acc:#1c1c1e;--good:#248a3d;--bad:#d70015;--warn:#b25000;--r:14px;font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-size:15px;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+#app{max-width:1100px;margin:0 auto;padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+.center{text-align:center;padding:60px 16px}
+.muted{color:var(--mut)}.good{color:var(--good)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 2px 12px}
+.top h1{font-size:26px;margin:0;font-weight:700}
+.card{background:var(--card);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:var(--card);border-radius:var(--r);padding:12px 14px}
+.kpi .l{font-size:12px;color:var(--mut)}.kpi .v{font-size:24px;font-weight:650;margin-top:2px;font-variant-numeric:tabular-nums}.kpi .n{font-size:12px;margin-top:2px}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(249,249,251,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:10}
+.tabs button{flex:1;max-width:140px;border:0;background:none;padding:6px 2px;font-size:11px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.tabs button b{font-size:20px;line-height:1;font-weight:400}
+.tabs button.on{color:var(--fg);font-weight:600}
+.btn{border:0;border-radius:10px;padding:10px 14px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer;min-height:40px}
+.btn.sec{background:#e9e9ee;color:var(--fg)}.btn.sm{padding:6px 10px;min-height:32px;font-size:13px}.btn:disabled{opacity:.4}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=text],input[type=number],input[type=email],input[type=password],input[type=month],input[type=date],select{border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 10px;min-height:38px;max-width:100%}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:12px;color:var(--mut);font-weight:500}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+td.l{text-align:left;white-space:normal}
+tr.sum td{font-weight:650;border-top:2px solid var(--line)}
+tr.grp td{background:#f7f7f9;font-weight:600;font-size:13px}
+tr.dup td{color:var(--mut);text-decoration:line-through}
+tr.old td{color:var(--mut)}
+tr.click{cursor:pointer}
+.chip{display:inline-block;font-size:11px;padding:2px 7px;border-radius:99px;background:#eee;color:#555;white-space:nowrap}
+.chip.ok{background:#e3f5e7;color:var(--good)}.chip.w{background:#fff1e0;color:var(--warn)}
+.drop{border:2px dashed #c7c7cc;border-radius:var(--r);padding:28px 16px;text-align:center;background:#fafafa;cursor:pointer}
+.drop.over{border-color:var(--fg);background:#fff}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1c1c1e;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:.2s;pointer-events:none;z-index:20;max-width:90vw}
+#toast.on{opacity:1}
+.cat{width:150px;min-height:32px;padding:4px 8px;font-size:13px}
+.note{font-size:12px;color:var(--mut);margin:6px 0 0}
+.bar{height:6px;border-radius:3px;background:#e5e5ea;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--fg)}
+.login{max-width:360px;margin:12vh auto 0}
+.login input{width:100%;margin-bottom:8px}
+@media (max-width:600px){.top h1{font-size:22px}.kpi .v{font-size:20px}th,td{padding:7px 5px;font-size:13px}}
