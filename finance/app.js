@@ -201,6 +201,7 @@ async function viewRec() {
   const ok = Math.abs(diff) < 1000;
   $('#view').innerHTML = `<div class="top"><h1>Сверка</h1></div>
   <div class="plain ${ok ? 'up' : 'down'}">${ok ? `Всё сходится: на счетах и в наличных <b>${tg(fact)}</b>, по журналу столько же${diff ? ` (разница ${tg(diff)} — копейки)` : ''}.` : diff < 0 ? `По журналу должно быть <b>${tg(journal)}</b>, а по факту <b>${tg(fact)}</b>. Денег меньше на <b>${tg(-diff)}</b> — значит, какой-то расход не записан (чаще всего наличные).` : `По журналу должно быть <b>${tg(journal)}</b>, а по факту <b>${tg(fact)}</b>. Денег больше на <b>${tg(diff)}</b> — значит, какой-то доход не записан.`}</div>
+  <div class="card" style="padding-bottom:8px">${scalesSvg(fact, journal, ok)}</div>
   <div class="kpis"><div class="kpi"><div class="l">По факту</div><div class="v">${tg(fact)}</div><div class="n muted">счета + наличные</div></div>
     <div class="kpi"><div class="l">По журналу</div><div class="v">${tg(journal)}</div><div class="n muted">все записи с 2020 года</div></div>
     <div class="kpi accent"><div class="l">Разница</div><div class="v">${diff > 0 ? '+' : ''}${tg(diff)}</div><div class="n">${ok ? 'сходится' : 'нужно найти'}</div></div></div>
@@ -280,6 +281,7 @@ async function viewForecast() {
     <div class="kpi"><div class="l">Растёт за год</div><div class="v">+${mln(G)}</div><div class="n muted">по сверкам за последние 12 месяцев</div></div>
     <div class="kpi accent"><div class="l">Семья откладывает в месяц</div><div class="v">${tg((inc - exp) / 12)}</div><div class="n">заработали ${tg(inc / 12)} · потратили ${tg(exp / 12)} в среднем</div></div></div>
   <div class="card"><h2>Капитал: было и что будет</h2><div class="legend">${series.map((s) => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('')}</div>${lineChart(series, { labels })}</div>
+  ${roadCard(H, now, G, dNow)}
   <div class="card"><h2>По годам</h2><div class="tw"><table class="fct"><thead><tr><th>На конец года</th>${proj.map((p) => `<th style="color:${p.color}">${p.name}</th>`).join('')}</tr></thead><tbody>
     ${years.map((y, i) => `<tr><td>${y}</td>${proj.map((p) => `<td>${mln(p.vals[i])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p style="margin:12px 0 0">1,5 миллиарда — ${when(proj[1], 1.5e9)} (осторожно — ${when(proj[0], 1.5e9)}), 2 миллиарда — ${when(proj[1], 2e9)} (осторожно — ${when(proj[0], 2e9)}).</p></div>
@@ -597,7 +599,8 @@ function homeMain(A, y, m, lastY, lastM, years) {
   $('#view').innerHTML = `<div class="top"><h1>Главное</h1></div>${picker}
   ${riverCard(A, [[y, m0, ME]], P.short)}
   <div class="bks">${big('inc', 'Заработали ' + P.short, inc, cmp(inc, incP, true))}${big('exp', 'Потратили на семью ' + P.short, exp, cmp(exp, expP, false))}${big('net', 'Капитал вырос ' + P.short, net, cmp(net, netP, true), inc > 0 && net > 0 ? `откладываем ${Math.round(net / inc * 100)}% от заработанного` : net < 0 ? 'потратили больше, чем заработали' : '')}</div>
-  ${detail}`;
+  ${detail}
+  ${freedomCard(A, y, m0, ME, inc, exp, net, P)}`;
   document.querySelector('[data-pall]').onclick = () => { S.per = 'multi'; S.yset = [...years]; viewHome(); };
   document.querySelectorAll('[data-py]').forEach((b) => b.onclick = () => { const yy = +b.dataset.py; S.year = yy; S.per = 'y'; if (yy === lastY) S.month = Math.min(m, lastM); viewHome(); });
   document.querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => { const mm = +b.dataset.pm; if (!mm) S.per = 'y'; else { S.per = 'm'; S.month = mm; S.year = y; } viewHome(); });
@@ -651,6 +654,47 @@ function catRowsCmp(items, total, prev) {
 }
 
 
+
+
+/* свобода: сколько расходов семьи покрывают квартиры и проценты, + живые факты периода */
+function freedomCard(A, y, m0, ME, inc, exp, net, P) {
+  const inP = (r) => r.y === y && r.m >= m0 && r.m <= ME; const raw = (S.monthly || []).filter(inP);
+  const bonus = raw.filter((r) => r.category.toLowerCase().trim() === 'бонусы').reduce((a, r) => a + +r.amount, 0);
+  const flats = totSum(A, y, ['Квартиры'], m0, ME); const passive = Math.max(0, flats) + Math.max(0, bonus);
+  if (!(exp > 0)) return '';
+  const pc = passive / exp * 100, p = Math.min(100, pc); const R = 80, cx = 100, cy = 96, len = Math.PI * R;
+  const col = pc >= 100 ? '#16a085' : pc >= 60 ? '#e9b824' : '#f0932b';
+  const gauge = `<svg viewBox="0 0 200 112" width="100%" style="max-width:300px;display:block;margin:0 auto"><path d="M${cx - R},${cy}A${R},${R} 0 0 1 ${cx + R},${cy}" fill="none" stroke="var(--line)" stroke-width="16" stroke-linecap="round"/>
+    <path d="M${cx - R},${cy}A${R},${R} 0 0 1 ${cx + R},${cy}" fill="none" stroke="${col}" stroke-width="16" stroke-linecap="round" stroke-dasharray="${(len * p / 100).toFixed(1)} ${len.toFixed(1)}"/>
+    <text x="${cx}" y="${cy - 14}" text-anchor="middle" font-size="34" font-weight="800" fill="var(--fg)">${Math.round(pc)}%</text><text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="10.5" fill="var(--mut)">расходов семьи</text></svg>`;
+  let days = 0; for (let mm = m0; mm <= ME; mm++) days += new Date(y, mm, 0).getDate();
+  const cats = catsFor(A, y, ME, 'fam', m0); const top = cats[0];
+  const facts = [];
+  if (net > 0) facts.push(['📈', `Капитал рос на <b>${tg(net / days)}</b> в день`]); else facts.push(['📉', `Из накоплений уходило <b>${tg(-net / days)}</b> в день`]);
+  facts.push(['🏡', `На семью уходило <b>${tg(exp / days)}</b> в день`]);
+  if (inc > 0 && net > 0) facts.push(['🪙', `Из каждых 100 заработанных тенге отложили <b>${Math.round(net / inc * 100)}</b>`]);
+  if (top) facts.push(['🔎', `Самая большая статья — ${emo(top.n)}<b>${esc(top.n)}</b>: ${tg(top.v)}, это ${Math.round(top.v / exp * 100)}% расходов`]);
+  if (flats > 0) { let acc = 0; const cov = []; for (const c of cats) { if (acc + c.v > flats || cov.length >= 4) continue; acc += c.v; cov.push(c.n.toLowerCase()); } if (cov.length) facts.push(['🔑', `Аренда квартир (${tg(flats)}) одна оплатила бы всё это вместе: ${cov.join(', ')}`]); }
+  return `<div class="grid2"><div class="card"><div class="rv-h"><h2>Деньги, которые работают сами</h2></div>${gauge}
+      <p style="margin:6px 0 0;text-align:center;line-height:1.5">Квартиры и проценты ${P.short} принесли <b>${tg(passive)}</b>.<br><span class="muted">${pc >= 100 ? 'Этого хватает на все расходы семьи — даже без магазинов.' : `До полного покрытия расходов не хватает ${tg(exp - passive)}.`}</span></p></div>
+    <div class="card"><div class="rv-h"><h2>Коротко ${P.short}</h2></div><div class="facts">${facts.map(([e, t]) => `<div><span>${e}</span><p>${t}</p></div>`).join('')}</div></div></div>`;
+}
+/* дорога капитала: пройденные и будущие рубежи */
+function roadCard(H, now, G, dNow) {
+  const MS = [100e6, 250e6, 500e6, 750e6, 1e9, 1.25e9, 1.5e9, 2e9, 3e9]; const nm = (v) => v >= 1e9 ? fmt(v / 1e9, v % 1e9 ? (v % 5e8 ? 2 : 1) : 0) + ' млрд' : fmt(v / 1e6) + ' млн';
+  const fd = (d) => new Date(d).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+  const rows = MS.map((v) => { const h = H.find((x) => +x.total >= v); if (h && v <= now) return { v, done: true, t: fd(h.d) }; if (!(G > 0)) return { v, t: '—' }; const d = new Date(dNow.getTime() + (v - now) / G * 365 * 864e5); return { v, t: '≈ ' + fd(d) }; });
+  const i = rows.findIndex((r) => !r.done); const out = rows.map((r) => `<div class="rd ${r.done ? 'done' : ''}"><i>${r.done ? '✓' : '⚑'}</i><b>${nm(r.v)}</b><span>${r.t}</span></div>`);
+  out.splice(i < 0 ? out.length : i, 0, `<div class="rd here"><i>🚗</i><b>${fmt(Math.round(now / 1e6))} млн</b><span>вы здесь</span></div>`);
+  return `<div class="card"><div class="rv-h"><h2>Дорога капитала</h2><span class="muted">галочки — уже пройдено, флажки — когда доедете при нынешнем темпе</span></div><div class="road">${out.join('')}</div></div>`;
+}
+/* весы сверки */
+function scalesSvg(fact, journal, ok) {
+  const d = fact - journal; const a = ok ? 0 : (d > 0 ? -1 : 1) * Math.min(13, 5 + Math.abs(d) / Math.max(1, fact) * 600); const col = ok ? '#16a085' : '#eb4d4b';
+  const pan = (x, label, v) => `<g transform="translate(${x},40)"><g transform="rotate(${-a})"><path d="M0,0L-26,46M0,0L26,46" stroke="var(--mut)" stroke-width="1.5"/><path d="M-32,46h64a32,14 0 0 1-64,0z" fill="${col}" opacity=".85"/><text y="80" text-anchor="middle" font-size="11" fill="var(--mut)">${label}</text><text y="96" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--fg)">${short(v)}</text></g></g>`;
+  return `<svg viewBox="0 0 320 170" width="100%" style="max-width:380px;display:block;margin:0 auto"><path d="M160,26v112M120,146h80" stroke="var(--mut)" stroke-width="5" stroke-linecap="round"/><circle cx="160" cy="24" r="7" fill="${col}"/>
+    <g transform="rotate(${a} 160 40)"><path d="M60,40h200" stroke="var(--fg)" stroke-width="5" stroke-linecap="round"/>${pan(60, 'по факту', fact)}${pan(260, 'по журналу', journal)}</g></svg>`;
+}
 
 /* 100 тенге выручки: каждая клетка — 1 тенге */
 function hundred(expList, rev, left) {
