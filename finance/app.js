@@ -93,6 +93,7 @@ function renderMsg(html, withLogout) {
 
 /* ---------- каркас ---------- */
 const ICON = {
+  biz: '<rect x="3" y="8" width="18" height="12" rx="2.5" fill="currentColor" opacity=".85"/><path d="M8 8V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V8" fill="none" stroke="currentColor" stroke-width="2"/>',
   rec: '<path d="M4 12.5l4.5 4.5L20 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   home: '<path d="M12 3a9 9 0 1 0 9 9h-9z" fill="currentColor"/><path d="M14 1.1V10h8.9A9 9 0 0 0 14 1.1z" fill="currentColor" opacity=".55"/>',
   an: '<circle cx="8" cy="9" r="5" fill="currentColor"/><circle cx="17" cy="7" r="3.3" fill="currentColor" opacity=".6"/><circle cx="16" cy="17" r="4.3" fill="currentColor" opacity=".8"/>',
@@ -104,7 +105,7 @@ const ICON = {
 ICON.air = '<path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/>';
 ICON.help = '<circle cx="12" cy="12" r="9.5" fill="currentColor" opacity=".3"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
 ICON.tbl = '<rect x="3" y="4" width="18" height="16" rx="2.5" fill="currentColor" opacity=".3"/><path d="M3 9h18M3 14h18M9 4v16" stroke="currentColor" stroke-width="1.6"/>';
-const TABS = [['home', 'Обзор'], ['an', 'Аналитика'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
+const TABS = [['home', 'Главное'], ['biz', 'Бизнес'], ['money', 'Капитал'], ['air', 'Airbnb'], ['ops', 'Журнал'], ['rec', 'Сверка'], null, ['t-dd', 'Движение денег', 'Как раньше'], ['t-biz', 'Бизнес по статьям'], ['t-air', 'Airbnb по статьям'], ['t-cap', 'Капитал по сверкам'], null, ['import', 'Импорт выписок'], ['help', 'Как пользоваться'], ['set', 'Настройки']];
 const ico = (k) => `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[k]}</svg>`;
 function render() {
   if (!TABS.some((t) => t && t[0] === S.tab)) S.tab = 'home';
@@ -118,7 +119,7 @@ function render() {
   document.querySelectorAll('.side nav button').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; history.replaceState(null, '', '#' + S.tab); document.body.classList.remove('nav-open'); render(); window.scrollTo(0, 0); });
   $('#burger').onclick = () => document.body.classList.add('nav-open');
   $('#scrim').onclick = () => document.body.classList.remove('nav-open');
-  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
+  const fn = { home: viewHome, an: viewAnalytics, money: viewMoney, ops: viewOps, rec: viewRec, biz: viewHome, air: viewAirbnb, help: viewHelp, import: viewImport, set: viewSet, 't-dd': () => viewTable('dd'), 't-biz': () => viewTable('biz'), 't-air': () => viewTable('air'), 't-cap': viewCapTable }[S.tab];
   fn().catch((e) => { $('#view').innerHTML = `<div class="center bad">Ошибка: ${esc(errText(e))}</div>`; });
 }
 
@@ -438,9 +439,9 @@ function donutSvg(items, total) {
 }
 
 /* операции по строке обзора: нажали на «Дом» — видим, из чего он состоит */
-async function showLineTx(line, secs, y, m0, m1) {
+async function showLineTx(line, secs, y, m0, m1, lines = null) {
   const cats = await loadCats();
-  const list = cats.filter((c) => { const w = where(c, y); return w && secs.includes(w[0]) && w[1] === line; });
+  const list = cats.filter((c) => { const w = where(c, y); return w && secs.includes(w[0]) && (lines ? lines.includes(w[1]) : w[1] === line); });
   const from = `${y}-${String(m0).padStart(2, '0')}-01`, to = new Date(Date.UTC(y, m1, 0)).toISOString().slice(0, 10);
   const box = document.createElement('div'); box.className = 'modal'; document.body.appendChild(box);
   box.onclick = (e) => { if (e.target === box) box.remove(); };
@@ -488,13 +489,54 @@ async function viewHome() {
   const rows = await loadMonthly(); await loadBalances().catch(() => {});
   if (!rows.length) { $('#view').innerHTML = `<div class="top"><h1>Обзор</h1></div><div class="card center">Пока нет операций.<br><br><button class="btn" id="goimp">Загрузить финку или выписку</button></div>`; $('#goimp').onclick = () => { S.tab = 'import'; render(); }; return; }
   const { A, lastY, lastM } = aggregate(rows);
-  S.view ||= 'fam';
   const y = S.year || lastY, m = S.month || lastM;
   const years = Object.keys(A).map(Number).sort((a, b) => b - a);
-  const head = `<div class="top"><h1>Обзор</h1></div><div class="seg"><button data-view="fam" class="${S.view === 'fam' ? 'on' : ''}">Семья</button><button data-view="biz" class="${S.view === 'biz' ? 'on' : ''}">Бизнес</button></div>`;
-  if (S.view === 'fam') homeFamily(A, y, m, lastY, lastM, years, head); else homeBusiness(A, y, m, lastY, lastM, years, head);
-  document.querySelectorAll('[data-view]').forEach((b) => b.onclick = () => { S.view = b.dataset.view; viewHome(); });
-  bindPicker(y, m, lastY, lastM, viewHome);
+  if (S.tab === 'biz') { homeBusiness(A, y, m, lastY, lastM, years, `<div class="top"><h1>Бизнес</h1></div>`); bindPicker(y, m, lastY, lastM, viewHome); }
+  else homeMain(A, y, m, lastY, lastM, years);
+}
+
+
+/* ---------- Главное: три ответа — заработали, потратили, капитал ---------- */
+function homeMain(A, y, m, lastY, lastM, years) {
+  S.per ||= 'm'; const P = period(y, m, lastY, lastM), ME = P.mEnd, m0 = P.m0;
+  const E = (yy) => totSum(A, yy, TOTALS[0][1], m0, ME), X = (yy) => -totSum(A, yy, TOTALS[1][1], m0, ME);
+  const inc = E(y), exp = X(y), net = inc - exp, incP = E(y - 1), expP = X(y - 1), netP = incP - expP;
+  const cmp = (a, b, goodUp) => { if (!b) return '<span class="muted">прошлого года нет</span>'; const d = a - b; const good = goodUp ? d >= 0 : d <= 0; return `<span class="${good ? 'good' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${tg(Math.abs(d))}</span> <span class="muted">${P.isY ? `к ${y - 1} году` : `к тому же месяцу ${y - 1}`}</span>`; };
+  S.mopen ||= 'exp'; const open = S.mopen;
+  const maxMonth = y === lastY ? lastM : 12;
+  const picker = `<div class="card per"><div class="per-r">${years.map((yy) => `<button data-py="${yy}" class="${yy === y ? 'on' : ''}">${yy}</button>`).join('')}</div>
+    <div class="per-r"><button data-pm="0" class="${P.isY ? 'on' : ''}">Весь год</button>${MON.map((mm, i) => `<button data-pm="${i + 1}" class="${!P.isY && m === i + 1 ? 'on' : ''}" ${i + 1 > maxMonth ? 'disabled' : ''}>${mm}</button>`).join('')}</div></div>`;
+  const big = (k, title, v, c, sub) => `<button class="bk ${open === k ? 'on' : ''}" data-mo="${k}"><span class="bk-t">${title}</span><span class="bk-v ${k === 'net' ? (v >= 0 ? 'good' : 'bad') : ''}">${k === 'net' && v > 0 ? '+' : ''}${tg(v)}</span><span class="bk-c">${c}</span>${sub ? `<span class="bk-s">${sub}</span>` : ''}<span class="bk-more">${open === k ? 'скрыть ▲' : 'подробнее ▼'}</span></button>`;
+  let detail = '';
+  if (open === 'inc') {
+    const parts = INC.map(([n, secs], i) => ({ n, secs, v: totSum(A, y, secs, m0, ME), p: totSum(A, y - 1, secs, m0, ME), c: PAL[i] })); const mx = Math.max(1, ...parts.map((x) => Math.abs(x.v)));
+    detail = `<div class="card"><h2>Откуда пришло ${P.short}</h2>${parts.map((x) => `<div class="inc-r clk" data-isec="${esc(x.secs.join('|'))}" data-iname="${esc(x.n)}"><div class="inc-h"><span><i style="background:${x.c}"></i>${x.n}</span><b>${tg(x.v)} <span class="muted">›</span></b></div><div class="inc-b"><i style="width:${Math.max(0, x.v) / mx * 100}%;background:${x.c}"></i></div><div class="muted" style="font-size:12px">в ${y - 1}: ${tg(x.p)}</div></div>`).join('')}
+      <p class="note">Бизнес здесь — сколько денег осталось от магазинов (выручка минус оплаты). Подробно — во вкладке «Бизнес».</p></div>`;
+  } else if (open === 'exp') {
+    const cats = catsFor(A, y, ME, 'fam', m0); const total = cats.reduce((a, c) => a + c.v, 0);
+    const top = cats.slice(0, 10); const rest = cats.slice(10).reduce((a, c) => a + c.v, 0); if (rest > 0) top.push({ n: 'Остальное', v: rest });
+    const cmpMap = new Map(catsFor(A, y - 1, ME, 'fam', m0).map((c) => [c.n, c.v]));
+    detail = `<div class="grid2"><div class="card center"><div class="donut">${donutSvg(top, total)}<div class="donut-c"><div class="muted" style="font-size:12px">на семью ${P.short}</div><div class="donut-v">${tg(total)}</div></div></div></div>
+      <div class="card"><h2>На что ушло ${P.short}</h2><p class="note" style="margin-top:-6px">Нажмите на статью — покажу операции. Серым — сколько было за тот же период ${y - 1} года.</p>${catRowsCmp(top, total, cmpMap)}</div></div>`;
+  } else {
+    const cum = (yy) => { let c = 0; const out = []; for (let mm = 1; mm <= 12; mm++) { if (yy === lastY && mm > lastM) { out.push({ x: MON[mm - 1], v: null }); continue; } c += totSum(A, yy, TOTALS[0][1], mm, mm) + totSum(A, yy, TOTALS[1][1], mm, mm); out.push({ x: MON[mm - 1], v: c }); } return out; };
+    const B = S.balances; const money = B ? B.filter((r) => r.kind !== 'ip' && !/не в остатках/i.test(r.grp)).reduce((a, r) => a + +r.value, 0) : null;
+    detail = `<div class="card"><h2>Как растёт капитал в ${y} году</h2><p class="note" style="margin-top:-6px">Сколько отложили нарастающим итогом с января: заработали минус потратили на семью. Серым — ${y - 1}.</p>
+      ${lineChart([{ name: String(y - 1), color: '#c3c5d4', vals: cum(y - 1), w: 2, dots: false }, { name: String(y), color: '#6c5ce7', vals: cum(y) }], { labels: MON, slots: 12 })}
+      ${money !== null ? `<p style="margin:8px 0 0">Сейчас на всех счетах и в наличных: <b>${tg(money)}</b>. Всё имущество — во вкладке «Капитал».</p>` : ''}</div>`;
+  }
+  $('#view').innerHTML = `<div class="top"><h1>Главное</h1></div>${picker}
+  <div class="bks">${big('inc', 'Заработали ' + P.short, inc, cmp(inc, incP, true))}${big('exp', 'Потратили на семью ' + P.short, exp, cmp(exp, expP, false))}${big('net', 'Капитал вырос ' + P.short, net, cmp(net, netP, true), inc > 0 && net > 0 ? `откладываем ${Math.round(net / inc * 100)}% от заработанного` : net < 0 ? 'потратили больше, чем заработали' : '')}</div>
+  ${detail}`;
+  document.querySelectorAll('[data-py]').forEach((b) => b.onclick = () => { const yy = +b.dataset.py; S.year = yy; S.per = 'y'; if (yy === lastY) S.month = Math.min(m, lastM); viewHome(); });
+  document.querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => { const mm = +b.dataset.pm; if (!mm) S.per = 'y'; else { S.per = 'm'; S.month = mm; S.year = y; } viewHome(); });
+  document.querySelectorAll('[data-mo]').forEach((b) => b.onclick = () => { S.mopen = S.mopen === b.dataset.mo ? 'none' : b.dataset.mo; viewHome(); });
+  document.querySelectorAll('[data-line]').forEach((b) => b.onclick = () => showLineTx(b.dataset.line, ['Семья'], y, m0, ME));
+  document.querySelectorAll('[data-isec]').forEach((b) => b.onclick = () => { const secs = b.dataset.isec.split('|'); const lines = secs.flatMap((sc) => Object.keys((A[y] || {})[sc] || {})); showLineTx(b.dataset.iname, secs, y, m0, ME, lines); });
+}
+function catRowsCmp(items, total, prev) {
+  return items.map((c, i) => { const share = total ? c.v / total : 0; const pv = prev.get(c.n); const d = pv ? Math.round((c.v / pv - 1) * 100) : null; const clk = c.n !== 'Остальное';
+    return `<div class="inc-r ${clk ? 'clk' : ''}" ${clk ? `data-line="${esc(c.n)}"` : ''}><div class="inc-h"><span><i style="background:${PAL[i % PAL.length]}"></i>${esc(c.n)}</span><b>${tg(c.v)}${clk ? ' <span class="muted">›</span>' : ''}</b></div><div class="inc-b"><i style="width:${share * 100}%;background:${PAL[i % PAL.length]}"></i></div><div class="muted" style="font-size:12px">${Math.round(share * 100)}% расходов${pv ? ` · было ${tg(pv)}${d !== null && Math.abs(d) >= 5 ? ` · <span class="${d > 0 ? 'bad' : 'good'}">${d > 0 ? '+' : '−'}${Math.abs(d)}%</span>` : ''}` : ''}</div></div>`; }).join('');
 }
 
 const INC = [['Бизнес Алматы', ['Бизнес']], ['Астана, ваша доля', ['Астана']], ['Квартиры', ['Квартиры']], ['Зарплата и бонусы', ['Доходы семьи']]];
@@ -924,6 +966,18 @@ async function markDups(I) {
   const found = new Set();
   for (let i = 0; i < keys.length; i += 150) { const { data, error } = await sb.from('fin_tx').select('hash').in('hash', keys.slice(i, i + 150)); if (error) throw error; data.forEach((d) => found.add(d.hash)); }
   I.rows.forEach((r) => { r.dup = found.has(r.hash); });
+  if (I.kind !== 'journal') await matchNotes(I);
+}
+/* заметки из чата («отправила Айнуре 250 000 на закуп») находят свою операцию в выписке по сумме и дате */
+async function matchNotes(I) {
+  const { data: notes, error } = await sb.from('fin_notes').select('*').is('matched_hash', null);
+  if (error || !notes || !notes.length) return;
+  const used = new Set();
+  for (const n of notes) {
+    const nd = new Date(n.d);
+    const r = I.rows.find((r) => !r.dup && !r.noteId && Math.abs(Math.abs(r.amount) - Math.abs(+n.amount)) < 1 && Math.sign(r.amount) === Math.sign(+n.amount) && Math.abs((new Date(r.date) - nd) / 864e5) <= 7);
+    if (r && !used.has(n.id)) { used.add(n.id); r.category = n.category; r.noteId = n.id; r.noteText = n.note; r.how = 'по вашей заметке: ' + n.note; }
+  }
 }
 function closingNote(I, acc) {
   const c = I.info && I.info.closing; if (c === undefined || c === null || !acc) return '';
@@ -942,7 +996,7 @@ async function saveImport(I, btn) {
   const src = I.kind === 'journal' ? 'journal' : 'import';
   for (const r of sel) {
     const amount = Math.round(r.amount * rate * 100) / 100;
-    const note = r.desc + (rate !== 1 ? ` (${acc.currency} ${fmt(r.amount, 2)} по ${rate})` : '');
+    const note = r.desc + (rate !== 1 ? ` (${acc.currency} ${fmt(r.amount, 2)} по ${rate})` : '') + (r.noteText ? ' · ' + r.noteText : '');
     out.push({ d: r.date, amount, category: (I.biz ? 'бизнес: ' : '') + (r.category || ''), note, account: I.kind === 'journal' ? '' : I.account, src: I.biz ? 'biz-journal' : src, hash: r.hash });
     if (acc && acc.kind === 'ip' && amount < 0 && !SKIP.has(r.category)) out.push({ d: r.date, amount: -amount, category: 'продажи', note: 'под расход с ' + I.account + ': ' + r.desc, account: I.account, src, hash: r.hash + '|ip' });
   }
@@ -956,6 +1010,7 @@ async function saveImport(I, btn) {
     added += data.length;
   }
   if (batch) await sb.from('fin_batches').update({ rows_added: added }).eq('id', batch.id);
+  for (const r of sel) if (r.noteId) await sb.from('fin_notes').update({ matched_hash: r.hash }).eq('id', r.noteId);
   const newRules = new Map();
   for (const r of sel) if (r.changed && r.category) { const k = merchantKey(r.desc); if (k && k.length >= 4) newRules.set(k, r.category); }
   if (newRules.size) await sb.from('fin_rules').upsert([...newRules].map(([pattern, category]) => ({ pattern, category, updated_at: new Date().toISOString() })), { onConflict: 'pattern' });
