@@ -9,7 +9,7 @@ const MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл
 const MONF = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
 const SKIP = new Set(['перевод', 'дивиденды']); // не учитываются в доходах и расходах
 
-const S = { me: null, tab: location.hash.slice(1) || 'home', monthly: null, balances: null, rules: null, cats: null, imp: null, ops: { month: '', cat: '', q: '' }, open: new Set(), year: null, month: null };
+const S = { me: null, tab: location.hash.slice(1) || 'home', monthly: null, balances: null, rules: null, cats: null, imps: [], ops: { month: '', cat: '', q: '' }, open: new Set(), year: null, month: null };
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -263,70 +263,92 @@ async function readFile(file) {
 
 async function viewImport() {
   const [B, dl] = await Promise.all([loadBalances(), catsList()]);
-  const I = S.imp;
-  let html = `${dl}<div class="top"><h1>Загрузить выписку</h1></div>
-  <div class="card"><div class="drop" id="drop"><b>Перетащите файл сюда или нажмите</b><div class="note">PDF или Excel из Kaspi, Freedom, Halyk; CSV; выгрузка финки (xlsx) — для истории</div></div><input type="file" id="fi" accept=".pdf,.xlsx,.xls,.csv" hidden></div>`;
-  if (I) {
+  const L = S.imps || [];
+  let html = `${dl}<div class="top"><h1>Загрузить выписки</h1></div>
+  <div class="card"><div class="drop" id="drop"><b>Перетащите файлы сюда или нажмите</b><div class="note">Можно сразу несколько. PDF или Excel из Kaspi, Freedom, Halyk; CSV; выгрузка финки (xlsx) — для истории</div></div><input type="file" id="fi" accept=".pdf,.xlsx,.xls,.csv" multiple hidden></div>`;
+  if (L.length > 1) {
+    const ready = L.filter((I) => I.kind === 'journal' || I.account);
+    const n = ready.reduce((a, I) => a + I.rows.filter((r) => r.include && !r.dup).length, 0);
+    html += `<div class="card row"><button class="btn" id="saveall" ${!n ? 'disabled' : ''}>Сохранить все файлы (${n})</button>${ready.length < L.length ? `<span class="warn">у ${L.length - ready.length} файл(ов) не выбран счёт — они не сохранятся</span>` : ''}<button class="btn sec sm" id="cancelall">Отменить все</button></div>`;
+  }
+  L.forEach((I, f) => {
     const accOpts = B.map((b) => `<option ${b.account === I.account ? 'selected' : ''}>${esc(b.account)}</option>`).join('');
     const acc = B.find((b) => b.account === I.account);
     const usd = acc && acc.currency !== 'KZT';
     const inc = I.rows.filter((r) => r.include && !r.dup);
     const noCat = inc.filter((r) => !r.category).length;
-    html += `<div class="card"><h2>${esc(I.fileName)}</h2>
-    <div class="row">${I.kind === 'journal' ? '<span class="chip ok">финка — категории из файла</span>' : `<label>Счёт <select id="ia"><option value="">— выберите —</option>${accOpts}</select></label>`}
-    ${usd ? `<label>Курс ${esc(acc.currency)} <input type="text" id="ir" inputmode="decimal" value="${I.rate || ''}" style="width:90px"></label>` : ''}
+    const open = I.open !== false;
+    html += `<div class="card" data-f="${f}"><h2 class="click" data-tog="${f}" style="cursor:pointer">${open ? '▾' : '▸'} ${esc(I.fileName)}</h2>
+    <div class="row">${I.kind === 'journal' ? '<span class="chip ok">финка — категории из файла</span>' : `<label>Счёт <select data-acc="${f}"><option value="">— выберите —</option>${accOpts}</select></label>`}
+    ${usd ? `<label>Курс ${esc(acc.currency)} <input type="text" data-rate="${f}" inputmode="decimal" value="${I.rate || ''}" style="width:90px"></label>` : ''}
     <span class="muted">${I.rows.length} операций · новых ${I.rows.filter((r) => !r.dup).length} · уже загружено ${I.rows.filter((r) => r.dup).length}</span></div>
     ${I.info && I.info.bank ? `<p class="note">Определено: ${esc(I.info.bank)}${I.info.ident ? ' · ' + esc(I.info.ident) : ''}</p>` : ''}
     ${acc && acc.kind === 'ip' ? '<p class="note">Счёт ИП: к каждому расходу автоматически добавится такая же сумма в «продажи» — как вы ведёте финку.</p>' : ''}
     ${I.rows.some((r) => r.old) ? `<p class="note warn">Операции до ${new Date(CUTOFF).toLocaleDateString('ru-RU')} уже учтены в финке — по умолчанию сняты галочки.</p>` : ''}
-    <div class="row" style="margin:10px 0"><button class="btn" id="isave" ${!inc.length || (I.kind !== 'journal' && !I.account) ? 'disabled' : ''}>Сохранить ${inc.length}</button>${noCat ? `<span class="warn">без категории: ${noCat}</span>` : ''}<button class="btn sec sm" id="iall">Отметить все новые</button><button class="btn sec sm" id="inone">Снять все</button><button class="btn sec sm" id="icancel">Отмена</button></div>
-    <div class="tw"><table><thead><tr><th></th><th>Дата</th><th>Сумма</th><th>Категория</th><th style="text-align:left">Описание</th></tr></thead><tbody>
-    ${I.rows.slice(0, 1500).map((r, i) => `<tr class="${r.dup ? 'dup' : r.old ? 'old' : ''}"><td><input type="checkbox" data-i="${i}" ${r.include && !r.dup ? 'checked' : ''} ${r.dup ? 'disabled' : ''}></td><td>${r.date.split('-').reverse().join('.')}</td><td class="${r.amount < 0 ? 'bad' : 'good'}">${fmt(r.amount, r.amount % 1 ? 2 : 0)}</td><td>${catInput(r.category, `data-c="${i}"`)}${r.how ? `<div class="note" style="margin:0;font-size:10px">${esc(r.how)}</div>` : ''}</td><td class="l">${esc(r.desc)}</td></tr>`).join('')}
-    </tbody></table></div>${I.rows.length > 1500 ? `<p class="note">Показаны первые 1500 строк из ${I.rows.length}; сохранятся все отмеченные.</p>` : ''}</div>`;
-  }
+    <div class="row" style="margin:10px 0"><button class="btn" data-save="${f}" ${!inc.length || (I.kind !== 'journal' && !I.account) ? 'disabled' : ''}>Сохранить ${inc.length}</button>${noCat ? `<span class="warn">без категории: ${noCat}</span>` : ''}<button class="btn sec sm" data-all="${f}">Отметить все новые</button><button class="btn sec sm" data-none="${f}">Снять все</button><button class="btn sec sm" data-cancel="${f}">Убрать файл</button></div>
+    ${open ? `<div class="tw"><table><thead><tr><th></th><th>Дата</th><th>Сумма</th><th>Категория</th><th style="text-align:left">Описание</th></tr></thead><tbody>
+    ${I.rows.slice(0, 1500).map((r, i) => `<tr class="${r.dup ? 'dup' : r.old ? 'old' : ''}"><td><input type="checkbox" data-i="${f}:${i}" ${r.include && !r.dup ? 'checked' : ''} ${r.dup ? 'disabled' : ''}></td><td>${r.date.split('-').reverse().join('.')}</td><td class="${r.amount < 0 ? 'bad' : 'good'}">${fmt(r.amount, r.amount % 1 ? 2 : 0)}</td><td>${catInput(r.category, `data-c="${f}:${i}"`)}${r.how ? `<div class="note" style="margin:0;font-size:10px">${esc(r.how)}</div>` : ''}</td><td class="l">${esc(r.desc)}</td></tr>`).join('')}
+    </tbody></table></div>${I.rows.length > 1500 ? `<p class="note">Показаны первые 1500 строк из ${I.rows.length}; сохранятся все отмеченные.</p>` : ''}` : ''}</div>`;
+  });
   $('#view').innerHTML = html;
   const fi = $('#fi'), drop = $('#drop');
   drop.onclick = () => fi.click();
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) startImport(e.dataTransfer.files[0]); };
-  fi.onchange = () => { if (fi.files[0]) startImport(fi.files[0]); };
-  if (!I) return;
-  if ($('#ia')) $('#ia').onchange = async (e) => { I.account = e.target.value; await markDups(); viewImport(); };
-  if ($('#ir')) $('#ir').onchange = (e) => { I.rate = F.parseAmount(e.target.value); };
-  document.querySelectorAll('input[data-i]').forEach((c) => c.onchange = () => { I.rows[c.dataset.i].include = c.checked; });
-  document.querySelectorAll('input[data-c]').forEach((c) => c.onchange = () => { const r = I.rows[c.dataset.c]; r.category = c.value.trim().toLowerCase(); r.changed = true; r.how = 'вручную'; propagate(r); });
-  $('#iall').onclick = () => { I.rows.forEach((r) => { if (!r.dup) r.include = true; }); viewImport(); };
-  $('#inone').onclick = () => { I.rows.forEach((r) => { r.include = false; }); viewImport(); };
-  $('#icancel').onclick = () => { S.imp = null; viewImport(); };
-  $('#isave').onclick = saveImport;
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files.length) startImport([...e.dataTransfer.files]); };
+  fi.onchange = () => { if (fi.files.length) startImport([...fi.files]); };
+  const at = (v) => { const [f, i] = String(v).split(':').map(Number); return [L[f], f, i]; };
+  document.querySelectorAll('[data-tog]').forEach((h) => h.onclick = () => { const I = L[h.dataset.tog]; I.open = I.open === false; viewImport(); });
+  document.querySelectorAll('select[data-acc]').forEach((s) => s.onchange = async () => { const I = L[s.dataset.acc]; I.account = s.value; await markDups(I); viewImport(); });
+  document.querySelectorAll('input[data-rate]').forEach((s) => s.onchange = () => { L[s.dataset.rate].rate = F.parseAmount(s.value); });
+  document.querySelectorAll('input[data-i]').forEach((c) => c.onchange = () => { const [I, , i] = at(c.dataset.i); I.rows[i].include = c.checked; });
+  document.querySelectorAll('input[data-c]').forEach((c) => c.onchange = () => { const [I, f, i] = at(c.dataset.c); const r = I.rows[i]; r.category = c.value.trim().toLowerCase(); r.changed = true; r.how = 'вручную'; propagate(r, f); });
+  document.querySelectorAll('[data-all]').forEach((b) => b.onclick = () => { L[b.dataset.all].rows.forEach((r) => { if (!r.dup) r.include = true; }); viewImport(); });
+  document.querySelectorAll('[data-none]').forEach((b) => b.onclick = () => { L[b.dataset.none].rows.forEach((r) => { r.include = false; }); viewImport(); });
+  document.querySelectorAll('[data-cancel]').forEach((b) => b.onclick = () => { L.splice(+b.dataset.cancel, 1); viewImport(); });
+  document.querySelectorAll('[data-save]').forEach((b) => b.onclick = async () => { b.disabled = true; const I = L[+b.dataset.save]; const msg = await saveImport(I, b); if (msg) { S.imps = L.filter((x) => x !== I); toast(msg); } viewImport(); });
+  if ($('#cancelall')) $('#cancelall').onclick = () => { S.imps = []; viewImport(); };
+  if ($('#saveall')) $('#saveall').onclick = async () => {
+    const btn = $('#saveall'); btn.disabled = true; let total = 0, files = 0;
+    for (const I of L.filter((I) => I.kind === 'journal' || I.account)) { btn.textContent = 'Сохраняю ' + I.fileName + '…'; const msg = await saveImport(I, btn); if (msg === null) break; total += I.added || 0; files++; S.imps = S.imps.filter((x) => x !== I); }
+    toast(`Сохранено файлов: ${files}, операций: ${total}`); viewImport();
+  };
 }
-function propagate(r) {
-  // такая же категория для таких же продавцов в этом файле
+function propagate(r, f) {
+  // такая же категория для таких же продавцов во всех загруженных файлах
   const k = merchantKey(r.desc); if (!k) return;
-  let n = 0; S.imp.rows.forEach((x, i) => { if (x !== r && !x.changed && merchantKey(x.desc) === k) { x.category = r.category; x.how = 'как строка выше'; n++; const inp = document.querySelector(`input[data-c="${i}"]`); if (inp) inp.value = r.category; } });
+  let n = 0;
+  (S.imps || []).forEach((I, ff) => I.rows.forEach((x, i) => { if (x !== r && !x.changed && merchantKey(x.desc) === k) { x.category = r.category; x.how = 'как строка выше'; n++; const inp = document.querySelector(`input[data-c="${ff}:${i}"]`); if (inp) inp.value = r.category; } }));
   if (n) toast(`Ещё ${n} таких же — тоже «${r.category}»`);
 }
-async function startImport(file) {
-  $('#view').querySelector('.drop').innerHTML = '<b>Читаю файл…</b>';
-  try {
-    const [parsed, rules, B] = await Promise.all([readFile(file), loadRules(true), loadBalances()]);
-    if (!parsed.tx.length) { toast('Не нашла операций в файле. Пришлите его в чат — доработаю разбор.'); S.imp = null; return viewImport(); }
-    let account = '';
-    if (parsed.kind === 'journal') account = 'Журнал';
-    else if (parsed.info && parsed.info.ident) { const b = B.find((b) => (b.ident || '').split(' ').includes(parsed.info.ident)); if (b) account = b.account; }
-    const hist = new Map();
-    if (parsed.kind !== 'journal') { const { data } = await sb.from('fin_tx').select('note,category').eq('src', 'import').order('id', { ascending: false }).limit(5000); for (const h of data || []) { const k = merchantKey(h.note); if (k && !hist.has(k)) hist.set(k, h.category); } }
-    S.imp = {
-      fileName: file.name, kind: parsed.kind, info: parsed.info, account, rate: null,
-      rows: parsed.tx.map((t) => { const g = parsed.kind === 'journal' ? { category: t.category, how: '' } : guessCategory(t.desc, rules, hist); const old = parsed.kind !== 'journal' && t.date < CUTOFF; return { ...t, ...g, include: !old, old }; })
-    };
-    await markDups();
-  } catch (e) { toast('Ошибка чтения: ' + errText(e)); S.imp = null; }
+async function startImport(files) {
+  const drop = $('#view').querySelector('.drop');
+  S.imps = S.imps || [];
+  const [rules, B] = await Promise.all([loadRules(true), loadBalances()]);
+  const hist = new Map();
+  { const { data } = await sb.from('fin_tx').select('note,category').eq('src', 'import').order('id', { ascending: false }).limit(5000); for (const h of data || []) { const k = merchantKey(h.note); if (k && !hist.has(k)) hist.set(k, h.category); } }
+  const bad = [];
+  for (const [n, file] of files.entries()) {
+    drop.innerHTML = `<b>Читаю ${n + 1} из ${files.length}: ${esc(file.name)}…</b>`;
+    try {
+      const parsed = await readFile(file);
+      if (!parsed.tx.length) { bad.push(file.name); continue; }
+      let account = '';
+      if (parsed.kind === 'journal') account = 'Журнал';
+      else if (parsed.info && parsed.info.ident) { const b = B.find((b) => (b.ident || '').split(' ').includes(parsed.info.ident)); if (b) account = b.account; }
+      const I = {
+        fileName: file.name, kind: parsed.kind, info: parsed.info, account, rate: null, open: files.length === 1,
+        rows: parsed.tx.map((t) => { const g = parsed.kind === 'journal' ? { category: t.category, how: '' } : guessCategory(t.desc, rules, hist); const old = parsed.kind !== 'journal' && t.date < CUTOFF; return { ...t, ...g, include: !old, old }; })
+      };
+      await markDups(I);
+      S.imps.push(I);
+    } catch (e) { bad.push(file.name + ' (' + errText(e) + ')'); }
+  }
+  if (bad.length) toast('Не нашла операций: ' + bad.join(', ') + '. Пришлите в чат — доработаю разбор.');
   viewImport();
 }
-async function markDups() {
-  const I = S.imp; if (!I) return;
+async function markDups(I) {
+  if (!I) return;
   const acc = I.kind === 'journal' ? 'journal' : I.account; if (!acc) { I.rows.forEach((r) => { r.dup = false; }); return; }
   const keys = await Promise.all(F.keys(I.rows.map((r) => ({ ...r, desc: I.kind === 'journal' ? r.category + ' ' + r.desc : r.desc })), acc).map(sha));
   I.rows.forEach((r, i) => { r.hash = keys[i]; });
@@ -334,11 +356,12 @@ async function markDups() {
   for (let i = 0; i < keys.length; i += 150) { const { data, error } = await sb.from('fin_tx').select('hash').in('hash', keys.slice(i, i + 150)); if (error) throw error; data.forEach((d) => found.add(d.hash)); }
   I.rows.forEach((r) => { r.dup = found.has(r.hash); });
 }
-async function saveImport() {
-  const I = S.imp; const B = S.balances || [];
+/* сохраняет один файл; возвращает текст для подсказки или null при ошибке */
+async function saveImport(I, btn) {
+  const B = S.balances || [];
   const acc = B.find((b) => b.account === I.account);
   const rate = acc && acc.currency !== 'KZT' ? I.rate : 1;
-  if (acc && acc.currency !== 'KZT' && !rate) return toast('Укажите курс ' + acc.currency);
+  if (acc && acc.currency !== 'KZT' && !rate) { toast('Укажите курс ' + acc.currency + ' для ' + I.fileName); return null; }
   const sel = I.rows.filter((r) => r.include && !r.dup);
   const out = [];
   const src = I.kind === 'journal' ? 'journal' : 'import';
@@ -348,24 +371,21 @@ async function saveImport() {
     out.push({ d: r.date, amount, category: r.category || '', note, account: I.kind === 'journal' ? '' : I.account, src, hash: r.hash });
     if (acc && acc.kind === 'ip' && amount < 0 && !SKIP.has(r.category)) out.push({ d: r.date, amount: -amount, category: 'продажи', note: 'под расход с ' + I.account + ': ' + r.desc, account: I.account, src, hash: r.hash + '|ip' });
   }
-  const btn = $('#isave'); btn.disabled = true;
   const { data: batch } = await sb.from('fin_batches').insert({ file_name: I.fileName, account: I.account || 'Журнал', rows_total: I.rows.length, rows_dup: I.rows.filter((r) => r.dup).length }).select('id').single();
   let added = 0;
   for (let i = 0; i < out.length; i += 500) {
-    btn.textContent = `Сохраняю… ${i}/${out.length}`;
+    if (btn) btn.textContent = `Сохраняю… ${i}/${out.length}`;
     const chunk = out.slice(i, i + 500).map((r) => ({ ...r, batch_id: batch && batch.id }));
     const { data, error } = await sb.from('fin_tx').upsert(chunk, { onConflict: 'hash', ignoreDuplicates: true }).select('id');
-    if (error) { toast('Ошибка: ' + errText(error)); btn.disabled = false; return; }
+    if (error) { toast('Ошибка в ' + I.fileName + ': ' + errText(error)); return null; }
     added += data.length;
   }
   if (batch) await sb.from('fin_batches').update({ rows_added: added }).eq('id', batch.id);
-  // запоминаем категории, которые поправили вручную
   const newRules = new Map();
   for (const r of sel) if (r.changed && r.category) { const k = merchantKey(r.desc); if (k && k.length >= 4) newRules.set(k, r.category); }
   if (newRules.size) await sb.from('fin_rules').upsert([...newRules].map(([pattern, category]) => ({ pattern, category, updated_at: new Date().toISOString() })), { onConflict: 'pattern' });
-  invalidate(); S.imp = null;
-  toast(`Сохранено ${added} операций${newRules.size ? `, запомнила ${newRules.size} правил` : ''}`);
-  viewImport();
+  invalidate(); I.added = added;
+  return `Сохранено ${added} операций${newRules.size ? `, запомнила ${newRules.size} правил` : ''}`;
 }
 
 /* ---------- Настройки ---------- */
