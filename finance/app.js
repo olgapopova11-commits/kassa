@@ -53,6 +53,18 @@ async function loadRules(force) { if (S.rules && !force) return S.rules; const {
 async function loadCats(force) { if (S.cats && !force) return S.cats; const { data, error } = await sb.from('fin_categories').select('category,n').order('n', { ascending: false }); if (error) throw error; S.cats = data.map((r) => r.category).filter(Boolean); return S.cats; }
 function invalidate() { S.monthly = null; S.cats = null; }
 
+/* ---------- файлы из «Поделиться» ---------- */
+async function takeShared() {
+  try {
+    const c = await caches.open('fin-share'); const keys = await c.keys(); const files = [];
+    for (const k of keys) { const r = await c.match(k); const b = await r.blob(); files.push(new File([b], decodeURIComponent(r.headers.get('x-name') || 'выписка'), { type: b.type })); await c.delete(k); }
+    if (!files.length) return;
+    toast('Получила файлов: ' + files.length);
+    const wait = () => new Promise((ok) => { const t = setInterval(() => { if ($('#drop')) { clearInterval(t); ok(); } }, 100); });
+    await wait(); startImport(files);
+  } catch (e) { toast('Не удалось принять файл: ' + errText(e)); }
+}
+
 /* ---------- вход ---------- */
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
@@ -62,7 +74,9 @@ async function boot() {
   if (error) return renderMsg('Не удалось проверить доступ: ' + errText(error), true);
   const me = (data || []).find((r) => r.email.toLowerCase() === (email || '').toLowerCase());
   if (!me) return renderMsg(`У ${esc(email)} нет доступа к финансам. Попросите Ольгу добавить этот адрес в «Настройках».`, true);
-  S.me = me; render();
+  S.me = me;
+  if (location.hash === '#import-shared') { S.tab = 'import'; history.replaceState(null, '', '#import'); render(); takeShared(); return; }
+  render();
 }
 function renderLogin() {
   $('#app').innerHTML = `<div class="login card"><h2>Финансы</h2><p class="note" style="margin:0 0 12px">Вход по той же почте и паролю, что в Silver.</p>
