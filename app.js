@@ -51,7 +51,7 @@ function storeFilterHtml(){
   const groups = [['all','Все'],['moon','Все MOON'],['sunshine','Все Sunshine'],['Алматы','Алматы'],['Астана','Астана']];
   return `<div class="filters" style="align-items:center">
     ${groups.map(([k,t])=>`<button class="btn small" data-sgroup="${k}">${t}</button>`).join('')}
-    ${S.stores.map(st=>`<label class="chip ${sel.includes(st.id)?'ok':''}" style="cursor:pointer;padding:3px 8px" title="${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}"><input type="checkbox" data-sone="${st.id}" ${sel.includes(st.id)?'checked':''} style="margin-right:4px">${esc(BRAND[st.brand]+' '+String(st.address||'').replace(/\s+\d[\d\/\-]*\s*\S?$/,''))}</label>`).join('')}
+    ${S.stores.map(st=>`<label class="chip ${sel.includes(st.id)?'ok':''}" style="cursor:pointer;padding:3px 8px" title="${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}"><input type="checkbox" data-sone="${st.id}" ${sel.includes(st.id)?'checked':''} style="margin-right:4px">${esc(stShort(st))}</label>`).join('')}
 </div>`;
 }
 async function onSelChange(){
@@ -87,7 +87,7 @@ const thumbUrl = u => /\/product-photos\/base\//.test(u) ? u.replace('/product-p
   document.addEventListener('scroll', hide, true);
 })();
 // выпадающий список магазинов с галочками
-const shortStore = id => { const s = S.allStores.find(x=>x.id===id); return s ? street(s.address) : '—'; };
+const shortStore = id => { const s = S.allStores.find(x=>x.id===id); return s ? stShort(s) : '—'; };
 const ddSummary = ids => !ids.length ? 'не выбраны' : ids.length===S.allStores.length ? 'все магазины' : ids.slice(0,2).map(shortStore).join(', ') + (ids.length>2 ? ' +' + (ids.length-2) : '');
 function storesDD(ids, attr){
   return `<details class="dd"><summary>${esc(ddSummary(ids))}</summary><div class="dd-panel">${S.allStores.map(st=>`<label><input type="checkbox" ${attr(st.id)} ${ids.includes(st.id)?'checked':''}> ${esc(stShort(st))}</label>`).join('')}</div></details>`;
@@ -606,7 +606,7 @@ function renderNav(){
   // магазин выбирают только в разделе «Касса»: чек, смена и расходы относятся к конкретной кассе
   const kassa = cur[0]==='kassa' && ['pos','shifts','cash'].includes(S.view) && (S.view==='pos' || S.posOn);
   if(sn){ sn.hidden = av.length < 2 && !kassa; setHtml(sn, av.map(v => `<button role="tab" data-view="${v}" aria-selected="${v===S.view || (tabChild(S.view) && TAB_PARENT[S.view]===v)}">${title(v)}${v==='wh'?rq:''}</button>`).join('')
-    + (kassa && S.stores && S.stores.length ? `<label class="store-pick"><span class="meta">Магазин</span><select id="store-sel" aria-label="Магазин">${S.stores.map(s=>`<option value="${s.id}" ${s.id===S.store?'selected':''}>${esc(BRAND[s.brand]+' · '+s.city+', '+s.address)}</option>`).join('')}</select></label>` : ''));
+    + (kassa && S.stores && S.stores.length ? `<label class="store-pick"><span class="meta">Магазин</span><select id="store-sel" aria-label="Магазин">${S.stores.map(s=>`<option value="${s.id}" ${s.id===S.store?'selected':''}>${esc(stShort(s))}</option>`).join('')}</select></label>` : ''));
     const ss = $('#store-sel'); if(ss) ss.onchange = e => { S.store = +e.target.value; ls.set('kassa_store', S.store); S.cust = null; S.bonusSpend = 0; if(S.phone) lookupCustomer(); renderHeader(); render(); loadPosShift().then(render); if(S.view==='shifts') loadShifts().then(render); if(S.view==='cash') loadCash().then(render); };
   }
   renderStoreBar(kassa);
@@ -719,7 +719,7 @@ function renderPos(){
      <div class="list">${S.found.length ? S.found.map(p=>{ const s = S.stock[p.id]||{}; const here = s[S.store] ?? null;
         return `<button class="prod" data-add="${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}${p.sku?' · '+esc(p.sku):''}</span><br>
           ${here===null?'<span class="chip">остаток…</span>':`<span class="chip ${here>0?'ok':'zero'}">здесь: ${here}</span>`}
-          ${Object.entries(s).filter(([k,v])=>+k!==S.store&&v>0).slice(0,4).map(([k,v])=>`<span class="chip">${esc(street((S.allStores.find(x=>x.id==k)||{}).address)||k)}: ${v}</span>`).join('')}</span>
+          ${Object.entries(s).filter(([k,v])=>+k!==S.store&&v>0).slice(0,4).map(([k,v])=>`<span class="chip">${esc(stShort(S.allStores.find(x=>x.id==k))||k)}: ${v}</span>`).join('')}</span>
           <span class="price num">${fmt(p.price)}</span></button>`}).join('') : `<div class="empty">${S.q?'Ничего не найдено':'Отсканируйте штрихкод или введите название'}</div>`}</div>
    </div>
    <div class="card stack">
@@ -939,9 +939,9 @@ function renderStock(head){
         return sel('category','Все категории',(o.categories||[]).map(c=>[c.id,c.name])) + sel('material','Все материалы',(o.materials||[]).map(m=>[m,m])) + sel('color','Все цвета',(o.colors||[]).map(m=>[m,m]))
           + (Object.values(f).some(Boolean)?'<button class="btn small" id="stf-clear">Сбросить фильтры</button>':''); })()}</div>
     <p class="meta">${S.stockQ.trim()||Object.values(S.stockF||{}).some(Boolean)?'Найдено '+S.stockRows.length+(S.stockRows.length===300?' (показаны первые 300)':''):'300 товаров'}: ${S.stockSort==='name'?'по названию':(S.stockDir==='asc'?'от меньшего остатка к большему':'от большего остатка к меньшему')+' '+(sortCol?'в магазине '+esc(storeName(sortCol)):'по всей сети')}. Повторное нажатие на заголовок — сортировка в обратную сторону.${S.stockDir==='asc'&&S.stockSort!=='name'?' Товары с нулевым остатком не показываются.':''}</p>
-    ${S.stockRows.length?`<div class="scroll"><table class="mc"><thead><tr>${th('name','Товар')}${S.allStores.map(st=>th(st.id, esc(BRAND[st.brand])+'<br>'+esc(st.address))).join('')}${th('total','Всего')}<th></th></tr></thead><tbody>
+    ${S.stockRows.length?`<div class="scroll"><table class="mc"><thead><tr>${th('name','Товар')}${S.allStores.map(st=>th(st.id, esc(stShort(st)))).join('')}${th('total','Всего')}<th></th></tr></thead><tbody>
     ${S.stockRows.slice(0, S.stockLim||80).map(p=>{ const st=S.stock[p.id]||{}; const qs=S.allStores.map(x=>st[x.id]||0);
-      return `<tr><td class="mc-t"><b>${pcl(p.id, esc(p.name))}</b><br><span class="meta num">${esc(p.barcode)} · ${fmt(p.price)}</span></td>${qs.map((n,i)=>`<td class="num" data-l="${esc(BRAND[S.allStores[i].brand]+' '+S.allStores[i].address)}" style="${n?'':'color:var(--muted)'};${S.allStores[i].id===sortCol?'background:var(--soft)':''}">${n}</td>`).join('')}
+      return `<tr><td class="mc-t"><b>${pcl(p.id, esc(p.name))}</b><br><span class="meta num">${esc(p.barcode)} · ${fmt(p.price)}</span></td>${qs.map((n,i)=>`<td class="num" data-l="${esc(stShort(S.allStores[i]))}" style="${n?'':'color:var(--muted)'};${S.allStores[i].id===sortCol?'background:var(--soft)':''}">${n}</td>`).join('')}
       <td class="num" data-l="Всего" style="${sortCol?'':'background:var(--soft)'}"><b>${qs.reduce((a,b)=>a+b,0)}</b></td><td class="mc-a"><button class="btn small" data-hist="${p.id}">История</button></td></tr>`}).join('')}</tbody></table></div>${S.stockRows.length>(S.stockLim||80)?`<button class="btn" data-stockmore="1" style="width:100%;margin-top:8px">Показать ещё (${S.stockRows.length-(S.stockLim||80)})</button>`:''}`
     : '<div class="empty">Загружаем остатки…</div>'}`;
 }
@@ -959,7 +959,7 @@ async function openHistory(pid){
   modal(`<h2>${esc(p.name)}</h2><p class="meta num">${esc(p.barcode)}</p>
     <div class="scroll"><table><thead><tr><th>Когда</th><th>Что</th><th>Магазин</th><th>Шт.</th><th>Кто</th></tr></thead><tbody>
     ${data.map(m=>`<tr><td class="num">${new Date(m.created_at).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})}</td><td>${T[m.type]||m.type}</td>
-      <td>${esc((S.allStores.find(s=>s.id===m.store_id)||{}).address||'')}</td><td class="num" style="color:${m.qty>0?'var(--ok)':'var(--bad)'}">${m.qty>0?'+':''}${m.qty}</td><td>${esc(m.employees?m.employees.full_name:'')}</td></tr>`).join('')}</tbody></table></div>
+      <td>${esc(stShort(S.allStores.find(s=>s.id===m.store_id)))}</td><td class="num" style="color:${m.qty>0?'var(--ok)':'var(--bad)'}">${m.qty>0?'+':''}${m.qty}</td><td>${esc(m.employees?m.employees.full_name:'')}</td></tr>`).join('')}</tbody></table></div>
     <button class="btn" data-close>Закрыть</button>`);
 }
 
@@ -1063,7 +1063,7 @@ function renderWh(){
   if(m==='transfer' && S.me.role==='purchaser'){ TC.on = true; $('#main').innerHTML = `${head}${tcHtml()}`; return; }  // закуп смотрит сравнение остатков, перемещения создаёт менеджер
   if(m==='transfer' && !isBoss()){ $('#main').innerHTML = `${head}${renderTransfers()}`; return; }
   if(m==='transfer' && TC.on){ $('#main').innerHTML = `${head}${tcToggle()}${tcHtml()}`; return; }
-  const storeSel = (id, val) => `<select id="${id}">${S.stores.map(st=>`<option value="${st.id}" ${st.id===val?'selected':''}>${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}</option>`).join('')}</select>`;
+  const storeSel = (id, val) => `<select id="${id}">${S.stores.map(st=>`<option value="${st.id}" ${st.id===val?'selected':''}>${esc(stShort(st))}</option>`).join('')}</select>`;
   const total = d.items.reduce((a,i)=>a+i.qty,0), retail = d.items.reduce((a,i)=>a+(+i.price||0)*i.qty,0), cost = d.items.reduce((a,i)=>a+(+i.cost||0)*i.qty,0);
   const title = { receipt:'Новая приёмка', capitalize:'Новое оприходование', writeoff:'Новое списание', transfer:'Новое перемещение' }[m];
   $('#main').innerHTML = `${head}${m==='transfer'?tcToggle():''}<div class="wh-grid"><div class="card stack" style="gap:10px">
@@ -1195,7 +1195,7 @@ function renderAudit(head){
   const sheetName = (A.sheets||[]).find(x=>x.id===A.sheet)?.name;
   const R = A.flt==='diff' ? rows.filter(r=>r.diff!==0) : A.flt==='rec' ? rec : rows;
   $('#main').innerHTML = `${head}
-    <div class="card stack"><div class="row" style="flex-wrap:wrap"><b>Ревизия</b><select id="au-store" aria-label="Магазин ревизии">${S.stores.map(st=>`<option value="${st.id}" ${st.id===S.auStore?'selected':''}>${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}</option>`).join('')}</select>${a?`<span class="meta">начата ${new Date(a.started_at).toLocaleString('ru-RU')} · листов ${(A.sheets||[]).length}</span>`:''}</div>
+    <div class="card stack"><div class="row" style="flex-wrap:wrap"><b>Ревизия</b><select id="au-store" aria-label="Магазин ревизии">${S.stores.map(st=>`<option value="${st.id}" ${st.id===S.auStore?'selected':''}>${esc(stShort(st))}</option>`).join('')}</select>${a?`<span class="meta">начата ${new Date(a.started_at).toLocaleString('ru-RU')} · листов ${(A.sheets||[]).length}</span>`:''}</div>
     ${!a?`<button class="btn primary" id="au-start">Начать ревизию в этом магазине</button>`:`
       <div class="seg" style="display:inline-flex;align-self:flex-start">${[['sheet','Мой лист'+(sheetName?' · '+sheetName:'')],['review','Сверка всех листов']].map(([k,v])=>`<button data-autab="${k}" aria-pressed="${A.tab===k}">${esc(v)}</button>`).join('')}</div>
       ${rec.length?`<div class="cust"><b>🔁 На пересчёт (${rec.length}):</b> ${rec.map(r=>esc(r.name)+' <span class="meta num">'+esc(r.barcode)+'</span>').join(' · ')}</div>`:''}
@@ -1575,10 +1575,8 @@ function renderSalesAn(){
           ['Средний чек',fmt(avg(A)),avg(A),avg(P),1,P&&fmt(avg(P))],
           ['Продано штук',A.items,A.items,P&&P.items,1,P&&P.items],
           ['Возвраты',A.returns+' · '+fmt(A.returnsSum),A.returnsSum,P&&P.returnsSum,-1,P&&(P.returns+' · '+fmt(P.returnsSum))],
-          ['Скидки',fmt(A.discounts),A.discounts,P&&P.discounts,0,P&&fmt(P.discounts)],
-          ['Клиентов с картой',A.clients.size,A.clients.size,P&&P.clients.size,1,P&&P.clients.size],
-          ['Продано сертификатов',fmt(A.certSold),A.certSold,P&&P.certSold,1,P&&fmt(P.certSold)]]
-        .concat([['Бонусы',`<span style="font-size:15px">начислено ${fmt(A.bonusEarned).replace(' ₸','')}<br>использовано ${fmt(A.bonusSpent).replace(' ₸','')}</span>`,A.bonusSpent,P&&P.bonusSpent,0,P&&('начислено '+fmt(P.bonusEarned)+', использовано '+fmt(P.bonusSpent))]])
+          ['Скидки (от розничной цены)',fmt(A.discounts)+(A.revenue?` <span class="meta" style="font-size:13px">${Math.round(A.discounts/(A.revenue+A.discounts)*100)}%</span>`:''),A.discounts,P&&P.discounts,-1,P&&fmt(P.discounts)],
+          ]
         .map(([k,v,c,p,dir,pt])=>`<div class="card"><div class="label">${k}</div><div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap"><div class="total num" style="font-size:20px">${v}</div>${deltaHtml(c,p,dir,String(pt??''))}</div></div>`).join(''); })()}
     </div>
     ${days.length?revenueChart(days):''}
@@ -2920,7 +2918,7 @@ function wiponUpHtml(kind){
         <div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap">${WU.bm?`<a class="btn small primary" href="${esc(WU.bm)}" title="Перетащите на панель закладок" onclick="event.preventDefault();toast('Перетащите эту кнопку на панель закладок Chrome')">⬆ Silver ← Wipon</a><span class="meta">← перетащите на панель закладок</span>`:`<button class="btn small" id="wu-bm">Получить закладку</button>`}</div></div>`:''}
       <span class="meta">${kind==='sales'?'Выгрузите продажи магазина из Wipon за любой период и загрузите файл. Дубликатов не будет: Silver проверяет номер каждого чека Wipon и добавляет только те, которых ещё нет. Даже если тот же файл или пересекающийся период загрузят случайно ещё раз — повторные чеки просто пропустятся.':'Выгрузите остатки магазина из Wipon и загрузите файл. Остатки этого магазина в Silver станут такими же, как в файле. Новые штрихкоды добавятся в базу товаров.'}</span>
       <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">
-        <select id="wu-store-${kind}">${kind==='sales'?`<option value="" ${!WU.storeSales?'selected':''}>Магазин определить автоматически</option>`:`<option value="" ${!WU.store?'selected':''}>Магазин определить автоматически</option>`}${S.allStores.map(x=>`<option value="${x.id}" ${x.id===(kind==='sales'?WU.storeSales:WU.store)?'selected':''}>${esc(BRAND[x.brand]+' · '+x.city+', '+x.address)}</option>`).join('')}</select>
+        <select id="wu-store-${kind}">${kind==='sales'?`<option value="" ${!WU.storeSales?'selected':''}>Магазин определить автоматически</option>`:`<option value="" ${!WU.store?'selected':''}>Магазин определить автоматически</option>`}${S.allStores.map(x=>`<option value="${x.id}" ${x.id===(kind==='sales'?WU.storeSales:WU.store)?'selected':''}>${esc(stShort(x))}</option>`).join('')}</select>
         ${kind==='stock'?`<label class="meta"><input type="checkbox" id="wu-zero" checked> товары, которых нет в файле, обнулить</label>`:''}
         <label class="btn small primary" style="cursor:pointer">Выбрать файлы Excel (можно сразу все 7)<input type="file" id="wu-file-${kind}" accept=".xlsx,.xls,.csv" multiple hidden></label></div>
       <span class="meta">${kind==='sales'?'Магазин Silver определяет сам по продавцу в файле: «Мун А» — MOON Алматы, «Мун» — MOON Астана; если не понял — по уже загруженным чекам.':'Склад Silver берёт из самого файла: «Мун А» — MOON Алматы, «Мун» — MOON Астана, Sunshine — по адресу склада.'} Если не получится, напишет, и тогда выберите магазин вручную и загрузите тот файл ещё раз.</span>
@@ -4448,7 +4446,7 @@ function storesHtml(P, lite){
       const seg = `<div class="seg" role="group" aria-label="Группировка" style="margin:0 0 8px">${[['city','По городам'],['brand','По брендам']].map(([k,t])=>`<button data-pgrp="${k}" aria-pressed="${g===k}">${t}</button>`).join('')}</div>`;
       const T0 = tot(St);
       const cashFold = lite ? '' : (()=>{ const L = St.filter(x => cashStore(x.id)); if(!L.length) return '';
-        return `<details class="card" style="margin:8px 0 0;padding:10px 12px"><summary style="cursor:pointer"><b>Наличные в кассе</b> <span class="num" style="float:right">${T0[4]?fmt(T0[4]):'—'}</span></summary><div style="margin-top:8px">${L.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(x.address)}</span><b class="num">${cashN(x)}</b></div>`).join('')}</div><div class="meta" style="margin-top:6px">Остаток по тетради + наличные продажи после неё − расходы из Silver.</div></details>`; })();
+        return `<details class="card" style="margin:8px 0 0;padding:10px 12px"><summary style="cursor:pointer"><b>Наличные в кассе</b> <span class="num" style="float:right">${T0[4]?fmt(T0[4]):'—'}</span></summary><div style="margin-top:8px">${L.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(stShort(x))}</span><b class="num">${cashN(x)}</b></div>`).join('')}</div><div class="meta" style="margin-top:6px">Остаток по тетради + наличные продажи после неё − расходы из Silver.</div></details>`; })();
       if(g!=='all'){ // группы — отдельными карточками с цветной полосой и итогом в шапке, чтобы глаз цеплялся за структуру
         const ph = isPhone(), ch = v => ph ? '' : ' '+chip(v);
         const cell = (v, w, m, mp, big) => `<span class="num st-v">${big?'<b>'+fmt(v)+'</b>':fmt(v)}${ch(pct(v,w))}</span><span class="num st-m">${big?'<b>'+mln(m)+'</b>':mln(m)}${ch(pct(+m,+mp))}</span>`;
@@ -5639,7 +5637,7 @@ function poRcvHtml(o){
     <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><button class="btn small primary" id="po-rcv-hint">✨ Подсказать раскладку по магазинам</button>
       <span class="meta">${r.hintMsg?esc(r.hintMsg):'По остаткам и продажам за 30–60 дней, с учётом бренда: MOON — в магазины MOON, Sunshine — в Sunshine. Потом можно поправить вручную.'}</span></div>
     <span class="meta">Общий заказ можно разложить по магазинам: впишите, сколько штук идёт в каждый. Пусто или 0 — в этот магазин не идёт.</span>
-    <div class="scroll"><table><thead><tr><th>Товар</th><th>Заказано</th>${stores.map(st=>`<th style="font-size:12px">${esc(BRAND[st.brand])}<br>${esc(st.address)}</th>`).join('')}<th>Себестоимость шт.</th></tr></thead><tbody>
+    <div class="scroll"><table><thead><tr><th>Товар</th><th>Заказано</th>${stores.map(st=>`<th style="font-size:12px">${esc(stShort(st))}</th>`).join('')}<th>Себестоимость шт.</th></tr></thead><tbody>
       ${(o.items||[]).map(i=>{ const A = al(i), tot = q(i); return `<tr><td>${esc(i.name)}${i.product_id?'':' <span class="chip zero">свяжите с базой</span>'}</td>
         <td class="num">${i.qty}${tot!==i.qty?`<br><span class="meta" style="color:var(--bad)">разложено ${tot}</span>`:''}</td>
         ${stores.map(st=>`<td><input class="small" type="number" min="0" data-poal="${i.item_id}:${st.id}" value="${+A[st.id]||''}" inputmode="numeric" style="width:58px"></td>`).join('')}
