@@ -175,24 +175,13 @@ async function viewMoney() {
     if (r.grp !== g) { g = r.grp; html += `<tr class="grp"><td colspan="3">${esc(g)}</td></tr>`; }
     const inTotal = r.kind !== 'ip' && !/не в остатках/i.test(r.grp); if (inTotal) total += +r.value;
     html += `<tr><td class="l">${esc(r.account)}${r.note ? `<div class="note" style="margin:0">${esc(r.note)}</div>` : ''}</td>
-      <td><input type="text" inputmode="decimal" data-acc="${esc(r.account)}" value="${fmt(r.value)}" style="width:140px;text-align:right"></td>
-      <td class="muted" style="font-size:12px">${r.as_of ? new Date(r.as_of).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : ''}</td></tr>`;
+      <td><b>${tg(r.value)}</b></td>
+      <td class="muted" style="font-size:12px">${r.as_of ? 'на ' + new Date(r.as_of).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : ''}</td></tr>`;
   }
   $('#view').innerHTML = `<div class="top"><h1>Остатки</h1></div>
   <div class="kpis"><div class="kpi"><div class="l">Всего денег</div><div class="v">${tg(total)}</div>${groupBars(B)}</div></div>
   <div class="card"><div class="tw"><table><tbody>${html}</tbody></table></div>
-  <p class="note">Поменяйте сумму и нажмите Enter или уйдите из поля — сохранится с сегодняшней датой. Счета ИП в итог не входят.</p>
-  <div class="row" style="margin-top:10px"><input type="text" id="na" placeholder="Новый счёт"><select id="ng">${[...new Set(B.map((r) => r.grp))].map((x) => `<option>${esc(x)}</option>`).join('')}</select><button class="btn sm" id="nb">Добавить</button></div></div>`;
-  document.querySelectorAll('input[data-acc]').forEach((inp) => {
-    const save = async () => {
-      const v = F.parseAmount(inp.value); const acc = inp.dataset.acc; const r = B.find((x) => x.account === acc);
-      if (v === null || +r.value === v) return;
-      const { error } = await sb.from('fin_balances').update({ value: v, as_of: new Date().toISOString().slice(0, 10) }).eq('account', acc);
-      if (error) return toast('Не сохранилось: ' + errText(error)); toast('Сохранено'); viewMoney();
-    };
-    inp.onchange = save; inp.onkeydown = (e) => { if (e.key === 'Enter') inp.blur(); };
-  });
-  $('#nb').onclick = async () => { const a = $('#na').value.trim(); if (!a) return; const { error } = await sb.from('fin_balances').insert({ account: a, grp: $('#ng').value, sort: 100 }); if (error) return toast(errText(error)); viewMoney(); };
+  <p class="note">Остатки здесь не редактируются. Они обновляются сами, когда вы загружаете выписку (Kaspi Gold, депозиты Kaspi, Kaspi Pay, Halyk), или по вашей просьбе в чате с Claude. Счета ИП в итог не входят.</p></div>`;
 }
 
 /* ---------- Операции ---------- */
@@ -307,6 +296,7 @@ async function viewImport() {
     ${usd ? `<label>Курс ${esc(acc.currency)} <input type="text" data-rate="${f}" inputmode="decimal" value="${I.rate || ''}" style="width:90px"></label>` : ''}
     <span class="muted">${I.rows.length} операций · новых ${I.rows.filter((r) => !r.dup).length} · уже загружено ${I.rows.filter((r) => r.dup).length}</span></div>
     ${I.info && I.info.bank ? `<p class="note">Определено: ${esc(I.info.bank)}${I.info.ident ? ' · ' + esc(I.info.ident) : ''}</p>` : ''}
+    ${closingNote(I, acc)}
     ${acc && acc.kind === 'ip' ? '<p class="note">Счёт ИП: к каждому расходу автоматически добавится такая же сумма в «продажи» — как вы ведёте финку.</p>' : ''}
     ${I.rows.some((r) => r.old) ? `<p class="note warn">Операции до ${new Date(CUTOFF).toLocaleDateString('ru-RU')} уже учтены в финке — по умолчанию сняты галочки.</p>` : ''}
     <div class="row" style="margin:10px 0"><button class="btn" data-save="${f}" ${!inc.length || (I.kind !== 'journal' && !I.account) ? 'disabled' : ''}>Сохранить ${inc.length}</button>${noCat ? `<span class="warn">без категории: ${noCat}</span>` : ''}<button class="btn sec sm" data-all="${f}">Отметить все новые</button><button class="btn sec sm" data-none="${f}">Снять все</button><button class="btn sec sm" data-cancel="${f}">Убрать файл</button></div>
@@ -380,6 +370,12 @@ async function markDups(I) {
   for (let i = 0; i < keys.length; i += 150) { const { data, error } = await sb.from('fin_tx').select('hash').in('hash', keys.slice(i, i + 150)); if (error) throw error; data.forEach((d) => found.add(d.hash)); }
   I.rows.forEach((r) => { r.dup = found.has(r.hash); });
 }
+function closingNote(I, acc) {
+  const c = I.info && I.info.closing; if (c === undefined || c === null || !acc) return '';
+  if (!acc.auto_update) return `<p class="note">Остаток по выписке ${tg(c)} — у счёта «${esc(acc.account)}» автообновление выключено.</p>`;
+  if (acc.as_of && I.info.closingDate && I.info.closingDate < acc.as_of) return `<p class="note">Остаток по выписке ${tg(c)} на ${I.info.closingDate.split('-').reverse().join('.')} старее текущего — не трогаю.</p>`;
+  return `<p class="note good">Остаток «${esc(acc.account)}» обновится: ${tg(c)}${I.info.closingDate ? ' на ' + I.info.closingDate.split('-').reverse().join('.') : ''}.</p>`;
+}
 /* сохраняет один файл; возвращает текст для подсказки или null при ошибке */
 async function saveImport(I, btn) {
   const B = S.balances || [];
@@ -408,8 +404,14 @@ async function saveImport(I, btn) {
   const newRules = new Map();
   for (const r of sel) if (r.changed && r.category) { const k = merchantKey(r.desc); if (k && k.length >= 4) newRules.set(k, r.category); }
   if (newRules.size) await sb.from('fin_rules').upsert([...newRules].map(([pattern, category]) => ({ pattern, category, updated_at: new Date().toISOString() })), { onConflict: 'pattern' });
+  let balMsg = '';
+  const c = I.info && I.info.closing;
+  if (acc && c !== undefined && c !== null && acc.auto_update && !(acc.as_of && I.info.closingDate && I.info.closingDate < acc.as_of)) {
+    const { error } = await sb.from('fin_balances').update({ value: c, as_of: I.info.closingDate || new Date().toISOString().slice(0, 10) }).eq('account', acc.account);
+    if (!error) { balMsg = `, остаток «${acc.account}» обновлён`; S.balances = null; }
+  }
   invalidate(); I.added = added;
-  return `Сохранено ${added} операций${newRules.size ? `, запомнила ${newRules.size} правил` : ''}`;
+  return `Сохранено ${added} операций${newRules.size ? `, запомнила ${newRules.size} правил` : ''}${balMsg}`;
 }
 
 /* ---------- Настройки ---------- */

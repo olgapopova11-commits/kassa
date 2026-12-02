@@ -48,6 +48,13 @@
     else if (/по Kaspi Gold|Номер карты/i.test(t)) info.bank = 'Kaspi Gold';
     else if (/Лицевой сч[её]т/i.test(t) || /^KZ\d\d722S/.test(info.ident || '')) { info.bank = 'Kaspi Pay'; if ((m = t.match(/Валюта сч[её]та:?\s*(USD|EUR|RUB|KZT)/))) info.currency = m[1]; }
     else if (/Halyk|Народный|HSBKKZKX|Customer/i.test(t)) info.bank = 'Halyk';
+    // остаток на конец выписки
+    const num = (x) => parseAmount(x);
+    if ((m = t.match(/Доступно на (\d{2}\.\d{2}\.\d{2}):\s*\|?\s*([+\-]?\s*[\d\s]+,\d{2})\s*₸/))) { info.closing = num(m[2]); info.closingDate = parseDate(m[1]); }
+    else if ((m = t.match(/На Депозите (\d{2}\.\d{2}\.\d{2}):\s*\|?\s*([\d\s]+,\d{2})\s*₸/))) { info.closing = num(m[2]); info.closingDate = parseDate(m[1]); }
+    else if ((m = t.match(/Исходящий остаток\s*\|?\s*([\d\s]+,\d{2})\s*(KZT|USD)/))) { info.closing = num(m[1]); const d = t.match(/Дата последнего движения:\s*\|?\s*(\d{2}\.\d{2}\.\d{4})/); info.closingDate = d ? parseDate(d[1]) : null; }
+    else if ((m = t.match(/Closing balance:\s*([\d\s]+,\d{2})\s*KZT/))) { info.closing = num(m[1]); const d = t.match(/Date of statement:\s*(\d{2}\.\d{2}\.\d{4})/); info.closingDate = d ? parseDate(d[1]) : null; }
+    else { const all = [...t.matchAll(/Остаток\s*\|?\s*на\s*\|?\s*(\d{2}\.\d{2}\.\d{4})\s*\|?\s*([+\-]?[\d\s,]+\.\d{2}|[+\-]?[\d\s]+,\d{2})/g)]; if (all.length) { const z = all.sort((a, b) => parseDate(b[1]).localeCompare(parseDate(a[1])))[0]; info.closing = num(z[2]); info.closingDate = parseDate(z[1]); } }
     return info;
   }
 
