@@ -1,0 +1,186 @@
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+body{background:#f4f2ee!important}
+.ca,.ca *{box-sizing:border-box;min-width:0}
+.ca{color:#1a191a;font:15px/1.45 Manrope,system-ui,sans-serif;max-width:1100px;margin:0 auto;padding:70px 14px 80px}
+.ca h1{font:italic 600 34px/1.05 "Cormorant Garamond",serif;margin:0 0 4px}
+.ca h2{font:700 18px Manrope;margin:0 0 12px}
+.ca .mute{color:#77726b;font-size:13px}
+.ca .card{background:#fff;border:1px solid #e4e0d9;border-radius:16px;padding:18px;margin-top:14px}
+.ca label{display:block;font-size:12px;color:#77726b;margin:10px 0 4px}
+.ca input,.ca select,.ca textarea{width:100%;font:16px Manrope;padding:10px 12px;border:1px solid #d9d4cc;border-radius:10px;background:#fff;color:#1a191a;min-height:44px}
+.ca button{font:700 14px Manrope;border-radius:10px;border:1px solid #d9d4cc;background:#fff;color:#1a191a;padding:10px 14px;min-height:44px;cursor:pointer}
+.ca button.pri{background:#1f1e1f;color:#fff;border-color:#1f1e1f}
+.ca button.sm{min-height:34px;padding:6px 10px;font-size:13px}
+.ca button:disabled{opacity:.5}
+.ca .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.ca .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
+.ca .tabs button[aria-pressed=true]{background:#1f1e1f;color:#fff}
+.ca .chips{display:flex;gap:6px;flex-wrap:wrap}
+.ca .chips button[aria-pressed=true]{background:#1f1e1f;color:#fff}
+.ca .top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.ca table{width:100%;border-collapse:collapse;font-size:14px}
+.ca th,.ca td{text-align:left;padding:10px 8px;border-bottom:1px solid #eee9e2;vertical-align:top}
+.ca th{font-size:12px;color:#77726b;font-weight:600}
+.ca td.n{text-align:right;white-space:nowrap}
+.ca .st{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
+.ca .st.active{background:#e3f1e6;color:#21563a}.ca .st.used{background:#ece9e4;color:#5e5a55}.ca .st.expired{background:#f6e3e1;color:#8a2e25}.ca .st.cancelled{background:#eee;color:#888}
+.ca .acts{display:flex;gap:4px;flex-wrap:wrap}
+.ca .msg{padding:10px 12px;border-radius:10px;margin-top:10px;font-size:14px}
+.ca .msg.err{background:#fbe9e6;color:#8a2e25}.ca .msg.ok{background:#e3f1e6;color:#21563a}
+.ca .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:#c0392b;color:#fff;font-size:12px;margin-left:4px}
+.ca-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:14px;z-index:99999}
+.ca-modal .card{width:min(460px,100%);max-height:90vh;overflow:auto;margin:0}
+.ca [hidden]{display:none!important}
+@media(max-width:700px){.ca table.stk thead{display:none}.ca table.stk tr{display:block;border-bottom:1px solid #e4e0d9;padding:8px 0}.ca table.stk td{display:block;border:0;padding:3px 4px}.ca td.n{text-align:left}}
+</style>
+<div class="ca" id="ca">
+  <div id="ca-login">
+    <h1>Сертификаты MOON</h1>
+    <p class="mute">Кабинет магазинов. Войдите под логином своего магазина.</p>
+    <div class="card" style="max-width:420px">
+      <form id="ca-lf"><label for="ca-l">Логин</label><input id="ca-l" autocomplete="username">
+      <label for="ca-p">Пароль</label><input id="ca-p" type="password" autocomplete="current-password">
+      <button class="pri" style="width:100%;margin-top:14px" type="submit">Войти</button></form>
+      <div id="ca-lerr"></div>
+      <details style="margin-top:14px"><summary class="mute" style="cursor:pointer">Вход владельца (аккаунт Silver)</summary>
+        <form id="ca-of"><label for="ca-oe">Email</label><input id="ca-oe" type="email" autocomplete="email">
+        <label for="ca-op">Пароль</label><input id="ca-op" type="password" autocomplete="current-password">
+        <button style="width:100%;margin-top:12px" type="submit">Войти как владелец</button></form></details>
+    </div>
+  </div>
+  <div id="ca-app" hidden>
+    <div class="top"><div><h1>Сертификаты MOON</h1><div class="mute" id="ca-who"></div></div><button class="sm" id="ca-out">Выйти</button></div>
+    <div class="tabs" id="ca-tabs"></div>
+    <div id="ca-main"></div>
+  </div>
+</div>
+<div id="ca-mod"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const URL_='https://ottuadjdksxipfjytlyv.supabase.co',KEY='sb_publishable_OyN1810CuHrR9Ys0VTSExA_XY-nO7zo',GIFT='https://mooncollection.kz/gift';
+const STORES={6:'Алматы, Курмангазы 33',7:'Астана, Мангилик Ел 36'};
+const g=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n||0).toLocaleString('ru-RU').replace(/ /g,' ');
+const dt=d=>d?new Date(d).toLocaleDateString('ru-RU'):'—';
+const ST={active:'действует',used:'использован',expired:'истёк',cancelled:'отменён'};
+let S={tab:'issue',f:{status:'active',q:'',store:''},list:[],orders:[],me:null};
+try{S.me=JSON.parse(localStorage.getItem('moonCertMe')||'null')}catch(e){}
+async function rpc(fn,args){
+  const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify(args||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const m=(j&&j.message)||'Ошибка';if(/Войдите заново/.test(m))logout();throw new Error(m)}
+  return j;
+}
+const call=(fn,a)=>rpc(fn,Object.assign({p_token:S.me&&S.me.token},a||{}));
+function msg(el,t,ok){g(el).innerHTML=t?`<div class="msg ${ok?'ok':'err'}">${esc(t)}</div>`:''}
+function save(){try{localStorage.setItem('moonCertMe',JSON.stringify(S.me))}catch(e){}}
+function logout(){if(S.me)rpc('cert_adm_logout',{p_token:S.me.token}).catch(()=>{});S.me=null;save();show()}
+function show(){g('ca-login').hidden=!!S.me;g('ca-app').hidden=!S.me;if(S.me){g('ca-who').textContent=S.me.name+(S.me.store?' · '+S.me.store:' · все магазины');render();loadOrders()}}
+g('ca-out').onclick=logout;
+g('ca-lf').onsubmit=async e=>{e.preventDefault();msg('ca-lerr','');try{S.me=await rpc('cert_staff_login',{p_login:g('ca-l').value,p_pass:g('ca-p').value,p_ua:navigator.userAgent});save();show()}catch(err){msg('ca-lerr',err.message)}};
+g('ca-of').onsubmit=async e=>{e.preventDefault();msg('ca-lerr','');try{
+  const sb=supabase.createClient(URL_,KEY,{auth:{persistSession:false}});
+  const {error}=await sb.auth.signInWithPassword({email:g('ca-oe').value.trim(),password:g('ca-op').value});if(error)throw new Error('Неверный email или пароль');
+  const {data,error:e2}=await sb.rpc('cert_owner_session',{p_ua:navigator.userAgent});if(e2)throw new Error(e2.message);
+  await sb.auth.signOut();S.me=data;save();show()}catch(err){msg('ca-lerr',err.message)}};
+function tabs(){const t=[['issue','Выписать онлайн'],['offline','Офлайн сертификат'],['list','Учёт и списание'],['orders','Заявки с сайта'+(S.orders.length?`<span class="badge">${S.orders.length}</span>`:'')]];
+  if(S.me.role==='owner')t.push(['journal','Журнал'],['staff','Доступы']);
+  g('ca-tabs').innerHTML=t.map(([k,v])=>`<button data-tab="${k}" aria-pressed="${S.tab===k}">${v}</button>`).join('')}
+g('ca-tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){S.tab=b.dataset.tab;render()}};
+function storeSel(id){return S.me.store_id?`<div class="mute" style="margin-top:10px">Магазин: ${esc(S.me.store)}</div>`:`<label for="${id}">Магазин</label><select id="${id}">${Object.entries(STORES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>`}
+function issueForm(kind,o){o=o||{};const on=kind==='electronic';
+  return `<div class="card"><h2>${on?'Выписать электронный сертификат':'Зарегистрировать офлайн (бумажный) сертификат'}</h2>
+  <p class="mute">${on?'Номер присвоится автоматически. После выписки скопируйте ссылку и отправьте клиенту.':'Для бумажных карточек, проданных в магазине. Введите номер с карточки.'}</p>
+  ${o.id?`<div class="msg ok">Заявка с сайта №${esc(o.id)} · ${esc(o.buyer_name)} · +${esc(o.buyer_phone)}</div>`:''}
+  <form id="ca-if" data-kind="${kind}" data-order="${o.id||''}"><div class="row">
+   ${on?'':'<div><label for="ca-code">Номер с карточки *</label><input id="ca-code" autocomplete="off"></div>'}
+   <div><label for="ca-amt">Номинал, ₸ *</label><input id="ca-amt" inputmode="numeric" value="${esc(o.amount||'')}"></div>
+   <div><label for="ca-pay">Оплата</label><select id="ca-pay"><option>Kaspi</option><option>Перевод</option><option>Наличные</option><option>Карта</option></select></div>
+   ${on?'':'<div><label for="ca-date">Дата продажи</label><input id="ca-date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'}
+  </div><div class="row">
+   <div><label for="ca-bn">Покупатель (имя)</label><input id="ca-bn" value="${esc(o.buyer_name||'')}"></div>
+   <div><label for="ca-bp">Телефон покупателя</label><input id="ca-bp" inputmode="tel" value="${esc(o.buyer_phone||'')}"></div>
+   <div><label for="ca-rn">Получатель (имя на сертификате)</label><input id="ca-rn" value="${esc(o.recipient_name||'')}"></div>
+   <div><label for="ca-rp">Телефон получателя</label><input id="ca-rp" inputmode="tel" value="${esc(o.recipient_phone||'')}"></div>
+  </div>${on?`<label for="ca-gf">Подпись «от кого» на сертификате (необязательно)</label><input id="ca-gf" placeholder="например, от Данияра">`:''}
+  <label for="ca-note">Комментарий</label><input id="ca-note" value="${esc(o.wish||'')}">
+  ${storeSel('ca-store')}
+  <button class="pri" style="margin-top:14px" type="submit">${on?'Выписать и получить ссылку':'Зарегистрировать'}</button><div id="ca-ierr"></div></form></div>`}
+async function loadList(){g('ca-main').querySelector('#ca-tb')&&(g('ca-tb').innerHTML='<tr><td colspan="6" class="mute">Загружаем…</td></tr>');
+  try{S.list=await call('cert_adm_list',{p:{status:S.f.status,q:S.f.q,store:S.f.store||null}});}catch(e){S.list=[];msg('ca-lerr2',e.message)}drawList()}
+function drawList(){const tb=g('ca-tb');if(!tb)return;
+  tb.innerHTML=S.list.length?S.list.map(c=>`<tr><td><b>${esc(c.code)}</b><br><span class="mute">${c.kind==='electronic'?'электронный':'бумажный'} · ${esc(c.city||'')}</span></td>
+   <td class="n">${fmt(c.nominal)} ₸${+c.balance!==+c.nominal?`<br><span class="mute">ост. ${fmt(c.balance)}</span>`:''}</td>
+   <td><span class="st ${c.status}">${ST[c.status]||c.status}</span><br><span class="mute">до ${dt(c.expires_at)}</span></td>
+   <td>${dt(c.sold_at)}<br><span class="mute">${esc(c.sold_by_name||'')}</span></td>
+   <td>${esc(c.buyer_name||'')} ${c.buyer_phone?'+'+esc(c.buyer_phone):''}${c.recipient_name?`<br>→ ${esc(c.recipient_name)}`:''}${c.used_info?`<br><span class="mute">исп.: ${esc(c.used_info)} ${dt(c.used_at)}</span>`:''}</td>
+   <td><div class="acts">${c.status==='active'?`<button class="sm pri" data-act="redeem" data-id="${c.id}">Списать</button>`:''}
+    ${c.status!=='active'?`<button class="sm" data-act="restore" data-id="${c.id}">В действующие</button>`:''}
+    ${c.status==='active'||c.status==='expired'?`<button class="sm" data-act="extend" data-id="${c.id}">Продлить</button>`:''}
+    ${c.has_link?`<button class="sm" data-act="link" data-id="${c.id}">Ссылка</button>`:''}
+    ${c.status==='active'?`<button class="sm" data-act="cancel" data-id="${c.id}">Отменить</button>`:''}</div></td></tr>`).join(''):'<tr><td colspan="6" class="mute">Ничего не найдено</td></tr>'}
+async function loadOrders(){try{S.orders=await call('cert_adm_orders')}catch(e){S.orders=[]}tabs();if(S.tab==='orders')render()}
+function render(){tabs();const m=g('ca-main');
+  if(S.tab==='issue')m.innerHTML=issueForm('electronic',S.fromOrder),S.fromOrder=null;
+  else if(S.tab==='offline')m.innerHTML=issueForm('physical');
+  else if(S.tab==='list'){m.innerHTML=`<div class="card"><div class="row"><div><label for="ca-q">Поиск: номер, имя, телефон</label><input id="ca-q" value="${esc(S.f.q)}"></div>
+     <div><label for="ca-fs">Магазин</label><select id="ca-fs"><option value="">Оба магазина</option>${Object.entries(STORES).map(([k,v])=>`<option value="${k}" ${S.f.store==k?'selected':''}>${v}</option>`).join('')}</select></div></div>
+     <div class="chips" style="margin-top:10px">${[['active','Действующие'],['used','Использованные'],['expired','Истёкшие'],['cancelled','Отменённые'],['all','Все']].map(([k,v])=>`<button class="sm" data-fst="${k}" aria-pressed="${S.f.status===k}">${v}</button>`).join('')}</div><div id="ca-lerr2"></div>
+     <div style="overflow-x:auto;margin-top:10px"><table class="stk"><thead><tr><th>Номер</th><th>Сумма</th><th>Статус</th><th>Продан</th><th>Кто → кому</th><th></th></tr></thead><tbody id="ca-tb"></tbody></table></div></div>`;loadList()}
+  else if(S.tab==='orders'){m.innerHTML=`<div class="card"><h2>Заявки с сайта</h2><p class="mute">Свяжитесь с клиентом в WhatsApp, отправьте счёт и отметьте «Счёт отправлен». После оплаты нажмите «Оплачен → выписать».</p>${S.orders.length?S.orders.map(o=>`<div style="border-top:1px solid #eee9e2;padding:12px 0"><b>№${esc(o.id)} · ${fmt(o.amount)} ₸</b> · <span class="st ${o.status==='new'?'expired':'active'}">${o.status==='new'?'новая':'счёт отправлен'}</span>
+     <div class="mute">${new Date(o.created_at).toLocaleString('ru-RU')} · ${esc(o.city||'')}${o.handled_by?' · '+esc(o.handled_by):''}</div>
+     <div>${esc(o.buyer_name)} · <a href="https://wa.me/${esc(o.buyer_phone)}" target="_blank" rel="noopener">+${esc(o.buyer_phone)}</a>${o.recipient_name?' → для '+esc(o.recipient_name):''}</div>${o.wish?`<div class="mute">«${esc(o.wish)}»</div>`:''}
+     <div class="acts" style="margin-top:6px">${o.status==='new'?`<button class="sm" data-ord="${o.id}" data-os="invoiced">Счёт отправлен</button>`:''}<button class="sm pri" data-ord="${o.id}" data-os="issue">Оплачен → выписать</button><button class="sm" data-ord="${o.id}" data-os="cancelled">Отменить заявку</button></div></div>`).join(''):'<p class="mute">Новых заявок нет</p>'}</div>`}
+  else if(S.tab==='journal'){m.innerHTML='<div class="card"><h2>Журнал: кто заходил и что менял</h2><div id="ca-j" class="mute">Загружаем…</div></div>';
+    const A={login:'вход',login_fail:'неудачный вход',issue_online:'выписал онлайн',issue_offline:'зарегистрировал офлайн',redeem:'списал',restore:'вернул в действующие',cancel:'отменил',extend:'продлил',order_invoiced:'заявка: счёт',order_cancelled:'заявка отменена',staff_save:'изменил доступ'};
+    call('cert_adm_journal').then(L=>{g('ca-j').innerHTML=`<div style="overflow-x:auto"><table class="stk"><thead><tr><th>Когда</th><th>Кто</th><th>Действие</th><th>Сертификат</th><th>Детали</th></tr></thead><tbody>${L.map(l=>`<tr><td>${new Date(l.at).toLocaleString('ru-RU')}</td><td>${esc(l.staff_name||(l.details&&l.details.login)||'—')}</td><td>${A[l.action]||esc(l.action)}</td><td>${esc(l.cert_code||'')}</td><td class="mute">${l.details&&l.details.amount?fmt(l.details.amount)+' ₸':''}</td></tr>`).join('')}</tbody></table></div>`}).catch(e=>g('ca-j').textContent=e.message)}
+  else if(S.tab==='staff'){m.innerHTML=`<div class="card"><h2>Доступы магазинов</h2><div id="ca-sl" class="mute">Загружаем…</div>
+     <form id="ca-sf" style="margin-top:14px"><h2>Добавить или изменить доступ</h2><div class="row"><div><label for="ca-sl1">Логин</label><input id="ca-sl1" placeholder="moon-almaty"></div><div><label for="ca-sn">Название</label><input id="ca-sn" placeholder="Магазин Алматы"></div>
+     <div><label for="ca-ss">Магазин</label><select id="ca-ss">${Object.entries(STORES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></div>
+     <div><label for="ca-sp">Новый пароль (мин. 8 символов)</label><input id="ca-sp" type="text" autocomplete="new-password"></div></div>
+     <label><input type="checkbox" id="ca-sa" checked style="width:auto;min-height:0"> доступ включён</label>
+     <button class="pri" type="submit" style="margin-top:10px">Сохранить</button><div id="ca-serr"></div></form></div>`;
+    const draw=L=>{g('ca-sl').innerHTML=L.length?`<table><thead><tr><th>Логин</th><th>Название</th><th>Магазин</th><th>Последний вход</th><th></th></tr></thead><tbody>${L.map(s=>`<tr><td>${esc(s.login)}</td><td>${esc(s.name)}</td><td>${esc(STORES[s.store_id]||'')}</td><td>${s.last_login?new Date(s.last_login).toLocaleString('ru-RU'):'не входили'}</td><td>${s.active?'включён':'<b>выключен</b>'}</td></tr>`).join('')}</tbody></table>`:'Пока нет ни одного доступа'};
+    call('cert_adm_staff').then(draw).catch(e=>g('ca-sl').textContent=e.message);
+    g('ca-sf').onsubmit=async e=>{e.preventDefault();msg('ca-serr','');try{draw(await call('cert_adm_staff',{p:{login:g('ca-sl1').value,name:g('ca-sn').value,store_id:+g('ca-ss').value,pass:g('ca-sp').value||null,active:g('ca-sa').checked}}));g('ca-sp').value='';msg('ca-serr','Сохранено',1)}catch(err){msg('ca-serr',err.message)}}}
+}
+function modal(h){g('ca-mod').innerHTML=h?`<div class="ca-modal"><div class="card ca" style="padding:18px">${h}</div></div>`:''}
+g('ca-mod').addEventListener('click',async e=>{const t=e.target;if(t.classList.contains('ca-modal')||t.dataset.close!=null)return modal('');
+  if(t.id==='ca-copy'){try{await navigator.clipboard.writeText(S.linkText);t.textContent='Скопировано ✓'}catch(err){g('ca-lt').select()}}
+  if(t.id==='ca-copyl'){try{await navigator.clipboard.writeText(S.linkUrl);t.textContent='Ссылка скопирована ✓'}catch(err){}}
+  if(t.id==='ca-go'){const a=S.pend;msg('ca-merr','');try{await call('cert_adm_apply',{p_id:a.id,p_action:a.act,p_amount:g('ca-ma')&&g('ca-ma').value?+g('ca-ma').value:null,p_pin:g('ca-mp')?g('ca-mp').value:null,p_note:g('ca-mn')?g('ca-mn').value:null});modal('');loadList()}catch(err){msg('ca-merr',err.message)}}});
+function linkModal(L){const url=GIFT+'?k='+encodeURIComponent(L.token);S.linkUrl=url;
+  S.linkText=`Здравствуйте! 🤍 Ваш подарочный сертификат MOON на ${fmt(L.nominal)} ₸ готов${L.recipient_name?' — для '+L.recipient_name:''}.\n\nОткройте его по ссылке: ${url}\n\nНомер ${L.code}, действует до ${dt(L.expires_at)}. При покупке покажите страницу сертификата на кассе — там есть код подтверждения.`;
+  const ph=String(L.buyer_phone||L.recipient_phone||'').replace(/\D/g,'').replace(/^8(?=\d{10}$)/,'7');
+  modal(`<h2>Сертификат ${esc(L.code)}</h2><p class="mute">${fmt(L.nominal)} ₸ · до ${dt(L.expires_at)}</p>
+   <textarea id="ca-lt" readonly style="min-height:150px;font-size:14px">${esc(S.linkText)}</textarea>
+   <div class="acts" style="margin-top:10px">${ph?`<a class="pri" style="display:inline-flex;align-items:center;padding:10px 14px;border-radius:10px;background:#1f1e1f;color:#fff;text-decoration:none;font-weight:700" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(S.linkText)}">Отправить в WhatsApp</a>`:''}
+   <button id="ca-copy">Скопировать сообщение</button><button id="ca-copyl">Только ссылку</button><button data-close>Готово</button></div>`)}
+g('ca-main').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.fst){S.f.status=b.dataset.fst;render();return}
+  if(b.dataset.act){const c=S.list.find(x=>x.id===b.dataset.id);if(!c)return;
+    if(b.dataset.act==='link'){try{linkModal(await call('cert_adm_link',{p_id:c.id}))}catch(err){msg('ca-lerr2',err.message)}return}
+    S.pend={id:c.id,act:b.dataset.act};const T={redeem:'Списать сертификат',restore:'Вернуть в действующие',extend:'Продлить срок',cancel:'Отменить сертификат'};
+    modal(`<h2>${T[b.dataset.act]} ${esc(c.code)}</h2><p class="mute">${fmt(c.balance)} ₸ из ${fmt(c.nominal)} ₸ · до ${dt(c.expires_at)}</p>
+      ${b.dataset.act==='redeem'?`<label for="ca-ma">Сумма списания (пусто = весь остаток)</label><input id="ca-ma" inputmode="numeric" placeholder="${esc(c.balance)}">${c.has_link?'<label for="ca-mp">Код подтверждения от клиента (4 цифры со страницы сертификата)</label><input id="ca-mp" inputmode="numeric" maxlength="4" style="letter-spacing:6px;font-size:20px">':''}`:''}
+      ${b.dataset.act==='extend'?'<label for="ca-ma">На сколько дней</label><input id="ca-ma" inputmode="numeric" value="30">':''}
+      <label for="ca-mn">Комментарий</label><input id="ca-mn"><div id="ca-merr"></div>
+      <div class="acts" style="margin-top:12px"><button class="pri" id="ca-go">Подтвердить</button><button data-close>Отмена</button></div>`);return}
+  if(b.dataset.ord){const o=S.orders.find(x=>String(x.id)===b.dataset.ord);if(!o)return;
+    if(b.dataset.os==='issue'){S.fromOrder=o;S.tab='issue';render();return}
+    try{await call('cert_adm_order_set',{p_id:o.id,p_status:b.dataset.os});await loadOrders()}catch(err){}}});
+g('ca-main').addEventListener('submit',async e=>{if(e.target.id!=='ca-if')return;e.preventDefault();const f=e.target,on=f.dataset.kind==='electronic',v=id=>g(id)?g(id).value.trim():'';
+  msg('ca-ierr','');const btn=f.querySelector('button[type=submit]');btn.disabled=true;
+  try{const r=await call('cert_adm_issue',{p:{kind:f.dataset.kind,code:v('ca-code'),amount:+v('ca-amt').replace(/\D/g,''),pay:v('ca-pay'),sold_at:v('ca-date')||null,
+     buyer_name:v('ca-bn'),buyer_phone:v('ca-bp'),recipient_name:v('ca-rn'),recipient_phone:v('ca-rp'),gift_from:v('ca-gf'),note:v('ca-note'),store_id:g('ca-store')?+g('ca-store').value:null,order_id:f.dataset.order||null}});
+    if(on){linkModal(Object.assign(r,{recipient_name:v('ca-rn'),buyer_phone:v('ca-bp'),recipient_phone:v('ca-rp')}));if(f.dataset.order)loadOrders();render()}
+    else{f.reset();msg('ca-ierr','Сертификат '+r.code+' зарегистрирован',1)}}
+  catch(err){msg('ca-ierr',err.message)}btn.disabled=false});
+g('ca-main').addEventListener('input',e=>{if(e.target.id==='ca-q'){S.f.q=e.target.value;clearTimeout(S.qt);S.qt=setTimeout(loadList,400)}});
+g('ca-main').addEventListener('change',e=>{if(e.target.id==='ca-fs'){S.f.store=e.target.value;loadList()}});
+show();setInterval(()=>{if(S.me)loadOrders()},60000);
+}
+</script>
