@@ -28,6 +28,7 @@ body{background:#f4f2ee!important}
 .ca .acts{display:flex;gap:4px;flex-wrap:wrap}
 .ca .msg{padding:10px 12px;border-radius:10px;margin-top:10px;font-size:14px}
 .ca .msg.err{background:#fbe9e6;color:#8a2e25}.ca .msg.ok{background:#e3f1e6;color:#21563a}
+.ca ol{padding-left:20px;margin:6px 0}.ca li{margin:4px 0}.ca p{margin:6px 0}
 .ca .badge{display:inline-block;min-width:20px;padding:0 6px;border-radius:999px;background:#c0392b;color:#fff;font-size:12px;margin-left:4px}
 .ca-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:14px;z-index:99999}
 .ca-modal .card{width:min(460px,100%);max-height:90vh;overflow:auto;margin:0}
@@ -86,7 +87,26 @@ g('ca-of').onsubmit=async e=>{e.preventDefault();msg('ca-lerr','');try{
   const {error}=await sb.auth.signInWithPassword({email:g('ca-oe').value.trim(),password:g('ca-op').value});if(error)throw new Error('Неверный email или пароль');
   const {data,error:e2}=await sb.rpc('cert_owner_session',{p_ua:navigator.userAgent});if(e2)throw new Error(e2.message);
   await sb.auth.signOut();S.me=data;save();show()}catch(err){msg('ca-lerr',err.message)}};
-function tabs(){const t=[['issue','Выписать онлайн'],['offline','Офлайн сертификат'],['list','Учёт и списание'],['orders','Заявки с сайта'+(S.orders.length?`<span class="badge">${S.orders.length}</span>`:'')]];
+const HELP=`<div class="card"><h2>Как работать с сертификатами</h2>
+<p><b>Вход.</b> Каждый магазин входит под своим логином. Все действия записываются в журнал: кто, когда и что сделал. Не передавайте пароль другим.</p>
+<h2 style="margin-top:16px">1. Электронный сертификат (по ссылке)</h2>
+<ol><li>Вкладка <b>«Выписать онлайн»</b>.</li><li>Укажите номинал, способ оплаты и телефон покупателя. Имя получателя появится на сертификате («для Айгерим»). Подпись «от кого» — по желанию.</li>
+<li>Нажмите <b>«Выписать и получить ссылку»</b>. Номер (MOON-Э00001, MOON-Э00002…) присвоится сам — вручную номер не придумываем.</li>
+<li>Нажмите <b>«Отправить в WhatsApp»</b> или <b>«Скопировать сообщение»</b> и отправьте клиенту.</li></ol>
+<p class="mute">Ссылку можно открыть снова: «Учёт и списание» → найти сертификат → «Ссылка».</p>
+<h2 style="margin-top:16px">2. Бумажный (офлайн) сертификат</h2>
+<ol><li>Вкладка <b>«Офлайн сертификат»</b>.</li><li>Введите номер с карточки (например 2757 или М814), номинал, дату продажи и оплату.</li><li>Нажмите <b>«Зарегистрировать»</b>. Если такой номер уже есть, система не даст создать дубль.</li></ol>
+<h2 style="margin-top:16px">3. Клиент оплачивает сертификатом</h2>
+<ol><li>Вкладка <b>«Учёт и списание»</b>. Найдите сертификат по номеру, имени или телефону.</li>
+<li>Нажмите <b>«Списать»</b>. Пустая сумма — списать всё. Можно списать часть, остаток сохранится.</li>
+<li>Для электронного сертификата спросите у клиента <b>4-значный код</b> — он на странице сертификата под номером. Без кода списать нельзя: так никто не сможет воспользоваться чужим сертификатом, просто назвав номер.</li></ol>
+<p class="mute">Статусы: действует · использован · истёк · отменён. Если списали по ошибке — «В действующие». Продлить срок — «Продлить».</p>
+<h2 style="margin-top:16px">4. Заявки с сайта</h2>
+<ol><li>Клиенты оставляют заявку на mooncollection.kz/certificate. Новые заявки — во вкладке <b>«Заявки с сайта»</b> (красная цифра).</li>
+<li>Напишите клиенту в WhatsApp (номер кликабельный), уточните детали и отправьте счёт. Нажмите <b>«Счёт отправлен»</b>.</li>
+<li>После оплаты нажмите <b>«Оплачен → выписать»</b>: форма заполнится сама. Выпишите и отправьте ссылку клиенту.</li></ol>
+<p class="mute">Excel больше не ведём — все сертификаты MOON (старые тоже) уже здесь.</p></div>`;
+function tabs(){const t=[['help','Инструкция'],['issue','Выписать онлайн'],['offline','Офлайн сертификат'],['list','Учёт и списание'],['orders','Заявки с сайта'+(S.orders.length?`<span class="badge">${S.orders.length}</span>`:'')]];
   if(S.me.role==='owner')t.push(['journal','Журнал'],['staff','Доступы']);
   g('ca-tabs').innerHTML=t.map(([k,v])=>`<button data-tab="${k}" aria-pressed="${S.tab===k}">${v}</button>`).join('')}
 g('ca-tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){S.tab=b.dataset.tab;render()}};
@@ -124,7 +144,8 @@ function drawList(){const tb=g('ca-tb');if(!tb)return;
     ${c.status==='active'?`<button class="sm" data-act="cancel" data-id="${c.id}">Отменить</button>`:''}</div></td></tr>`).join(''):'<tr><td colspan="6" class="mute">Ничего не найдено</td></tr>'}
 async function loadOrders(){try{S.orders=await call('cert_adm_orders')}catch(e){S.orders=[]}tabs();if(S.tab==='orders')render()}
 function render(){tabs();const m=g('ca-main');
-  if(S.tab==='issue')m.innerHTML=issueForm('electronic',S.fromOrder),S.fromOrder=null;
+  if(S.tab==='help')m.innerHTML=HELP;
+  else if(S.tab==='issue')m.innerHTML=issueForm('electronic',S.fromOrder),S.fromOrder=null;
   else if(S.tab==='offline')m.innerHTML=issueForm('physical');
   else if(S.tab==='list'){m.innerHTML=`<div class="card"><div class="row"><div><label for="ca-q">Поиск: номер, имя, телефон</label><input id="ca-q" value="${esc(S.f.q)}"></div>
      <div><label for="ca-fs">Магазин</label><select id="ca-fs"><option value="">Оба магазина</option>${Object.entries(STORES).map(([k,v])=>`<option value="${k}" ${S.f.store==k?'selected':''}>${v}</option>`).join('')}</select></div></div>
