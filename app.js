@@ -797,6 +797,7 @@ function certPickerHtml(){
     ${list.length?`<div class="list" style="margin-top:0">${list.map(c=>`<button class="prod" style="grid-template-columns:minmax(0,1fr) auto" data-certpick="${esc(c.code)}"><span><b class="num">${esc(c.code)}</b><br><span class="meta">${c.kind==='electronic'?'электронный':'физический'}${c.recipient_name?' · для '+esc(c.recipient_name):''}${c.buyer_name?' · купил(а) '+esc(c.buyer_name):''}</span></span><span class="price num">${fmt(c.balance)}</span></button>`).join('')}</div>`
       :`<div class="meta">${S.certList.length?'Не найдено':'Активных сертификатов пока нет'}</div>`}</div>`;
 }
+function pickCert(c){ S.cert=c; S.certCode=c.code; const other=Object.entries(S.pays).filter(([k])=>k!=='certificate').reduce((a,[,v])=>a+(+v||0),0); S.pays.certificate=Math.max(0,Math.min(+c.balance, totals().total-other)); syncPays(); render(); }
 function addToCart(p){
   if(p.svc) return svcModal(p.id);
   if(!(+p.price>0)) return toast('У товара «'+p.name+'» ещё нет розничной цены — попросите менеджера поставить её в «Номенклатуре»');
@@ -1375,6 +1376,7 @@ async function loadCerts(){
   if(f.store) q = q.eq('sold_store', (S.allStores.find(x=>x.id===+f.store)||{}).address);
   const { data, error } = await q;
   if(error) toast(errText(error)); S.certs = data || [];
+  await loadCertOrders();
 }
 function renderCerts(){
   const ST = { active:'активен', used:'использован', expired:'истёк', cancelled:'отменён' };
@@ -1394,29 +1396,84 @@ function renderCerts(){
       <td>${esc(c.buyer_name||'')} ${esc(c.buyer_phone||'')}<br>→ ${esc(c.recipient_name||'')} ${esc(c.recipient_phone||'')}</td>
       <td>${esc(c.used_in||'—')}${c.last_used_at?`<br><span class="meta">${new Date(c.last_used_at).toLocaleDateString('ru-RU')}</span>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Сертификатов пока нет</div>'}
   </div>
-  <div class="card stack"><h2 style="margin:0">Продать сертификат</h2><p class="meta" style="margin:0">Сертификаты продаются в кассе: вкладка «Продажа» → кнопка «🎁 Продать сертификат». Так продажа попадает в смену и выручку магазина.</p>
-  </div></div>`;
+  <div>${certOrdersHtml()}<div class="card stack"><h2 style="margin:0">Продать сертификат</h2><p class="meta" style="margin:0">Сертификаты продаются в кассе: вкладка «Продажа» → кнопка «🎁 Продать сертификат». Так продажа попадает в смену и выручку магазина. Электронный сертификат получает номер автоматически и ссылку для клиента.</p>
+  </div></div></div>`;
 }
-function certSellHtml(){
+function certSellHtml(o){
+  o = o || {}; const el = !!o.order;
   return `<div class="row"><h3 style="margin:0">🎁 Продать сертификат</h3><button class="btn small" data-close>✕</button></div>
   <div class="stack" style="gap:10px;margin-top:10px">
-    <span class="meta">${esc(storeName(S.store))}</span>
-    <div><span class="label">Вид сертификата</span><div class="seg" id="ck-kind" style="margin-top:4px"><button data-ck="physical" aria-pressed="true">Физический</button><button data-ck="electronic" aria-pressed="false">Электронный</button></div></div>
-    <label class="stack" style="gap:2px"><span class="label">Номер сертификата *</span><input id="c-code" placeholder="Номер с карточки" autocomplete="off"></label>
-    <label class="stack" style="gap:2px"><span class="label">Номинал, ₸ *</span><input id="c-amount" type="number" min="1" inputmode="numeric" placeholder="например, 10000"></label>
-    <div><span class="label">Оплата</span><div class="seg" id="c-pay" style="margin-top:4px;flex-wrap:wrap">${['cash','card','kaspi_qr','transfer'].map((k,i)=>`<button data-cpay="${k}" aria-pressed="${i===0}">${PAY[k]}</button>`).join('')}</div></div>
-    <button class="btn primary" id="c-sell">Продать сертификат</button>
-    <span class="meta">Срок действия — 6 месяцев. Бонусы за покупку сертификата не начисляются — они начислятся, когда им оплатят товар.</span></div>`;
+    <span class="meta">${esc(storeName(S.store))}${el?' · заявка с сайта №'+esc(o.order.id):''}</span>
+    <div><span class="label">Вид сертификата</span><div class="seg" id="ck-kind" style="margin-top:4px"><button data-ck="physical" aria-pressed="${!el}">Физический</button><button data-ck="electronic" aria-pressed="${el}">Электронный (ссылка)</button></div></div>
+    <label class="stack" style="gap:2px" id="c-code-wrap" ${el?'hidden':''}><span class="label">Номер сертификата *</span><input id="c-code" placeholder="Номер с карточки" autocomplete="off"></label>
+    <div class="stack" style="gap:10px" id="c-el" ${el?'':'hidden'}>
+      <span class="meta">Номер присвоится автоматически по порядку. После продажи появится ссылка для клиента.</span>
+      <label class="stack" style="gap:2px"><span class="label">Кто дарит (имя)</span><input id="c-bname" value="${esc(o.order?o.order.buyer_name||'':'')}"></label>
+      <label class="stack" style="gap:2px"><span class="label">Телефон покупателя (WhatsApp) *</span><input id="c-bphone" inputmode="tel" value="${esc(o.order?o.order.buyer_phone||'':'')}" placeholder="+7 700 000 00 00"></label>
+      <label class="stack" style="gap:2px"><span class="label">Кому (имя получателя)</span><input id="c-rname" value="${esc(o.order?o.order.recipient_name||'':'')}"></label>
+      <label class="stack" style="gap:2px"><span class="label">Телефон получателя</span><input id="c-rphone" inputmode="tel" value="${esc(o.order?o.order.recipient_phone||'':'')}"></label>
+    </div>
+    <label class="stack" style="gap:2px"><span class="label">Номинал, ₸ *</span><input id="c-amount" type="number" min="1" inputmode="numeric" placeholder="например, 10000" value="${o.order?esc(o.order.amount):''}"></label>
+    <div><span class="label">Оплата</span><div class="seg" id="c-pay" style="margin-top:4px;flex-wrap:wrap">${['cash','card','kaspi_qr','transfer'].map((k,i)=>`<button data-cpay="${k}" aria-pressed="${el?k==='transfer':i===0}">${PAY[k]}</button>`).join('')}</div></div>
+    <button class="btn primary" id="c-sell" ${el?`data-order="${esc(o.order.id)}"`:''}>Продать сертификат</button>
+    <span class="meta">Бонусы за покупку сертификата не начисляются — они начислятся, когда им оплатят товар.</span></div>`;
 }
+const GIFT_URL = 'https://sunshinesilver.kz/gift.html';
 async function sellCert(btn){
-  const code = $('#c-code').value.trim(), amount = +$('#c-amount').value;
-  if(!code) return toast('Укажите номер сертификата'); if(!(amount>0)) return toast('Укажите номинал');
   const kind = document.querySelector('#ck-kind [aria-pressed="true"]').dataset.ck, method = document.querySelector('#c-pay [aria-pressed="true"]').dataset.cpay;
+  const el = kind==='electronic', code = el ? '' : $('#c-code').value.trim(), amount = +$('#c-amount').value;
+  if(!el && !code) return toast('Укажите номер сертификата'); if(!(amount>0)) return toast('Укажите номинал');
+  const v = id => ($(id) ? $(id).value.trim() : '');
+  const bphone = v('#c-bphone').replace(/\D/g,'');
+  if(el && bphone.length<10) return toast('Укажите телефон покупателя — на него отправим ссылку');
+  const order = btn && btn.dataset.order ? +btn.dataset.order : null;
   if(btn) btn.disabled = true;
-  const { error } = await sb.rpc('sell_certificate', { p:{ client_uuid:uuid(), store_id:S.store, code, kind, amount, payments:[{ method, amount }] } });
+  const { data: saleId, error } = await sb.rpc('sell_certificate', { p:{ client_uuid:uuid(), store_id:S.store, code, kind, amount, payments:[{ method, amount }],
+    ...(el?{ customer_name:v('#c-bname'), customer_phone:bphone, recipient_name:v('#c-rname'), recipient_phone:v('#c-rphone').replace(/\D/g,'') }:{}) } });
   if(btn) btn.disabled = false;
   if(error) return toast('Не продан: '+errText(error));
-  closeModal(); toast(`Сертификат №${code} на ${fmt(amount)} продан`); if(S.view==='certs'){ await loadCerts(); render(); }
+  if(order) await sb.rpc('cert_order_set', { p_id:order, p_status:'done', p_sale:saleId });
+  if(!el){ closeModal(); toast(`Сертификат №${code} на ${fmt(amount)} продан`); if(S.view==='certs'){ await loadCerts(); render(); } return; }
+  const { data: L } = await sb.rpc('certificate_link', { p_sale: saleId });
+  if(!L || !L.token){ closeModal(); return toast('Сертификат продан, но ссылка не получена — найдите его в разделе «Сертификаты»'); }
+  showCertLink(L, bphone);
+  if(S.view==='certs'){ await loadCerts(); await loadCertOrders(); render(); }
+}
+function certLinkText(L){
+  const url = `${GIFT_URL}?k=${encodeURIComponent(L.token)}`;
+  const brand = L.brand==='moon' ? 'MOON' : 'Sunshine';
+  return { url, text: `Здравствуйте! 🤍 Ваш подарочный сертификат ${brand} на ${fmt(L.nominal)} ₸ готов${L.recipient_name?' — для '+L.recipient_name:''}.\n\nОткройте его по ссылке: ${url}\n\nНомер ${L.code}. Действует до ${new Date(L.expires_at).toLocaleDateString('ru-RU')}. При оплате на кассе покажите страницу сертификата — там есть код подтверждения.` };
+}
+function showCertLink(L, phone){
+  const { url, text } = certLinkText(L); S.certLinkText = text;
+  const ph = String(phone||L.recipient_phone||'').replace(/\D/g,'').replace(/^8(?=\d{10}$)/,'7');
+  modal(`<h2>Сертификат ${esc(L.code)} готов</h2>
+    <div class="meta">${fmt(L.nominal)} ₸ · до ${new Date(L.expires_at).toLocaleDateString('ru-RU')}${L.recipient_name?' · для '+esc(L.recipient_name):''}</div>
+    <input readonly value="${esc(url)}" style="width:100%;margin:10px 0" onclick="this.select()">
+    <div class="stack" style="gap:8px">
+      ${ph?`<a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/${ph}?text=${encodeURIComponent(text)}">Отправить в WhatsApp +${esc(ph)}</a>`:''}
+      <button class="btn" id="cl-copy">Скопировать сообщение</button>
+      <button class="btn" data-close>Готово</button></div>
+    <p class="meta">Код подтверждения клиент увидит только на своей странице — на кассе его спросят при оплате.</p>`);
+}
+async function loadCertOrders(){
+  const { data, error } = await sb.from('cert_orders').select('*').in('status',['new','invoiced']).order('created_at',{ascending:false}).limit(50);
+  S.certOrders = error ? [] : (data||[]);
+}
+function certOrdersHtml(){
+  const L = S.certOrders||[]; if(!L.length) return '';
+  const ST = { new:'новая', invoiced:'счёт отправлен' };
+  return `<div class="card stack" style="margin-bottom:14px"><h2 style="margin:0">Заявки с сайта · ${L.length}</h2>
+    ${L.map(o=>{ const ph=String(o.buyer_phone||'').replace(/\D/g,'').replace(/^8(?=\d{10}$)/,'7');
+      return `<div style="border-top:1px solid var(--line,#e5e5ea);padding-top:10px"><div class="row"><b>№${esc(o.id)} · ${fmt(o.amount)} ₸</b><span class="chip ${o.status==='new'?'warn':''}">${ST[o.status]}</span></div>
+      <div class="meta">${new Date(o.created_at).toLocaleString('ru-RU')} · ${o.brand==='moon'?'MOON':'Sunshine'}${o.city?' · '+esc(o.city):''}</div>
+      <div>${esc(o.buyer_name)} · <a href="https://wa.me/${ph}" target="_blank" rel="noopener">+${esc(ph)}</a>${o.recipient_name?` → для ${esc(o.recipient_name)}`:''}</div>
+      ${o.wish?`<div class="meta">«${esc(o.wish)}»</div>`:''}
+      <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start;margin-top:6px">
+        ${o.status==='new'?`<button class="btn small" data-cord="${o.id}" data-cst="invoiced">Счёт отправлен</button>`:''}
+        <button class="btn small primary" data-cord="${o.id}" data-cst="sell">Оплачен → оформить</button>
+        <button class="btn small" data-cord="${o.id}" data-cst="cancelled">Отменить</button></div></div>`; }).join('')}
+  </div>`;
 }
 async function checkCert(code){
   const { data, error } = await sb.rpc('certificate_check', { p_code: code });
@@ -4707,7 +4764,7 @@ document.addEventListener('click', async e => {
     if(error) return toast(errText(error)); toast('Клиент создан'); lookupCustomer();
   }
   else if(d.ldt){ const [i,v]=d.ldt.split(':'); S.cart[+i].dt=v; syncPays(); render(); }
-  else if(d.certpick){ const c=(S.certList||[]).find(x=>x.code===d.certpick); if(c){ S.cert=c; S.certCode=c.code; const other=Object.entries(S.pays).filter(([k])=>k!=='certificate').reduce((a,[,v])=>a+(+v||0),0); S.pays.certificate=Math.max(0,Math.min(+c.balance, totals().total-other)); syncPays(); render(); } }
+  else if(d.certpick){ const c=(S.certList||[]).find(x=>x.code===d.certpick); if(c){ if(/-Э\d{5}$/.test(c.code)){ S.pinFor=c; modal(`<h2>Код подтверждения</h2><p class="meta">Сертификат ${esc(c.code)}. Попросите клиента открыть ссылку на сертификат и назвать 4-значный код.</p><input id="pin-in" inputmode="numeric" maxlength="4" autocomplete="off" style="width:100%;font-size:24px;text-align:center;letter-spacing:8px"><div class="row" style="margin-top:10px"><button class="btn" data-close>Отмена</button><button class="btn primary" id="pin-ok">Проверить</button></div>`); setTimeout(()=>$('#pin-in')&&$('#pin-in').focus(),50); } else pickCert(c); } }
   else if(t.id==='cert-change'){ S.cert=null; S.certCode=''; S.pays.certificate=0; syncPays(); render(); }
   else if(t.id==='clear'){ S.cart=[]; S.disc=0; S.pays={}; S.certCode=''; S.cert=null; S.certQ=''; render(); }
   else if(t.id==='checkout') checkout();
@@ -4719,7 +4776,12 @@ document.addEventListener('click', async e => {
   else if(t.id==='stf-clear'){ S.stockF={}; await loadStockView(); render(); }
   else if(d.hist) openHistory(d.hist);
   else if(t.id==='cc-go'){ const v=$('#cc').value.trim(); if(v) checkCert(v); }
-  else if(d.ck){ document.querySelectorAll('#ck-kind button').forEach(b=>b.setAttribute('aria-pressed', b===t)); }
+  else if(d.ck){ document.querySelectorAll('#ck-kind button').forEach(b=>b.setAttribute('aria-pressed', b===t)); const e=d.ck==='electronic'; if($('#c-el')) $('#c-el').hidden=!e; if($('#c-code-wrap')) $('#c-code-wrap').hidden=e; }
+  else if(t.id==='cl-copy'){ try{ await navigator.clipboard.writeText(S.certLinkText||''); toast('Скопировано'); }catch(e){ toast('Не удалось скопировать'); } }
+  else if(d.cord){ const o=(S.certOrders||[]).find(x=>String(x.id)===d.cord); if(!o) return;
+    if(d.cst==='sell'){ if(!S.store) return toast('Выберите магазин во вкладке «Продажа»'); const sh=S.posShift&&S.posShift[S.store]; if(sh===false) return toast('Сначала откройте смену'); modal(certSellHtml({order:o})); }
+    else { const { error } = await sb.rpc('cert_order_set', { p_id:o.id, p_status:d.cst }); if(error) return toast(errText(error)); await loadCertOrders(); render(); } }
+  else if(t.id==='pin-ok'){ const c=S.pinFor, pin=($('#pin-in')||{}).value||''; if(!c) return; const { data:ok, error } = await sb.rpc('certificate_pin_ok', { p_code:c.code, p_pin:pin.trim() }); if(error) return toast(errText(error)); if(!ok) return toast('Неверный код — попросите клиента открыть страницу сертификата'); closeModal(); S.pinFor=null; pickCert(c); }
   else if(t.id==='c-sell') sellCert(t);
   else if(t.id==='c-open'){ const sh = S.posShift && S.posShift[S.store]; if(sh===false) return toast('Сначала откройте смену'); modal(certSellHtml()); setTimeout(()=>$('#c-code')&&$('#c-code').focus(), 50); }
   else if(d.cpay){ document.querySelectorAll('#c-pay button').forEach(b=>b.setAttribute('aria-pressed', b===t)); }

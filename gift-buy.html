@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Подарочный сертификат MOON</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{background:#0d0c0e;color:#fff;font:16px/1.5 Manrope,system-ui,sans-serif;min-height:100vh}
+canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+main{position:relative;z-index:1;max-width:460px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 18px 40px}
+h1{font:italic 600 44px/1 "Cormorant Garamond",serif;text-align:center}
+.sub{text-align:center;color:#c9c4bb;margin:10px 0 24px}
+form{background:rgba(20,19,22,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:20px}
+label{display:block;font-size:13px;color:#c9c4bb;margin:14px 0 6px}
+input,textarea,select{width:100%;font:16px Manrope;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#fff;min-height:46px}
+textarea{min-height:70px;resize:vertical}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;border-radius:999px;padding:10px 14px;font:600 14px Manrope;min-height:44px;cursor:pointer;white-space:nowrap}
+.chip[aria-pressed=true]{background:#fff;color:#141315}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+button.go{width:100%;margin-top:20px;min-height:52px;border:0;border-radius:14px;background:#fff;color:#141315;font:700 16px Manrope;cursor:pointer}
+button.go:disabled{opacity:.6}
+.err{color:#ffb4a8;font-size:14px;margin-top:10px;min-height:1em}
+.ok{text-align:center;padding:30px 10px}
+.ok h2{font:italic 600 34px "Cormorant Garamond",serif;margin-bottom:10px}
+.ok p{color:#d9d4cc}
+.small{font-size:12px;color:#9b968f;margin-top:14px;text-align:center}
+@media(max-width:400px){.row{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<main>
+  <h1 id="ttl">подарочный сертификат</h1>
+  <p class="sub" id="sub">MOON · Алматы и Астана. Получатель сам выберет украшение.</p>
+  <form id="f" novalidate>
+    <label>Сумма</label>
+    <div class="chips" id="amts"></div>
+    <label for="amount">Или своя сумма, ₸</label>
+    <input id="amount" inputmode="numeric" value="30000">
+    <div class="row">
+      <div><label for="bn">Ваше имя *</label><input id="bn" autocomplete="name"></div>
+      <div><label for="bp">Ваш WhatsApp *</label><input id="bp" inputmode="tel" autocomplete="tel" placeholder="+7 700 000 00 00"></div>
+    </div>
+    <div class="row">
+      <div><label for="rn">Кому дарите</label><input id="rn" placeholder="Имя получателя"></div>
+      <div><label for="rp">Телефон получателя</label><input id="rp" inputmode="tel" placeholder="если отправить ему"></div>
+    </div>
+    <label for="city">Город</label>
+    <select id="city"><option>Алматы</option><option>Астана</option></select>
+    <label for="wish">Пожелание (необязательно)</label>
+    <textarea id="wish" maxlength="300"></textarea>
+    <button class="go" id="go" type="submit">Оформить заявку</button>
+    <div class="err" id="err" role="alert"></div>
+    <p class="small">Консультант напишет вам в WhatsApp, пришлёт счёт, а после оплаты — ссылку на сертификат.</p>
+  </form>
+  <div class="ok" id="ok" hidden><h2>Заявка принята</h2><p>Скоро напишем вам в WhatsApp и пришлём счёт. После оплаты вы получите красивую ссылку-сертификат — её можно переслать получателю.</p></div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const brand=new URLSearchParams(location.search).get('b')==='sunshine'?'sunshine':'moon';
+if(brand==='sunshine'){$('sub').textContent='Sunshine · Алматы и Астана. Получатель сам выберет украшение.';document.title='Подарочный сертификат Sunshine'}
+const AM=[10000,20000,30000,50000,100000],fmt=n=>Number(n).toLocaleString('ru-RU');
+$('amts').innerHTML=AM.map(v=>`<button type="button" class="chip" data-v="${v}">${fmt(v)} ₸</button>`).join('');
+const sync=()=>{const a=+$('amount').value.replace(/\D/g,'');document.querySelectorAll('.chip').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===a))};
+$('amts').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){$('amount').value=b.dataset.v;sync()}});
+$('amount').addEventListener('input',sync);sync();
+$('f').addEventListener('submit',async e=>{
+  e.preventDefault();$('err').textContent='';
+  const amount=+$('amount').value.replace(/\D/g,''),bn=$('bn').value.trim(),bp=$('bp').value.replace(/\D/g,'');
+  if(amount<1000)return $('err').textContent='Минимальная сумма — 1 000 ₸';
+  if(!bn)return $('err').textContent='Укажите ваше имя';
+  if(bp.length<10)return $('err').textContent='Укажите номер WhatsApp';
+  $('go').disabled=true;$('go').textContent='Отправляем…';
+  try{
+    const r=await fetch('https://ottuadjdksxipfjytlyv.supabase.co/rest/v1/rpc/cert_order_create',{method:'POST',headers:{'content-type':'application/json',apikey:'sb_publishable_OyN1810CuHrR9Ys0VTSExA_XY-nO7zo'},
+      body:JSON.stringify({p:{brand,amount,buyer_name:bn,buyer_phone:bp,recipient_name:$('rn').value,recipient_phone:$('rp').value,wish:$('wish').value,city:$('city').value}})});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j&&j.message||'Ошибка');
+    $('f').hidden=true;$('ok').hidden=false;
+  }catch(err){$('err').textContent=err.message||'Не удалось отправить, попробуйте ещё раз';$('go').disabled=false;$('go').textContent='Оформить заявку'}
+});
+const c=$('sky'),x=c.getContext('2d');let W,H,S=[];
+const size=()=>{const D=Math.min(devicePixelRatio||1,2);W=c.width=innerWidth*D;H=c.height=innerHeight*D;S=Array.from({length:160},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.6*D+.3,t:Math.random()*6,v:Math.random()*.15+.03}))};
+size();addEventListener('resize',size);
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+(function f(){x.fillStyle='#0d0c0e';x.fillRect(0,0,W,H);x.fillStyle='#fff';for(const s of S){s.t+=.03;if(!RM){s.y-=s.v;if(s.y<0)s.y=H}x.globalAlpha=.4+.6*Math.abs(Math.sin(s.t));x.fillRect(s.x,s.y,s.r,s.r)}x.globalAlpha=1;requestAnimationFrame(f)})();
+}
+</script>
+</body>
+</html>

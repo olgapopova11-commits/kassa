@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Подарочный сертификат</title>
+<meta name="robots" content="noindex">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500;1,600&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ночное небо, тихое волшебство подарка
+   IDEA: клиент открывает ссылку и летит сквозь звёзды к своему сертификату
+   PICTURE: живое звёздное поле на весь экран, луна-печать, затем сертификат
+   COLOUR/TYPE: глубокий уголь #0d0c0e, белый, серебро #c9c4bb; Cormorant + Manrope
+   LAYOUT: один экран; печать по центру → полёт → карточка сертификата */
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%;background:#0d0c0e;color:#fff;font:16px/1.5 Manrope,system-ui,sans-serif;overflow:hidden}
+canvas#sky{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.stage{position:fixed;inset:0;display:grid;place-items:center;padding:env(safe-area-inset-top) 20px env(safe-area-inset-bottom);pointer-events:none}
+.intro,.card{grid-area:1/1;text-align:center;transition:opacity 1s,transform 1.2s cubic-bezier(.2,.7,.2,1)}
+.intro{pointer-events:auto}
+.intro p{font:italic 500 clamp(22px,5vw,30px)/1.2 "Cormorant Garamond",serif;color:#e8e4dd;margin-bottom:28px}
+.moon{width:132px;height:132px;border-radius:50%;border:0;cursor:pointer;background:radial-gradient(circle at 34% 30%,#fbfaf7 0,#d8d3ca 45%,#9e978b 100%);box-shadow:0 0 60px rgba(255,255,255,.35),0 0 140px rgba(255,255,255,.15);color:#1f1e1f;font:600 26px "Cormorant Garamond",serif;letter-spacing:1px}
+.moon:focus-visible{outline:2px solid #fff;outline-offset:6px}
+.intro small{display:block;margin-top:22px;color:#9b968f;font-size:13px}
+@media(prefers-reduced-motion:no-preference){.moon{animation:b 3.2s ease-in-out infinite}@keyframes b{50%{box-shadow:0 0 90px rgba(255,255,255,.5),0 0 180px rgba(255,255,255,.2)}}}
+.out{opacity:0;transform:scale(1.6);pointer-events:none}
+.card{opacity:0;transform:scale(.85) translateY(20px);width:min(400px,100%);padding:38px 26px 30px;border-radius:26px;background:rgba(20,19,22,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.12)}
+.card.in{opacity:1;transform:none;pointer-events:auto}
+.k1{font:italic 600 44px/1 "Cormorant Garamond",serif}
+.k2{font:600 50px/1.05 "Cormorant Garamond",serif;letter-spacing:1px}
+.k3{font:500 24px "Cormorant Garamond",serif;color:#d9d4cc;margin-top:6px}
+.sum{font:italic 600 clamp(64px,18vw,84px)/1 "Cormorant Garamond",serif;margin:16px 0 4px;white-space:nowrap}
+.sum span{font-size:.5em}
+.for{font:italic 600 28px "Cormorant Garamond",serif}
+.from{font:italic 500 22px "Cormorant Garamond",serif;color:#d9d4cc}
+.line{width:120px;height:1px;background:rgba(255,255,255,.3);margin:18px auto}
+.no{font:700 15px Manrope;letter-spacing:.5px}
+.until{font-size:13px;color:#c9c4bb}
+.quote{font:italic 500 20px/1.3 "Cormorant Garamond",serif;color:#e8e4dd;margin:20px 0}
+.btns{display:grid;gap:10px;margin-top:8px}
+.btns a,.btns button{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:14px;font:700 15px Manrope;text-decoration:none;cursor:pointer;border:0}
+.b1{background:#fff;color:#141315}
+.b2{background:rgba(255,255,255,.1);color:#fff}
+.pin{margin-top:14px;font-size:13px;color:#c9c4bb}.pin b{display:inline-block;margin-left:6px;font:700 22px Manrope;letter-spacing:6px;color:#fff}
+.state{margin-top:12px;padding:8px 12px;border-radius:10px;background:rgba(255,255,255,.12);font-size:14px}
+.addr{font-size:12px;color:#9b968f;margin-top:16px;line-height:1.6}
+.note{position:fixed;bottom:max(10px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;font-size:12px;color:#6d6a66;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="stage">
+  <div class="intro" id="intro">
+    <p id="hello">Для вас подарок</p>
+    <button class="moon" id="moon" aria-label="Открыть подарок" disabled>moon</button>
+    <small>Коснитесь луны · водите пальцем по небу</small>
+  </div>
+  <div class="card" id="card" aria-live="polite">
+    <div class="k1">подарочный</div>
+    <div class="k2">СЕРТИФИКАТ</div>
+    <div class="k3">на сумму</div>
+    <div class="sum"><b id="n">0</b> <span>тенге</span></div>
+    <div class="for" id="to"></div>
+    <div class="from" id="from"></div>
+    <div class="line"></div>
+    <div class="no" id="no"></div>
+    <div class="until" id="until"></div>
+    <div class="pin" id="pinbox">Код для кассы <b id="pin"></b></div>
+    <div class="state" id="state" hidden></div>
+    <div class="quote">You weren’t just a star to me,<br>you were the whole sky</div>
+    <div class="btns">
+      <a class="b1" id="shop" href="https://mooncollection.kz/">Выбрать украшение</a>
+      <button class="b2" id="again">Открыть ещё раз</button>
+    </div>
+    <div class="addr" id="addr">ул. Курмангазы 33, Алматы · ул. Мангилик Ел 36, Астана<br>@moon.collection.kz</div>
+  </div>
+</div>
+<div class="note" id="note"></div>
+<script>
+{
+const c=document.getElementById('sky'),x=c.getContext('2d');
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W,H,D,stars=[],speed=.4,target=.4,px=0,py=0,tx=0,ty=0;
+function size(){D=Math.min(devicePixelRatio||1,2);W=c.width=innerWidth*D;H=c.height=innerHeight*D}
+size();addEventListener('resize',size);
+for(let i=0;i<700;i++)stars.push(mk(true));
+function mk(any){return{x:(Math.random()-.5)*2,y:(Math.random()-.5)*2,z:any?Math.random():1,t:Math.random()*6}}
+function spark(cx,cy,r,a){x.globalAlpha=a;x.beginPath();x.moveTo(cx,cy-r);x.quadraticCurveTo(cx,cy,cx+r,cy);x.quadraticCurveTo(cx,cy,cx,cy+r);x.quadraticCurveTo(cx,cy,cx-r,cy);x.quadraticCurveTo(cx,cy,cx,cy-r);x.fill()}
+addEventListener('pointermove',e=>{tx=(e.clientX/innerWidth-.5)*2;ty=(e.clientY/innerHeight-.5)*2});
+addEventListener('deviceorientation',e=>{if(e.gamma!=null){tx=Math.max(-1,Math.min(1,e.gamma/30));ty=Math.max(-1,Math.min(1,(e.beta-40)/30))}});
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(50,now-last)/16.7;last=now;
+  speed+=(target-speed)*.04*dt;px+=(tx-px)*.05*dt;py+=(ty-py)*.05*dt;
+  x.fillStyle=speed>2?'rgba(13,12,14,.35)':'#0d0c0e';x.fillRect(0,0,W,H);
+  const cx=W/2-px*W*.08,cy=H/2-py*H*.08,f=Math.max(W,H)*.6;
+  x.fillStyle='#fff';x.strokeStyle='#fff';
+  for(const s of stars){
+    const oz=s.z;s.z-=.0016*speed*(RM?.2:1)*dt;s.t+=.05*dt;
+    if(s.z<=.02){Object.assign(s,mk(false));continue}
+    const sx=cx+s.x/s.z*f*.5,sy=cy+s.y/s.z*f*.5;
+    if(sx<-50||sx>W+50||sy<-50||sy>H+50){Object.assign(s,mk(false));continue}
+    const a=Math.min(1,(1-s.z)*1.4)*(.65+.35*Math.sin(s.t)),r=(1-s.z)*3.2*D;
+    if(speed>2){const ox=cx+s.x/oz*f*.5,oy=cy+s.y/oz*f*.5;x.globalAlpha=a;x.lineWidth=Math.max(1,r*.6);x.beginPath();x.moveTo(ox,oy);x.lineTo(sx,sy);x.stroke()}
+    else if(r>3.2*D*.55)spark(sx,sy,r*2.2,a);
+    else{x.globalAlpha=a;x.fillRect(sx,sy,Math.max(1,r),Math.max(1,r))}
+  }
+  x.globalAlpha=1;requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+const intro=document.getElementById('intro'),card=document.getElementById('card'),n=document.getElementById('n');
+let T=0;function count(){const s=performance.now();(function st(t){const k=Math.min(1,(t-s)/1400),e=1-Math.pow(1-k,3);n.textContent=Math.round(T*e).toLocaleString('ru-RU').replace(/ /g,' ');if(k<1)requestAnimationFrame(st)})(s)}
+function open(){intro.classList.add('out');target=RM?.6:14;setTimeout(()=>{target=.5},1300);setTimeout(()=>{card.classList.add('in');count();try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}},1500)}
+document.getElementById('moon').addEventListener('click',open);
+const $=id=>document.getElementById(id);
+const k=new URLSearchParams(location.search).get('k')||'';
+const fail=m=>{$('hello').textContent=m;$('moon').hidden=true;document.querySelector('.intro small').hidden=true};
+if(k.length<10)fail('Ссылка на сертификат неполная. Проверьте её или напишите нам.');
+else fetch('https://ottuadjdksxipfjytlyv.supabase.co/rest/v1/rpc/cert_public',{method:'POST',headers:{'content-type':'application/json',apikey:'sb_publishable_OyN1810CuHrR9Ys0VTSExA_XY-nO7zo'},body:JSON.stringify({p_token:k})})
+ .then(r=>r.json()).then(c=>{
+  if(!c||!c.code){fail('Сертификат не найден. Напишите нам — разберёмся.');return}
+  T=+c.balance;const sun=c.brand!=='moon';
+  if(sun){document.querySelectorAll('.moon').forEach(b=>b.textContent='sun');$('shop').href='https://www.instagram.com/sunshine_jewelry_kz/';$('addr').innerHTML='Sunshine · магазины украшений в Алматы и Астане';document.querySelector('.quote').hidden=true}
+  $('hello').textContent=(c.to?c.to+', д':'Д')+'ля вас подарок';
+  $('to').textContent=c.to?'для '+c.to:'';$('from').textContent=c.from?'от '+c.from:'';
+  $('no').textContent='№ '+c.code;$('until').textContent='действует до '+new Date(c.expires_at).toLocaleDateString('ru-RU');
+  $('pin').textContent=c.pin||'';$('pinbox').hidden=!c.pin;
+  if(+c.balance<+c.nominal&&c.status==='active'){$('state').hidden=false;$('state').textContent='Осталось '+(+c.balance).toLocaleString('ru-RU')+' ₸ из '+(+c.nominal).toLocaleString('ru-RU')+' ₸'}
+  if(c.status==='used'){T=+c.nominal;$('state').hidden=false;$('state').textContent='Сертификат уже использован';$('pinbox').hidden=true}
+  if(c.status==='expired'){T=+c.nominal;$('state').hidden=false;$('state').textContent='Срок действия истёк';$('pinbox').hidden=true}
+  $('moon').disabled=false;
+ }).catch(()=>fail('Нет связи. Обновите страницу.'));
+document.getElementById('again').addEventListener('click',()=>{card.classList.remove('in');setTimeout(()=>{intro.classList.remove('out')},500)});
+}
+</script>
+</body>
+</html>
