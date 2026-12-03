@@ -602,7 +602,7 @@ function renderNav(){
   const mn = $('#mainnav'); if(mn) setHtml(mn, main.map(gbtn).join('')
     + (more.length ? `<button role="tab" data-more="1" aria-selected="${more.includes(cur)}"><span class="ico">☰</span>${more.includes(cur)?esc(cur[2]):'Ещё'}</button>` : '')
     + (more.length && S.moreOpen ? `<div class="more-bg" data-moreclose="1"></div><div class="more-sheet" id="more-sheet">${more.map(gbtn).join('')}</div>` : ''));
-  const av = cur[3].filter(has).filter(v => !tabChild(v)), sn = $('#subnav');
+  const av = cur[3].filter(has).filter(v => !tabChild(v)).filter(v => !simpleOn() || v===S.view || !SIMPLE_HIDE.includes(v)), sn = $('#subnav');
   // магазин выбирают только в разделе «Касса»: чек, смена и расходы относятся к конкретной кассе
   const kassa = cur[0]==='kassa' && ['pos','shifts','cash'].includes(S.view) && (S.view==='pos' || S.posOn);
   if(sn){ sn.hidden = av.length < 2 && !kassa; setHtml(sn, av.map(v => `<button role="tab" data-view="${v}" aria-selected="${v===S.view || (tabChild(S.view) && TAB_PARENT[S.view]===v)}">${title(v)}${v==='wh'?rq:''}</button>`).join('')
@@ -639,8 +639,19 @@ function renderHeader(){
   $('#logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   if($('#tg-link')) $('#tg-link').onclick = () => tgLogin('link');
 }
+/* ---------- простой режим: меньше информации, подсказка «что здесь делают» на каждом экране; полный вид — по кнопке ---------- */
+const SIMPLE_HIDE = ['profit','bot','audit','feat','photo'];
+const HINTS = { day:'Здесь дела на сегодня. Нажмите «Открыть» — попадёте туда, где это делается.', wh:'Склад: принять товар, списать, переместить между магазинами, провести ревизию.', po:'Закуп: заказы из Китая, приёмка посылок и список, что дозаказать.',
+  nom:'Номенклатура: все товары — цены, фото, остатки. Найдите товар по названию или штрихкоду.', site:'Связи: какой товар в базе соответствует закупу и карточке на сайте.', analytics:'Аналитика: выручка и продажи за выбранный период. Сначала выберите период сверху.',
+  flow:'Оборот: что продаётся быстро и что залежалось — отсюда дозаказ и уценка.', profit:'Рентабельность: сколько зарабатывает каждый магазин после расходов.', pos:'Продажа: отсканируйте товар, выберите оплату и пробейте чек.', shifts:'Смены: откройте смену утром и закройте вечером, сверив кассу.',
+  cash:'Расходы: записывайте сюда траты магазина.', sales:'Чеки и возвраты: найдите чек и оформите возврат.', certs:'Сертификаты: продать сертификат или проверить его по номеру.', bonus:'Бонусные карты: клиенты и их бонусы.',
+  promo:'Акции: скидки и подарки, которые сейчас действуют на кассе.', content:'Контент: идеи и план постов для Instagram.', emps:'Сотрудники: кто работает и какие разделы кому видны.', pay:'Зарплата: часы, продажи и выплаты.', cons:'Консультанты: продажи и часы продавцов.', photo:'Фотосессия: товары без фото — снимайте по очереди.', me:'Ваш профиль и пароль.' };
+function simpleOn(){ if(S.simple == null) S.simple = ls.get('silver_simple', true) !== false; return S.simple; }
+function simpleBar(){ const on = simpleOn(), h = on ? HINTS[S.view] : '';
+  return `<div class="sbar">${h?`<span class="sbar-h">${esc(h)}</span>`:'<span style="flex:1"></span>'}<button class="btn small" data-simple="1" title="${on?'Показать все разделы и все цифры':'Оставить только главное'}">${on?'Полный вид':'Простой вид'}</button></div>`; }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-simple]'); if(!b) return; S.simple = !simpleOn(); ls.set('silver_simple', S.simple); render(); toast(S.simple ? 'Простой вид: только главное' : 'Полный вид: все разделы и цифры'); });
 function render(){
-  viewAlias();
+  viewAlias(); document.body.classList.toggle('simple', simpleOn());
   if(S.view!=='nom' && document.getElementById('nm-modal')){ $('#modal').innerHTML = ''; if(S.nm) S.nm.ed = null; }
   { let hv = S.view; try{ if(S.view==='site') hv = 'site'+(CH.tab&&CH.tab!=='prod'?'/'+CH.tab:''); else if(S.view==='po' && PO.mode && PO.mode!=='orders') hv = 'po/'+PO.mode+(PO.mode==='match'&&PO.mscope&&PO.mscope!=='prod'?'/'+PO.mscope:''); }catch(_){}
     if(location.hash.slice(1)!==hv) try{ history.replaceState(null,'','#'+hv); }catch(_){} }
@@ -649,6 +660,7 @@ function render(){
   const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart, y0 = scrollY;
   if(lazyPending(S.view)){ $('#main').innerHTML = `<div class="card" style="text-align:center;padding:28px 16px"><div style="font-size:32px">📊</div><p style="margin:8px 0 14px">На телефоне аналитика загружается только по запросу — так приложение работает быстрее.</p><button class="btn primary" data-lazyload="${S.view}">Загрузить</button></div>`; return; }
   ({ pos:renderPos, sales:renderSales, certs:renderCerts, emps:renderEmps, shifts:renderShifts, analytics:renderAnalytics, wh:renderWh, site:renderChain, nom:renderNom, bonus:renderBonus, cash:renderCash, pay:renderPay, profit:renderProfit, po:renderPo, promo:renderPromo, me:renderMe, adm:renderAdm, flow:renderFlow, content:renderContent, cons:renderCons, photo:renderPhoto, day:renderDay, audit:renderAudit, bot:renderBot, feat:renderFeat })[S.view]();
+  try{ const mm = $('#main'); if(mm && !mm.querySelector('.sbar')) mm.insertAdjacentHTML('afterbegin', simpleBar()); }catch(_){}
   if(id){ const el = document.getElementById(id); if(el){ el.focus({ preventScroll:true }); try{ if(pos!=null) el.setSelectionRange(pos,pos) }catch(e){} } }
   if(y0 && Math.abs(scrollY - y0) > 2) scrollTo(0, y0);  // перерисовка не должна сбрасывать прокрутку
 }
@@ -3855,7 +3867,7 @@ function supHtml(){ let body = '';
         <td class="mc-a" style="white-space:nowrap">${s.shop_url||s.url?`<a class="btn small" href="${esc(s.shop_url||s.url)}" target="_blank" rel="noopener">Магазин ↗</a> `:''}<button class="btn small" data-supoq="${esc(s.name)}" title="Заказы этого поставщика">Заказы</button> ${poEdit()?`<button class="btn small" data-supedit="${esc(s.name)}">✎</button>`:''}</td></tr>`).join('')}</tbody></table></div>
       ${L.length>(PO.supLim||100)?`<button class="btn" id="po-supmore" style="width:100%;margin-top:6px">Показать ещё (${L.length-(PO.supLim||100)})</button>`:''}`}`;
     return body; }
-const poModes = () => [['orders','🚚 Заказы и треки'],['flow','📦 Приёмка посылок'],['suggest','🛒 К заказу'],['ideas','✨ Тренды']];
+const poModes = () => [['orders','🚚 Заказы и треки'],['flow','📦 Приёмка посылок'],['suggest','🛒 К заказу'],['ideas','✨ Тренды']].filter(([k]) => k!=='ideas' || !simpleOn() || PO.mode==='ideas');
 function renderPo(){
   const modes = poModes();
   if(PO.mode==='new') PO.mode = 'suggest';
@@ -4478,7 +4490,7 @@ function pulseHtml(P){
     [k.transit_old, 'Просрочено у менеджера: товар в пути не принят дольше 4 дней', 'wh'], [k.transfers_old, 'Просрочено у менеджера: перемещения не приняты дольше 3 дней', 'wh'],
     [k.writeoffs_old, 'Ваше решение: списания ждут дольше 2 дней', 'wh'], [k.negative, 'Отрицательные остатки — проверить пересортицу (ни в чьём списке)', 'wh:stock'] ].filter(x => +x[0] > 0);
   const tile = (t, v, sub) => `<div class="card" style="flex:1;min-width:170px;padding:10px 12px"><div class="meta">${t}</div><div style="font-size:22px;font-weight:700" class="num">${v}</div><div class="meta">${sub}</div></div>`;
-  return `${todoHtml(stuck)}<div class="row" style="gap:8px;flex-wrap:wrap;align-items:stretch">
+  return `${todoHtml(stuck)}<div class="row ptiles" style="gap:8px;flex-wrap:wrap;align-items:stretch">
       ${tile('Выручка сегодня', fmt(T), `${chip(pct(T,W))} к прошлой неделе на это время`)}
       ${tile('Чеков сегодня', C.toLocaleString('ru-RU'), T&&C?'средний чек '+fmt(Math.round(T/C)):'')}
       ${tile('С начала месяца', fmt(M), `${chip(pct(M,MP))} к тому же периоду прошлого месяца${(()=>{ const Y = (P.stores||[]).filter(x=>+x.mtd_ly>0); if(!Y.length) return ''; const a = Y.reduce((q,x)=>q+(+x.mtd||0),0), b = Y.reduce((q,x)=>q+(+x.mtd_ly||0),0); return `<br>${chip(pct(a,b))} к тому же периоду прошлого года${Y.length<(P.stores||[]).length?` · по ${Y.length} из ${(P.stores||[]).length} магазинов, у остальных нет продаж за прошлый год`:''}`; })()}`)}${aiTile(P)}</div>
@@ -4500,7 +4512,7 @@ function todoHtml(stuck){ const T = DAY.todo || {}, n = v => (+v||0).toLocaleStr
   if(+T.move) rows.push({ t:'Переместить залежи туда, где они продаются', h:'в одном магазине лежит больше 90 дней, в соседнем продаётся', n:T.move, btn:'data-todo="move"' });
   if(+T.md) rows.push({ t:'Уценить залежи', h:'не продаются больше 90 дней · в рознице на '+fmt(T.md_sum), n:T.md, btn:'data-todo="md"' });
   if(+T.lost) rows.push({ t:'Посмотреть упущенные продажи', h:'товара не было, а спрос был · за 30 дней −'+fmt(T.lost_sum), n:T.lost, btn:'data-todo="lost"' });
-  return `<h3 style="margin:4px 0 6px">Что сделать сегодня</h3>${rows.length ? `<div class="stack" style="gap:6px;margin-bottom:12px">${rows.map(r=>`<div class="card row" style="flex-wrap:wrap;gap:8px;padding:8px 12px;border-left:4px solid ${r.lvl==='bad'?'var(--bad)':'var(--warn,#d90)'}"><span style="flex:1;min-width:200px"><b>${r.t}</b>${r.h?`<br><span class="meta">${r.h}</span>`:''}</span><span class="chip ${r.lvl==='bad'?'zero':'warn'}">${n(r.n)}</span><button class="btn small primary" ${r.btn}>Открыть →</button></div>`).join('')}</div>` : `<div class="card" style="margin-bottom:12px">${DAY.todo?'✅ На сегодня всё сделано':'<span class="meta">Собираем дела…</span>'}</div>`}`; }
+  return `<h3 style="margin:4px 0 6px">Что сделать сегодня</h3>${rows.length ? `<div class="stack todo3" style="gap:6px;margin-bottom:12px">${rows.map(r=>`<div class="card row" style="flex-wrap:wrap;gap:8px;padding:8px 12px;border-left:4px solid ${r.lvl==='bad'?'var(--bad)':'var(--warn,#d90)'}"><span style="flex:1;min-width:200px"><b>${r.t}</b>${r.h?`<br><span class="meta">${r.h}</span>`:''}</span><span class="chip ${r.lvl==='bad'?'zero':'warn'}">${n(r.n)}</span><button class="btn small primary" ${r.btn}>Открыть →</button></div>`).join('')}</div>` : `<div class="card" style="margin-bottom:12px">${DAY.todo?'✅ На сегодня всё сделано':'<span class="meta">Собираем дела…</span>'}</div>`}`; }
 document.addEventListener('click', async e => { const t = e.target.closest('button[data-todo]'); if(!t || S.view!=='day') return; const k = t.dataset.todo;
   const v = k==='buy' ? 'po' : k==='move' ? 'wh' : 'analytics'; if(!(S.tabs||[]).some(x=>x[0]===v)) return toast('Нет доступа к этой вкладке');
   if(k==='buy'){ PO.mode = 'suggest'; PO.list = null; } else if(k==='move'){ S.wmode = 'transfer'; TC.on = true; } else { S.anMode = 'inv'; INV.mdOpen = k==='md'; INV.lostOpen = k==='lost'; }
@@ -4576,7 +4588,7 @@ function renderDay(){
   const D = DAY.data, own = S.me.role==='owner', r = own ? 'own' : (DAY.role || dayDefRole()), st = DAY.store || S.store;
   const today = new Date().toLocaleDateString('ru-RU',{timeZone:'Asia/Almaty',weekday:'long',day:'numeric',month:'long'});
   if(r==='own'){ $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="help-open">📖 Инструкции</button><button class="btn small" id="day-ref">Обновить</button></div>
-    ${pulseHtml(DAY.pulse)}<div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn small" data-goview="analytics" data-an="sales">📈 Выручка по дням → Аналитика</button></div><div style="height:12px"></div>${dataHtml()}${DAY.pulse?teamLine(D):''}${DAY.pulse?bkRemind():''}${S.canAttn?attnHtml(true,'own'):''}`; DAY.items = []; return; }
+    ${pulseHtml(DAY.pulse)}${(()=>{ const w = simpleOn() ? wuState() : null; return w && !w.ok ? `<div class="card row" style="flex-wrap:wrap;gap:8px;margin-top:10px;border-left:4px solid var(--bad)"><span style="flex:1;min-width:200px"><b>Продажи из Wipon не приходят</b><br><span class="meta">${esc(w.why[0]||'')}</span></span></div>` : ''; })()}<div class="adv"><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn small" data-goview="analytics" data-an="sales">📈 Выручка по дням → Аналитика</button></div><div style="height:12px"></div>${dataHtml()}${DAY.pulse?teamLine(D):''}</div>${DAY.pulse?bkRemind():''}${S.canAttn?attnHtml(true,'own'):''}`; DAY.items = []; return; }
   let items = D ? [...(D[r]||[])] : [];
   if(r==='buy'){ const sg = DAY.sug && DAY.sug!=='wait' ? DAY.sug : null;
     items.unshift({ k:'sug', t:'Дозаказать — товар заканчивается', n: sg ? sg.n : 1, wait: !sg, h: sg ? (sg.n ? `Всего ${sg.units.toLocaleString('ru-RU')} шт. Удобно формировать заказ сразу по поставщику.` : '') : 'Считаем…', go:'po', mode:'suggest', lvl:'warn' }); }

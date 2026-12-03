@@ -674,5 +674,14 @@ nav.tabs:has(.more-sheet){-webkit-transform:none;transform:none}
 [data-theme="dark"] .fl-sa,[data-theme="dark"] .fl-sb,[data-theme="dark"] .fl-sc,[data-theme="dark"] .fl-sd{background:#24272d}
 [data-theme="dark"] a{color:#f2b35a}
 [data-theme="dark"] .total{font-weight:800}
+/* простой режим */
+.sbar{display:flex;gap:10px;align-items:center;margin:0 0 10px}
+.sbar-h{flex:1;min-width:0;color:var(--muted);font-size:14px;line-height:1.35}
+.sbar .btn{flex:0 0 auto;min-height:34px;padding:6px 12px;font-size:13px}
+body.simple .adv{display:none!important}
+body.simple .ptiles>.card:nth-child(2),body.simple .ptiles>.card:nth-child(n+4){display:none}
+body.simple .ptiles>.card:first-child>div.num{font-size:34px!important;color:var(--accent)}
+body.simple .todo3>.card:nth-child(n+4){display:none}
+@media print{.sbar{display:none}}
 @media print{ [data-theme="dark"] body{background:#fff!important;color:#000} }
 
