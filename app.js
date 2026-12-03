@@ -640,7 +640,7 @@ function renderHeader(){
   if($('#tg-link')) $('#tg-link').onclick = () => tgLogin('link');
 }
 /* ---------- простой режим: меньше информации, подсказка «что здесь делают» на каждом экране; полный вид — по кнопке ---------- */
-const SIMPLE_HIDE = ['profit','bot','audit','feat','photo'];
+const SIMPLE_HIDE = ['profit','bot','feat','photo'];
 const HINTS = { day:'Здесь дела на сегодня. Нажмите «Открыть» — попадёте туда, где это делается.', wh:'Склад: принять товар, списать, переместить между магазинами, провести ревизию.', po:'Закуп: заказы из Китая, приёмка посылок и список, что дозаказать.',
   nom:'Номенклатура: все товары — цены, фото, остатки. Найдите товар по названию или штрихкоду.', site:'Связи: какой товар в базе соответствует закупу и карточке на сайте.', analytics:'Аналитика: выручка и продажи за выбранный период. Сначала выберите период сверху.',
   flow:'Оборот: что продаётся быстро и что залежалось — отсюда дозаказ и уценка.', profit:'Рентабельность: сколько зарабатывает каждый магазин после расходов.', pos:'Продажа: отсканируйте товар, выберите оплату и пробейте чек.', shifts:'Смены: откройте смену утром и закройте вечером, сверив кассу.',
@@ -5241,8 +5241,10 @@ function auWhat(a){
   const e = AU_ENT[a.entity] || a.entity, lbl = a.entity==='settings' ? (AU_SET[a.entity_id] || a.entity_id) : a.entity==='secret' ? a.entity_id : a.entity==='instagram' ? (a.entity_id==='moon' ? 'MOON' : 'Sunshine') : (a.label || '');
   return `<b>${esc(e)}</b>${lbl?`: ${a.entity==='stock'||a.entity==='product'||a.entity==='cost' ? pcl(a.entity==='stock' ? ((a.changes||{}).product||[])[1] : a.entity_id, esc(lbl)) : esc(lbl)}`:''} <span class="meta">— ${a.note ? esc(a.note) : AU_ACT[a.action]||a.action}</span>`;
 }
+const AU_SYS = '00000000-0000-0000-0000-000000000000';  // «Система»: записи автоматики, без сотрудника
 async function loadAudit(more){
   if(AU.busy) return; AU.busy = true;
+  if(!AU.people){ const { data:pp } = await sb.rpc('audit_actors'); AU.people = (pp||[]).filter(p => p && p.id); }
   const before = more && AU.rows && AU.rows.length ? AU.rows[AU.rows.length-1].at : null;
   const { data, error } = await sb.rpc('audit_list', { p_entity:AU.ent||null, p_actor:AU.actor||null, p_q:AU.q||null, p_limit:100, p_before:before });
   AU.busy = false; if(error){ toast(errText(error)); AU.rows = AU.rows || []; return; }
@@ -5254,8 +5256,8 @@ function renderAudit(){
   $('#main').innerHTML = `<h2>Журнал действий</h2>
   <p class="meta" style="margin:2px 0 10px">Кто и что менял: цены и себестоимость, сотрудников и права, склад вручную (приёмка, списание, ревизия, оприходование, перемещение), возвраты, настройки, ключи, Instagram. Загрузки из Wipon не пишутся. Хранится 400 дней${S.me.role==='owner' ? ', видите только вы' : ' — только просмотр, в пределах вашего доступа'}.</p>
   <div class="filters">${AU_GROUPS.filter(([k]) => S.me.role==='owner' || !/employee|settings|instagram/.test(k) && (S.me.role==='manager' || !/sales|certificate/.test(k))).map(([k,v])=>`<button class="btn small ${AU.ent===k?'primary':''}" data-auent="${k}">${v}</button>`).join('')}</div>
-  <div class="filters"><select id="au-actor" aria-label="Сотрудник"><option value="">Все сотрудники</option>${Object.entries(A).map(([id,n])=>`<option value="${id}" ${AU.actor===id?'selected':''}>${esc(n||'—')}</option>`).join('')}</select>
-    <input id="au-q" placeholder="Поиск: товар, сотрудник, значение" value="${esc(AU.q)}" style="flex:1;min-width:180px" inputmode="search"></div>
+  <div class="filters"><span class="meta" style="align-self:center">Кто:</span>${[['','Все'], ...(AU.people||Object.entries(A).map(([id,name])=>({id,name}))).map(p=>[p.id, p.name===(S.me&&S.me.full_name)?'Я':String(p.name||'—').split(' ')[0]]), [AU_SYS,'Система']].map(([id,n])=>`<button class="btn small ${(AU.actor||'')===id?'primary':''}" data-auactor="${esc(id)}">${esc(n)}</button>`).join('')}</div>
+  <div class="filters"><input id="au-q" placeholder="Поиск: товар, сотрудник, значение" value="${esc(AU.q)}" style="flex:1;min-width:180px" inputmode="search"></div>
   ${!L?'<div class="empty">Загружаем…</div>':!L.length?'<div class="empty">Записей пока нет — журнал ведётся с 20.11.2026</div>':`<div class="scroll"><table class="mc"><thead><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Было → стало</th></tr></thead><tbody>
     ${L.map(a=>`<tr><td class="num" data-l="Когда" style="white-space:nowrap">${new Date(a.at).toLocaleString('ru-RU',{timeZone:'Asia/Almaty',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'})}</td>
       <td data-l="Кто">${esc(a.actor_name||'—')}</td><td class="mc-t">${auWhat(a)}</td><td data-l="Изменения" style="min-width:220px">${auChanges(a)}</td></tr>`).join('')}</tbody></table></div>
@@ -5264,6 +5266,7 @@ function renderAudit(){
 let auTimer;
 document.addEventListener('click', async e => { if(S.view!=='audit') return; const t = e.target.closest('button'); if(!t) return;
   if(t.dataset.auent!==undefined){ AU.ent = t.dataset.auent; AU.rows = null; render(); await loadAudit(); render(); }
+  else if(t.dataset.auactor!==undefined){ AU.actor = t.dataset.auactor; AU.rows = null; render(); await loadAudit(); render(); }
   else if(t.id==='au-more'){ await loadAudit(true); render(); } });
 document.addEventListener('change', async e => { if(S.view!=='audit' || e.target.id!=='au-actor') return; AU.actor = e.target.value; AU.rows = null; render(); await loadAudit(); render(); });
 document.addEventListener('input', e => { if(S.view!=='audit' || e.target.id!=='au-q') return; AU.q = e.target.value; clearTimeout(auTimer);
