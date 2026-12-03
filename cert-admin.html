@@ -101,12 +101,9 @@ const HELP=`<div class="card"><h2>Как работать с сертифика�
 <li>Нажмите <b>«Списать»</b>. Пустая сумма — списать всё. Можно списать часть, остаток сохранится.</li>
 <li>Для электронного сертификата спросите у клиента <b>4-значный код</b> — он на странице сертификата под номером. Без кода списать нельзя: так никто не сможет воспользоваться чужим сертификатом, просто назвав номер.</li></ol>
 <p class="mute">Статусы: действует · использован · истёк · отменён. Если списали по ошибке — «В действующие». Продлить срок — «Продлить».</p>
-<h2 style="margin-top:16px">4. Заявки с сайта</h2>
-<ol><li>Клиенты оставляют заявку на mooncollection.kz/certificate. Новые заявки — во вкладке <b>«Заявки с сайта»</b> (красная цифра).</li>
-<li>Напишите клиенту в WhatsApp (номер кликабельный), уточните детали и отправьте счёт. Нажмите <b>«Счёт отправлен»</b>.</li>
-<li>После оплаты нажмите <b>«Оплачен → выписать»</b>: форма заполнится сама. Выпишите и отправьте ссылку клиенту.</li></ol>
+<h2 style="margin-top:16px">4. Заказы сертификатов с сайта</h2><ol><li>Сертификат на сайте покупают как обычный товар: заказ «Подарочный сертификат MOON …» приходит туда же, где все заказы сайта.</li><li>Свяжитесь с клиентом, отправьте счёт. После оплаты выпишите сертификат во вкладке «Выписать онлайн» и отправьте клиенту ссылку.</li></ol>
 <p class="mute">Excel больше не ведём — все сертификаты MOON (старые тоже) уже здесь.</p></div>`;
-function tabs(){const t=[['list','Учёт и списание'],['issue','Выписать онлайн'],['offline','Офлайн сертификат'],['orders','Заявки с сайта'+(S.orders.length?`<span class="badge">${S.orders.length}</span>`:'')]];
+function tabs(){const t=[['list','Учёт и списание'],['issue','Выписать онлайн'],['offline','Офлайн сертификат']];
   if(S.me.role==='owner')t.push(['journal','Журнал'],['staff','Доступы']);
   t.push(['help','Инструкция']);
   g('ca-tabs').innerHTML=t.map(([k,v])=>`<button data-tab="${k}" aria-pressed="${S.tab===k}">${v}</button>`).join('')}
@@ -203,6 +200,6 @@ g('ca-main').addEventListener('submit',async e=>{if(e.target.id!=='ca-if')return
   catch(err){msg('ca-ierr',err.message)}btn.disabled=false});
 g('ca-main').addEventListener('input',e=>{if(e.target.id==='ca-q'){S.f.q=e.target.value;clearTimeout(S.qt);S.qt=setTimeout(loadList,400)}});
 g('ca-main').addEventListener('change',e=>{if(e.target.id==='ca-fs'){S.f.store=e.target.value;loadList()}});
-show();setInterval(()=>{if(S.me)loadOrders()},60000);
+show();
 }
 </script>
