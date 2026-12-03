@@ -67,7 +67,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const fmt=n=>Number(n||0).toLocaleString('ru-RU').replace(/ /g,' ');
 const dt=d=>d?new Date(d).toLocaleDateString('ru-RU'):'—';
 const ST={active:'действует',used:'использован',expired:'истёк',cancelled:'отменён'};
-let S={tab:'issue',f:{status:'active',q:'',store:''},list:[],orders:[],me:null};
+let S={tab:'list',f:{status:'active',q:'',store:''},list:[],orders:[],me:null};
 try{S.me=JSON.parse(localStorage.getItem('moonCertMe')||'null')}catch(e){}
 async function rpc(fn,args){
   const r=await fetch(URL_+'/rest/v1/rpc/'+fn,{method:'POST',headers:{'content-type':'application/json',apikey:KEY},body:JSON.stringify(args||{})});
@@ -106,8 +106,9 @@ const HELP=`<div class="card"><h2>Как работать с сертифика�
 <li>Напишите клиенту в WhatsApp (номер кликабельный), уточните детали и отправьте счёт. Нажмите <b>«Счёт отправлен»</b>.</li>
 <li>После оплаты нажмите <b>«Оплачен → выписать»</b>: форма заполнится сама. Выпишите и отправьте ссылку клиенту.</li></ol>
 <p class="mute">Excel больше не ведём — все сертификаты MOON (старые тоже) уже здесь.</p></div>`;
-function tabs(){const t=[['help','Инструкция'],['issue','Выписать онлайн'],['offline','Офлайн сертификат'],['list','Учёт и списание'],['orders','Заявки с сайта'+(S.orders.length?`<span class="badge">${S.orders.length}</span>`:'')]];
+function tabs(){const t=[['list','Учёт и списание'],['issue','Выписать онлайн'],['offline','Офлайн сертификат'],['orders','Заявки с сайта'+(S.orders.length?`<span class="badge">${S.orders.length}</span>`:'')]];
   if(S.me.role==='owner')t.push(['journal','Журнал'],['staff','Доступы']);
+  t.push(['help','Инструкция']);
   g('ca-tabs').innerHTML=t.map(([k,v])=>`<button data-tab="${k}" aria-pressed="${S.tab===k}">${v}</button>`).join('')}
 g('ca-tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){S.tab=b.dataset.tab;render()}};
 function storeSel(id){return S.me.store_id?`<div class="mute" style="margin-top:10px">Магазин: ${esc(S.me.store)}</div>`:`<label for="${id}">Магазин</label><select id="${id}">${Object.entries(STORES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>`}
