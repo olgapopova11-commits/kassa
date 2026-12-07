@@ -1065,12 +1065,28 @@ function addRecord() {
     <div class="seg" style="margin-bottom:10px;max-width:none"><button data-s="-1" class="${sign < 0 ? 'on' : ''}">Потратили</button><button data-s="1" class="${sign > 0 ? 'on' : ''}">Получили</button></div>
     <input type="text" id="ra" inputmode="decimal" placeholder="Сколько, ₸" class="big" value="${box.dataset.a || ''}">
     <div class="frm-l">На что</div>
+    <div class="ac"><input type="text" id="rq" placeholder="Начните писать: аре, прод, зп…" autocomplete="off" value="${esc(box.dataset.q || '')}"><div class="ac-l" id="rql"></div></div>
     <div class="sub">${QUICK[sign].map((c) => `<button data-q="${c}" class="${c === cat ? 'on' : ''}">${qlabel(c)}</button>`).join('')}<button data-other class="${cat && !QUICK[sign].includes(cat) ? 'on' : ''}">${cat && !QUICK[sign].includes(cat) ? cap(cat) : 'Другое…'}</button></div>
     <div class="muted" style="font-size:12px;margin-top:10px">Здесь записываем только наличные — остаток «Наличные» изменится сам. Карты и счета приходят из выписок.</div>
     <div class="frm"><label>Когда</label><input type="date" id="rd" value="${box.dataset.d || new Date().toISOString().slice(0, 10)}"></div>
     <div class="frm"><label>Заметка</label><input type="text" id="rn" placeholder="необязательно" value="${esc(box.dataset.n || '')}"></div>
     <button class="btn" id="rsave" style="width:100%;margin-top:12px">Записать</button></div>`;
-    const keep = () => { box.dataset.a = $('#ra').value; box.dataset.d = $('#rd').value; box.dataset.n = $('#rn').value; };
+    const keep = () => { box.dataset.a = $('#ra').value; box.dataset.d = $('#rd').value; box.dataset.n = $('#rn').value; box.dataset.q = ''; };
+    // подсказки: чем больше букв, тем короче список
+    const norm = (x) => x.toLowerCase().replace(/ё/g, 'е').trim();
+    const showAc = async () => {
+      const q = norm($('#rq').value); const L = $('#rql'); if (!q) { L.innerHTML = ''; return; }
+      const all = (await loadCats()).filter((c) => !c.startsWith('бизнес: ') && !SKIP.has(norm(c)));
+      const uniq = [...new Map(all.map((c) => [norm(c), c])).values()];
+      const words = (c) => norm(cap(c) + ' ' + c).split(/\s+/);
+      const hit = uniq.filter((c) => norm(cap(c)).includes(q) || norm(c).includes(q) || (c === 'продажи' && 'инкассация'.includes(q)));
+      hit.sort((a, b) => (words(b).some((w) => w.startsWith(q)) - words(a).some((w) => w.startsWith(q))) || a.localeCompare(b, 'ru', { numeric: true }));
+      const exact = uniq.some((c) => norm(c) === q);
+      L.innerHTML = hit.slice(0, 8).map((c) => `<button data-ac="${esc(c)}">${esc(cap(c))}${qlabel(c) !== cap(c) ? ` <span class="muted">· ${esc(qlabel(c))}</span>` : ''}</button>`).join('') + (!exact && !hit.length ? `<button data-ac="${esc(q)}" class="ac-new">+ новая категория «${esc(q)}»</button>` : '');
+      L.querySelectorAll('[data-ac]').forEach((b) => b.onmousedown = b.onclick = (e) => { e.preventDefault(); keep(); cat = b.dataset.ac; draw(); });
+    };
+    $('#rq').oninput = showAc; $('#rq').onkeydown = (e) => { if (e.key === 'Enter') { const f = $('#rql [data-ac]'); if (f) f.click(); } };
+    if ($('#rq').value) showAc();
     box.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { keep(); sign = +b.dataset.s; cat = ''; draw(); });
     box.querySelectorAll('[data-q]').forEach((b) => b.onclick = () => { keep(); cat = b.dataset.q; draw(); });
     box.querySelector('[data-other]').onclick = async () => { keep(); const c = await pickCategory(cat); if (c) cat = c; draw(); };
