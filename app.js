@@ -3840,7 +3840,7 @@ async function loadPo(){
   if(PO.mode==='ideas') await piLoad();
   if(PO.mode==='tracks') await trkLoad();
   if(PO.mode==='orders' && PO.osub!=='ord') await pbLoad();
-  if(PO.mode==='flow') await afLoad();
+  if(PO.mode==='flow'){ await afLoad(); if(AF.open && Object.values(AF.open).some(Boolean)) await afPoLoad(); }
   if(PO.mode==='match' && (PO.mscope||'prod')==='prod' && PO.mneed==='charms'){ const { data, error } = await sb.rpc('charm_buy_list', { p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.clist = (data&&data.rows)||[]; PO.cn = data&&data.n; }
   else if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ sb.rpc('charm_buy_list', { p_limit: 0 }).then(({data}) => { if(data){ PO.cn = data.n; } }); const { data, error } = await sb.rpc('match_by_product', { p_need: PO.mneed||'all', p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.plist = (data&&data.rows)||[]; PO.pn = (data&&data.n)||{}; }
   else if(PO.mode==='match'){ const site = PO.mscope==='site'; const { data, error } = site ? await sb.rpc('site_match_list', { p_limit: 60 }) : await sb.rpc('po_match_list', { p_scope: PO.mscope||'transit', p_limit: 60 }); if(error) toast(errText(error));
@@ -3951,7 +3951,7 @@ function renderPo(){
   if(PO.mode==='suggest'){
     const A = PO.sug, q = (PO.sq||'').trim().toLowerCase(), cat = '';
     const cats = A ? [...A.reduce((m,p)=>m.set(p.cat,(m.get(p.cat)||0)+1), new Map())].sort((a,b)=>b[1]-a[1]) : [];
-    const L = A && A.filter(p => poNd(p) > 0 && (!cat || p.cat===cat) && (!q || q.split(/\s+/).every(w => (p.name+' '+p.barcode).toLowerCase().includes(w))));
+    const L = A && A.filter(p => poNd(p) >= Math.max(1,+PO.smin||1) && (!cat || p.cat===cat) && (!q || q.split(/\s+/).every(w => (p.name+' '+p.barcode).toLowerCase().includes(w))));
     const bySup = PO.sgrp==='sup', gk = p => bySup ? (p.sup||'') : p.cat;
     const groups = L ? [...L.reduce((m,p)=>{ (m.get(gk(p)) || m.set(gk(p), []).get(gk(p))).push(p); return m; }, new Map())].sort((a,b)=> bySup ? ((!a[0])-(!b[0]) || b[1].reduce((s,p)=>s+(+p.need||0),0)-a[1].reduce((s,p)=>s+(+p.need||0),0)) : b[1].length-a[1].length) : [];
     const gTitle = (k, ps) => !bySup ? esc(k) : !k ? 'Поставщик не известен' : esc(ps[0].sup_ru && !/[\u4e00-\u9fff]/.test(ps[0].sup_ru) ? ps[0].sup_ru : 'Поставщик из Китая');
@@ -3962,6 +3962,7 @@ function renderPo(){
     body = `<style>.po-fx .seg button{font-size:12px;padding:3px 8px;min-height:0}.po-fx .meta{font-size:12px}</style><div class="row po-fx" style="flex-wrap:wrap;justify-content:flex-start;gap:6px 10px;margin-bottom:8px">
       <span class="row" style="gap:4px"><span class="meta">Город:</span>${segB('poscity', PO.scity||'', [['','Все'],['alm','Алматы'],['ast','Астана']])}</span>
       <span class="row" style="gap:4px"><span class="meta">Бренд:</span>${segB('posbrand', PO.sbrand||'', [['','Все'],['moon','MOON'],['sunshine','Sunshine']])}</span>
+      <span class="row" style="gap:4px" title="Показать только товары, которых нужно дозаказать не меньше N штук"><span class="meta">Дозаказ от:</span><input id="po-smin" type="number" min="1" inputmode="numeric" value="${Math.max(1,+PO.smin||1)}" style="width:64px"><span class="meta">шт.</span></span>
       <span class="row" style="gap:4px"><span class="meta">Скорость за:</span><div class="seg">${[[30,'30 дн.'],[60,'60 дн.'],[90,'90 дн.']].map(([v,t])=>`<button data-posper="${v}" aria-pressed="${PO.smode!=='ly' && +(PO.sper||30)===v}">${t}</button>`).join('')}${(()=>{ const ok = wuLyReady(), b = WU.srv && WU.srv.backfill;
         return `<button data-posper="ly" aria-pressed="${PO.smode==='ly'}" ${ok||PO.smode==='ly'?'':'disabled'} title="${ok?'Продажи в те же дни год назад — для сезонных товаров':esc(b?'Прошлый год ещё загружается из Wipon: '+b.pct+'%':'Прошлый год появится после подключения Wipon к серверу (закладка Silver)')}">год назад</button>`; })()}</div></span>
       <span class="row" style="gap:4px"><span class="meta">Запас на:</span>${segB('posdays', PO.sdays||30, [[30,'30 дн.'],[45,'45 дн.'],[60,'60 дн.'],[90,'90 дн.']])}</span></div>
@@ -4100,11 +4101,11 @@ function afHtml(){
     let body = (() => { const n = it.length||1, ok = it.filter(i=>i.product_id && !afBad(i.name) && +i.price>0).length, p = Math.round(ok/n*100);
       return `<div title="Готово ${ok} из ${it.length} позиций: связаны с базой, есть название и цена"><div class="row" style="justify-content:space-between"><span class="meta">Готовность к раскладке</span><b class="num" style="color:${p===100?'var(--ok,#2a8)':p>=50?'#e0a020':'var(--bad,#d44)'}">${p}% · ${ok} из ${it.length}</b></div><div style="height:10px;border-radius:5px;background:var(--soft,rgba(127,127,127,.12));overflow:hidden;margin-top:3px"><div style="width:${p}%;height:100%;background:${p===100?'var(--ok,#2a8)':p>=50?'#e0a020':'var(--bad,#d44)'}"></div></div></div>`; })();
     if(needN(o)) body += `<div class="meta"><b>Наташа:</b> сверьте коробку с заказом 1688 (чего не хватает — напишите поставщику), для новых товаров создайте карточку: фото, категория, MOON / Sunshine.</div>
-      <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start">${it.filter(i=>!i.product_id).slice(0,8).map(i=>`<span class="chip">${i.photo?`<img src="${esc(i.photo)}" alt="" style="width:22px;height:22px;object-fit:cover;border-radius:4px;vertical-align:middle"> `:''}${esc((i.title_ru||'товар').slice(0,30))} × ${i.qty}</span>`).join('')}</div>
-      <button class="btn small primary" data-flopen="${o.id}" style="align-self:flex-start">Открыть заказ для сверки и карточек</button>`;
+      <div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start">${it.filter(i=>!i.product_id).slice(0,8).map(i=>`<span class="chip">${i.photo?`<img src="${esc(i.photo)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()" alt="" style="width:22px;height:22px;object-fit:cover;border-radius:4px;vertical-align:middle"> `:''}${esc((i.title_ru||'товар').slice(0,30))} × ${i.qty}</span>`).join('')}</div>
+      <button class="btn small primary" data-flopen="${o.id}" style="align-self:flex-start">${(AF.open||{})[o.id]?'Скрыть сверку ▴':'Сверить и связать товары здесь ▾'}</button>${(AF.open||{})[o.id]?afOrderHtml(o.id):''}`;
     if(needA(o)) body += `<div class="meta"><b>Анна:</b> название и розничная цена — для товаров, у которых уже есть карточка.</div>
       ${it.filter(i=>i.product_id && (afBad(i.name) || !(+i.price>0))).map(i=>{ const e = AF.ed[i.product_id] || {}; return `<div class="row" style="gap:6px;flex-wrap:wrap;justify-content:flex-start;align-items:center">
-        ${i.photo?`<img src="${esc(i.photo)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">`:''}
+        ${i.photo?`<img src="${esc(i.photo)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.visibility='hidden'" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">`:''}
         <span class="chip">${i.brand==='moon'?'MOON':i.brand==='sunshine'?'Sunshine':'оба'}</span>
         <input data-flname="${i.product_id}" placeholder="Название" value="${esc(e.n ?? (afBad(i.name)?'':i.name))}" style="flex:1;min-width:160px">
         <input data-flprice="${i.product_id}" type="number" min="0" inputmode="numeric" placeholder="Цена ₸" value="${esc(e.p ?? (+i.price>0?i.price:''))}" style="width:100px">
@@ -4116,6 +4117,10 @@ function afHtml(){
   return `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">${step(0,'Наташа','сверка с заказом, карточки, фото, категория, MOON / Sunshine')}${step(1,'Анна (одновременно)','название, розничная цена, этикетки')}${step(2,'Раскладка','по магазинам MOON и Sunshine → магазины подтверждают')}</div>
     ${L.length ? [...L].sort((a,b)=>afStage(b)-afStage(a)).map(card).join('') : '<p class="meta">Пришедших и не разобранных посылок нет. Посылка появится здесь, когда её трек отсканируют в «Треках карго».</p>'}`;
 }
+async function afPoLoad(){ const { data, error } = await sb.rpc('po_list', { p_status:null }); if(error) toast(errText(error)); PO.list = data||[]; }
+function afOrderHtml(id){ const po = (PO.list||[]).find(x=>x.id===id); if(!po) return '<p class="meta">Загрузка заказа…</p>';
+  const it = [...(po.items||[])].sort((a,b)=>(a.product_id?1:0)-(b.product_id?1:0));
+  return `<div class="meta">Для каждого товара: «Найти в базе» — связать с тем, что уже есть (поиск по названию, штрихкоду, артикулу), или «+ Создать товар» — новая карточка.</div><div class="scroll"><table class="mc"><tbody>${it.map(i=>poItemRow(po,i)).join('')}</tbody></table></div>`; }
 async function afGoOrder(id, rcv){
   const o = (AF.list||[]).find(x=>x.id===id); if(!o) return;
   PO.mode = 'orders'; PO.filter = 'all'; PO.oq = String(o.number); PO.openO = PO.openO || {}; PO.openO[id] = true; PO.list = null; render(); await loadPo();
@@ -4123,7 +4128,7 @@ async function afGoOrder(id, rcv){
   render();
 }
 document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const b = e.target.closest && e.target.closest('[data-flopen],[data-flrcv],[data-flsave]'); if(!b) return;
-  if(b.dataset.flopen) return afGoOrder(b.dataset.flopen, false);
+  if(b.dataset.flopen){ const id = b.dataset.flopen; AF.open = AF.open||{}; AF.open[id] = !AF.open[id]; render(); if(AF.open[id] && !(PO.list||[]).some(x=>x.id===id)){ await afPoLoad(); render(); } return; }
   if(b.dataset.flrcv) return afGoOrder(b.dataset.flrcv, true);
   const id = b.dataset.flsave, n = (document.querySelector(`[data-flname="${id}"]`)||{}).value||'', pr = +((document.querySelector(`[data-flprice="${id}"]`)||{}).value||0);
   if(!n.trim() || afBad(n.trim())) return toast('Напишите название по-русски'); if(!(pr>0)) return toast('Укажите розничную цену');
@@ -4620,7 +4625,7 @@ document.addEventListener('click', async e => { if(S.view!=='day') return; const
     const i = i0.go==='stock' ? { ...i0, go:'wh', mode:'stock' } : i0.go==='attn' ? { ...i0, go:'day' } : i0;
     if(!(S.tabs||[]).some(x => x[0]===i.go)) return toast('У вас нет доступа к этой вкладке');
     if(i.go==='wh' && i.mode) S.wmode = i.mode;
-    if(i.go==='po'){ PO.mode = i.mode || 'orders'; if(!i.mode) PO.filter = 'open'; PO.list = null; }
+    if(i.go==='po'){ PO.mode = i.mode || 'orders'; if(!i.mode) PO.filter = 'open'; PO.list = null; if(i.stage){ PB.stage = i.stage; PB.f = 'all'; PB.list = null; PO.osub = 'board'; } }
     if(i.go==='nom'){ Object.assign(S.nm, { flag:i.flag||null, off:0, q:'', cat:'', data:null }); }
     S.view = i.go; (S.lastView ||= {})[groupOf(S.view)[0]] = S.view; render(); scrollTo(0,0); await loadView(); }
 });
@@ -4773,7 +4778,7 @@ document.addEventListener('click', async e => {
   else if(d.poadd){ const p = PO.found.find(x=>x.id===d.poadd); const dd = PO.d || (PO.d=poNew()); if(p){ const ex = dd.items.find(i=>i.pid===p.id); if(ex) ex.qty++; else dd.items.push({ pid:p.id, name:p.name, barcode:p.barcode, qty:1, cost:'' }); } PO.q=''; PO.found=[]; render(); }
   else if(d.podel!=null){ PO.d.items.splice(+d.podel,1); render(); }
   else if(d.posgrpby){ PO.sgrp = d.posgrpby; render(); }
-  else if(d.posupall){ const ps = (PO.sug||[]).filter(x=>x.sup===d.posupall && poNd(x) > 0 && (!PO.scat || x.cat===PO.scat)); const dd = PO.d = poNew();
+  else if(d.posupall){ const ps = (PO.sug||[]).filter(x=>x.sup===d.posupall && poNd(x) >= Math.max(1,+PO.smin||1) && (!PO.scat || x.cat===PO.scat)); const dd = PO.d = poNew();
     dd.supplier = d.posupall;
     ps.forEach(p => dd.items.push({ pid:p.id, name:p.name, barcode:p.barcode, qty:Math.max(1,poNd(p)||1), cost:p.cost??'' }));
     PO.mode = 'new'; render(); scrollTo(0,0); toast(`Новый заказ: ${ps.length} поз. — проверьте количество и оформите`); }
@@ -5602,7 +5607,7 @@ function poItemRow(o, i){
       ${cands.length?`<div class="meta" style="margin-top:4px">По этой же ссылке в базе ${cands.length===1?'есть товар':'есть товары'} — выберите нужный вариант:</div><div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:4px">${cands.map(p=>`<button class="btn small" data-polink="${i.item_id}:${p.id}" style="display:flex;gap:6px;align-items:center">${thumb(p)}<span style="text-align:left">${esc(p.name)}<br><span class="meta num">${esc(p.barcode)}</span></span></button>`).join('')}</div>`:''}
       ${poSpec(i)?`<br><span class="meta">${esc(poSpec(i))}</span>`:''}${i.purchase_url?` · <a href="${esc(i.purchase_url)}" target="_blank" rel="noopener" class="meta">у поставщика</a>`:''}
       ${canLink&&!i.product_id&&i.suggest?`<br><button class="btn small primary" data-polink="${i.item_id}:${i.suggest.id}">Связать с «${esc(i.suggest.name)}»</button>`:''}
-      ${canLink&&!lnk&&!(PO.mk&&PO.mk.item===i.item_id)?`<br><span class="row" style="gap:6px;justify-content:flex-start">${i.product_id?`<button class="btn small" data-polink="${i.item_id}:" title="Связь ошибочная — снять">✕ Отменить связь</button>`:`<button class="btn small" data-polinkopen="${i.item_id}">Найти в базе</button>${isBoss()&&!isViewer()?`<button class="btn small" data-pocreate="${i.item_id}">+ Создать товар</button>`:''}`}</span>`:''}
+      ${canLink&&!lnk&&!(PO.mk&&PO.mk.item===i.item_id)?`<br><span class="row" style="gap:6px;justify-content:flex-start">${i.product_id?`<button class="btn small" data-polink="${i.item_id}:" title="Связь ошибочная — снять">✕ Отменить связь</button>`:`<button class="btn small" data-polinkopen="${i.item_id}">Найти в базе</button>${poEdit()||isBoss()&&!isViewer()?`<button class="btn small" data-pocreate="${i.item_id}">+ Создать товар</button>`:''}`}</span>`:''}
       ${PO.mk&&PO.mk.item===i.item_id?poCreateHtml(o,i):''}
       ${lnk?`<div class="stack" style="gap:4px;margin-top:6px"><input id="po-lnk-q" placeholder="Штрихкод, артикул или название в нашей базе" value="${esc(PO.lnk.q)}" autocomplete="off">
         ${PO.lnk.found.slice(0,8).map(p=>`<button class="prod" data-polink="${i.item_id}:${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}</span></span><span class="price num">${fmt(p.price)}</span></button>`).join('')}</div>`:''}</td>
@@ -5665,6 +5670,8 @@ function poRcvHtml(o){
     ${unlinked?`<div class="warn">Свяжите с базой товаров ещё ${unlinked} поз. — без этого приёмку не провести.</div>`:''}
     <div class="row" style="justify-content:flex-start"><button class="btn" id="po-rcv-cancel">Отмена</button><button class="btn primary" id="po-rcv-ok" ${unlinked||(!isK&&!(rt>0))||!units?'disabled':''}>Принять на склад</button></div></div>`;
 }
+document.addEventListener('input', e => { if(S.view!=='po' || e.target.id!=='po-smin') return; clearTimeout(PO.sminT); const v = e.target.value;
+  PO.sminT = setTimeout(()=>{ PO.smin = Math.max(1, parseInt(v)||1); render(); const el = document.getElementById('po-smin'); if(el) el.focus(); }, 600); });
 document.addEventListener('input', e => {
   if(S.view!=='po' || e.target.id!=='po-lnk-q' || !PO.lnk) return;
   PO.lnk.q = e.target.value; clearTimeout(PO.lnkT); PO.lnkT = setTimeout(()=>{ PO.lnk.found = searchCatalog(PO.lnk.q); render(); }, 250);
