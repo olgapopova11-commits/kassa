@@ -710,3 +710,8 @@ body.simple .todo3>.card:nth-child(n+4){display:none}
 .sr-bar u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);opacity:.55;border-radius:1px}
 .sr .chip{font-size:11px;padding:1px 6px}
 @media (max-width:600px){.sr{grid-template-columns:18px minmax(0,1fr) 84px 46px;gap:4px 6px;padding:5px 8px;font-size:13px}.sr-bar{grid-column:2/-1;grid-row:2;height:5px}.sr-bar.sr-nob,.sr-m{display:none}}
+/* «К заказу», таблица по магазинам: название товара забирает свободную ширину, цифры — ровные узкие колонки */
+.po-heat td,.po-heat th{vertical-align:middle}
+.po-heat td:first-child{width:48px;padding:3px}
+.po-heat th{font-weight:600}
+.po-heat th button{white-space:nowrap}
