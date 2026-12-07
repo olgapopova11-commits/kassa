@@ -2867,11 +2867,16 @@ function dataHtml(){
     const r = SYNC.res[k]; if(!extOn() && !r) return `<span class="chip zero">${N[k]} —</span>`;
     return !r ? `<span class="chip zero">${N[k]} —</span>` : r.ok ? `<span class="chip ok">✓ ${N[k]} ${hm(r.at)}</span>` : `<span class="chip warn" title="${esc(r.text)}">⚠ ${N[k]}</span>`;
   };
+  // треки карго: дата последнего обновления (загрузка файлов «Карго» или скан прихода), 🔄 — выбрать новые файлы 桔子 из WhatsApp
+  if(TRK.stats==null && !TRK.stL){ TRK.stL = true; sb.rpc('cargo_stats').then(r => { TRK.stats = r.data||{}; if(S.view==='day') render(); }); }
+  const ts = TRK.stats||{}, tOld = ts.last_sent && (Date.now() - new Date(ts.last_sent)) / 864e5 > 4;
+  const trkChip = `<span class="row" style="gap:4px">${TRK.msg==='Загружаю…'?`<span class="chip">⏳ Треки</span>`:!ts.last_at?`<span class="chip zero">Треки —</span>`:`<span class="chip ${tOld?'warn':'ok'}" title="Последний файл отправки из Китая: ${ts.last_sent?dshort(ts.last_sent):'—'} · последний приход в Алматы: ${ts.last_arrived?dshort(ts.last_arrived):'—'} · в пути: ${ts.transit||0}${ts.late?', дольше 21 дня: '+ts.late:''}">${tOld?'⚠':'✓'} Треки ${hm(ts.last_at)}</span>`}<label class="btn small" style="cursor:pointer" title="Обновить треки: выберите новые файлы 桔子 из группы WhatsApp «Карго» (можно несколько)">🔄<input type="file" id="trk-sent" accept=".xlsx,.xls,.csv" multiple hidden></label></span>`;
   const bad = syncKinds().map(k => k!=='wipon' && SYNC.res[k] && !SYNC.res[k].ok ? SYNC.res[k].text : '').filter(Boolean);
   const csOk = ['sheet','site'].filter(k => syncKinds().includes(k) && SYNC.res[k] && SYNC.res[k].ok && Date.now() - SYNC.res[k].at < 6*36e5).map(k => SYNC.res[k].text);
   return `<div class="card" style="margin:12px 0;padding:10px 14px"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap">
-    <b>Данные</b><span class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-end">${syncKinds().map(k => `<span class="row" style="gap:4px">${chip(k)}<button class="btn small" data-sync="${k}" ${SYNC.busy && SYNC.step===k?'disabled':''} title="Обновить ${N[k]} сейчас${['china','alibaba','sheet'].includes(k) && !extOn()?' (нужно расширение Silver на этом компьютере)':''}">🔄</button></span>`).join('')}</span></div>
-    ${extLink()}<div class="meta" style="margin-top:6px">Wipon обновляется сам каждый час. ${syncKinds().length>1?'Китай, Alibaba, рабочая база и сайты — сами по понедельникам утром, в другие дни — кнопкой 🔄.':''}</div>
+    <b>Данные</b><span class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-end">${syncKinds().map(k => `<span class="row" style="gap:4px">${chip(k)}<button class="btn small" data-sync="${k}" ${SYNC.busy && SYNC.step===k?'disabled':''} title="Обновить ${N[k]} сейчас${['china','alibaba','sheet'].includes(k) && !extOn()?' (нужно расширение Silver на этом компьютере)':''}">🔄</button></span>`).join('')}${trkChip}</span></div>
+    ${extLink()}<div class="meta" style="margin-top:6px">Wipon обновляется сам каждый час. ${syncKinds().length>1?'Китай, Alibaba, рабочая база и сайты — сами по понедельникам утром, в другие дни — кнопкой 🔄. Треки — 🔄 у «Треки»: выберите файлы 桔子 из WhatsApp «Карго».':''}</div>
+    ${S.view==='day' && TRK.msg && TRK.msg!=='Загружаю…'?`<div class="meta" style="margin-top:4px">${esc(TRK.msg)}</div>`:''}
     ${csOk.map(t => `<div class="meta" style="margin-top:4px">${esc(t)}</div>`).join('')}
     ${bad.length?`<div class="meta" style="margin-top:6px">${esc(bad[0])}</div>`:''}
     ${extOn()?'':`<div class="meta" style="margin-top:6px"><a href="silver-ext.zip" download onclick="toast(EXT_HINT)">Установить расширение Silver</a> — один раз, чтобы всё обновлялось само.</div>`}</div>`;
