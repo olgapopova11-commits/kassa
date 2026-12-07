@@ -2843,14 +2843,17 @@ async function syncAll(auto, only){
       }
     }
     try{ const now = String(Date.now()); if(!only || only.includes('wipon')) localStorage.setItem('silver_auto_wu', now); if(!only || only.includes('china')) localStorage.setItem('silver_auto_at', now); }catch(_){ }
-  } finally { SYNC.busy = false; SYNC.step = null; if(S.view==='day'){ if(typeof loadPulse==='function' && S.me.role==='owner') loadPulse(); render(); } }
+  } finally { SYNC.busy = false; SYNC.step = null; if((SYNC.q||[]).length){ const nx = SYNC.q.splice(0); setTimeout(() => syncAll(false, nx), 300); } if(S.view==='day'){ if(typeof loadPulse==='function' && S.me.role==='owner') loadPulse(); render(); } }
 }
 function syncAuto(){ if(!extOn() || SYNC.busy || SYNC.autoT) return; const g = k => { try{ return +localStorage.getItem(k) || 0; }catch(_){ return 0; } };
   // Wipon — раз в час (расширение по очереди открывает каждое ИП); Китай и Alibaba — сами только по понедельникам утром (раз в неделю), в остальное время — по кнопке
   const al = new Date(Date.now() + 5*36e5), mon = al.getUTCDay()===1 && al.getUTCHours() < 14, wk = Date.now() - g('silver_auto_at') > 20*36e5;
   const only = [...(Date.now() - g('silver_auto_wu') > 36e5 ? ['wipon'] : []), ...(mon && wk ? ['china','alibaba','site', ...(extSheet() ? ['sheet'] : [])] : [])];
   if(only.length) SYNC.autoT = setTimeout(() => { SYNC.autoT = null; syncAll(true, only); }, 3000); }   // авто раз в 6 часов: чаще 1688 начинает просить проверку
-document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-sync]'); if(b && !SYNC.busy) syncAll(false, [b.dataset.sync]); });
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-sync]'); if(!b) return; const k = b.dataset.sync, N = { wipon:'Wipon', china:'Китай', alibaba:'Alibaba', sheet:'Рабочая база', site:'Сайты' };
+  if(['china','alibaba','sheet'].includes(k) && !extOn()) return toast(N[k]+' обновляется через расширение Silver в Chrome — на этом компьютере его нет. '+EXT_HINT+' Ссылка на скачивание — под блоком «Данные».');
+  if(SYNC.busy){ SYNC.q = SYNC.q || []; if(SYNC.step!==k && !SYNC.q.includes(k)) SYNC.q.push(k); return toast('Сейчас обновляется '+(N[SYNC.step]||'другое')+' — '+N[k]+' обновится сразу следом'); }
+  syncAll(false, [k]); });
 function dataHtml(){
   if(!S.me || !['owner','manager','purchaser'].includes(S.me.role)) return '';
   syncAuto();
@@ -2866,8 +2869,8 @@ function dataHtml(){
   const bad = syncKinds().map(k => k!=='wipon' && SYNC.res[k] && !SYNC.res[k].ok ? SYNC.res[k].text : '').filter(Boolean);
   const csOk = ['sheet','site'].filter(k => syncKinds().includes(k) && SYNC.res[k] && SYNC.res[k].ok && Date.now() - SYNC.res[k].at < 6*36e5).map(k => SYNC.res[k].text);
   return `<div class="card" style="margin:12px 0;padding:10px 14px"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap">
-    <b>Данные</b><span class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-end">${syncKinds().map(k => `<span class="row" style="gap:4px">${chip(k)}<button class="btn small" data-sync="${k}" ${SYNC.busy || (['china','alibaba','sheet'].includes(k) && !extOn())?'disabled':''} title="Обновить ${N[k]} сейчас">🔄</button></span>`).join('')}</span></div>
-    <div class="meta" style="margin-top:6px">Wipon обновляется сам каждый час. ${syncKinds().length>1?'Китай, Alibaba, рабочая база и сайты — сами по понедельникам утром, в другие дни — кнопкой 🔄.':''}</div>
+    <b>Данные</b><span class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-end">${syncKinds().map(k => `<span class="row" style="gap:4px">${chip(k)}<button class="btn small" data-sync="${k}" ${SYNC.busy && SYNC.step===k?'disabled':''} title="Обновить ${N[k]} сейчас${['china','alibaba','sheet'].includes(k) && !extOn()?' (нужно расширение Silver на этом компьютере)':''}">🔄</button></span>`).join('')}</span></div>
+    ${extLink()}<div class="meta" style="margin-top:6px">Wipon обновляется сам каждый час. ${syncKinds().length>1?'Китай, Alibaba, рабочая база и сайты — сами по понедельникам утром, в другие дни — кнопкой 🔄.':''}</div>
     ${csOk.map(t => `<div class="meta" style="margin-top:4px">${esc(t)}</div>`).join('')}
     ${bad.length?`<div class="meta" style="margin-top:6px">${esc(bad[0])}</div>`:''}
     ${extOn()?'':`<div class="meta" style="margin-top:6px"><a href="silver-ext.zip" download onclick="toast(EXT_HINT)">Установить расширение Silver</a> — один раз, чтобы всё обновлялось само.</div>`}</div>`;
