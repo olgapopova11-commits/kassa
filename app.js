@@ -4155,9 +4155,11 @@ function afOrderHtml(id){ const po = (PO.list||[]).find(x=>x.id===id); if(!po) r
   return `<div class="meta">Для каждого товара: «Найти в базе» — связать с тем, что уже есть (поиск по названию, штрихкоду, артикулу), или «+ Создать товар» — новая карточка.</div><div class="scroll"><table class="mc"><tbody>${it.map(i=>poItemRow(po,i)).join('')}</tbody></table></div>`; }
 async function afGoOrder(id, rcv){
   const o = (AF.list||[]).find(x=>x.id===id); if(!o) return;
-  PO.mode = 'orders'; PO.filter = 'all'; PO.oq = String(o.number); PO.openO = PO.openO || {}; PO.openO[id] = true; PO.list = null; render(); await loadPo();
-  if(rcv){ const x = (PO.list||[]).find(z=>z.id===id); if(x) PO.rcv = { id, rate: x.currency!=='KZT' ? (+x.rate_now||+x.rate||'') : 1, qty:{} }; }
-  render();
+  // osub='ord' — список заказов с раскладкой; без него открывалась общая доска «Заказы и треки» и раскладки не было видно
+  PO.mode = 'orders'; PO.osub = 'ord'; PO.filter = 'all'; PO.oq = String(o.number); PO.openO = PO.openO || {}; PO.openO[id] = true; PO.list = null; render(); await loadPo();
+  if(rcv){ const x = (PO.list||[]).find(z=>z.id===id); if(x) PO.rcv = { id, rate: x.currency!=='KZT' ? (+x.rate_now||+x.rate||'') : 1, qty:{} }; else toast('Заказ №'+o.number+' не найден в списке заказов'); }
+  render(); scrollTo(0,0);
+  if(rcv) setTimeout(() => { const el = document.getElementById('po-rcv-store'); if(el) el.scrollIntoView({ block:'center', behavior:'smooth' }); }, 60);
 }
 document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const b = e.target.closest && e.target.closest('[data-flopen],[data-flrcv],[data-flsave]'); if(!b) return;
   if(b.dataset.flopen){ const id = b.dataset.flopen; AF.open = AF.open||{}; AF.open[id] = !AF.open[id]; render(); if(AF.open[id] && !(PO.list||[]).some(x=>x.id===id)){ await afPoLoad(); render(); } return; }
