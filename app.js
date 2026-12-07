@@ -4158,7 +4158,7 @@ async function afGoOrder(id, rcv){
   // osub='ord' — список заказов с раскладкой; без него открывалась общая доска «Заказы и треки» и раскладки не было видно
   PO.mode = 'orders'; PO.osub = 'ord'; PO.filter = 'all'; PO.oq = String(o.number); PO.openO = PO.openO || {}; PO.openO[id] = true; PO.list = null; render(); await loadPo();
   if(rcv){ const x = (PO.list||[]).find(z=>z.id===id); if(x) PO.rcv = { id, rate: x.currency!=='KZT' ? (+x.rate_now||+x.rate||'') : 1, qty:{} }; else toast('Заказ №'+o.number+' не найден в списке заказов'); }
-  render(); scrollTo(0,0);
+  render(); scrollTo(0,0); if(rcv && PO.rcv) await poAllocHint();   // сразу раскладываем по бренду, остаткам и продажам
   if(rcv) setTimeout(() => { const el = document.getElementById('po-rcv-store'); if(el) el.scrollIntoView({ block:'center', behavior:'smooth' }); }, 60);
 }
 document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const b = e.target.closest && e.target.closest('[data-flopen],[data-flrcv],[data-flsave]'); if(!b) return;
@@ -4851,7 +4851,7 @@ document.addEventListener('click', async e => {
     const { data, error } = await sb.rpc('po_save', { p:{ supplier:dd.supplier, store_id:+dd.store, eta:dd.eta, cargo_cost:dd.cargo, note:dd.note, currency:dd.cur, rate:dd.cur==='KZT'?1:poRate(dd), delivery_pct:dd.pct, items:dd.items.map(i=>({ product_id:i.pid, qty:+i.qty, price_cur:i.cost===''?null:+i.cost })) } });
     if(error){ toast(errText(error)); t.disabled=false; return; } toast('Заказ оформлен'); PO.d=null; PO.mode='orders'; PO.filter='open'; await loadPo(); render(); }
   else if(d.postatus){ const [id, st] = d.postatus.split(':'); const { error } = await sb.rpc('po_set_status', { p_id:id, p_status:st }); if(error) return toast(errText(error)); toast(st==='transit'?'Отмечено: в пути':'Заказ отменён'); await loadPo(); render(); }
-  else if(d.poreceive){ const o = (PO.list||[]).find(x=>x.id===d.poreceive); PO.rcv = { id:d.poreceive, rate: o && o.currency!=='KZT' ? (+o.rate_now||+o.rate||'') : 1, qty:{} }; render(); }
+  else if(d.poreceive){ const o = (PO.list||[]).find(x=>x.id===d.poreceive); PO.rcv = { id:d.poreceive, rate: o && o.currency!=='KZT' ? (+o.rate_now||+o.rate||'') : 1, qty:{} }; render(); await poAllocHint(); }
   else if(t.id==='po-rcv-cancel'){ PO.rcv = null; render(); }
   else if(t.id==='po-rcv-hint' && PO.rcv){ t.disabled = true; await poAllocHint(); }
   else if(t.id==='po-tr'){ translate1688(); }
@@ -5000,7 +5000,7 @@ document.addEventListener('change', async e => {
   if(t.id==='po-rcv-rate' && PO.rcv){ PO.rcv.rate = t.value; render(); }
   if(t.dataset && t.dataset.posel){ PO.sel = PO.sel || {}; PO.sel[t.dataset.posel] = t.checked; render(); }
   if(t.id==='po-arch-date'){ PO.archDate = t.value; render(); }
-  if(t.id==='po-rcv-store' && PO.rcv){ PO.rcv.store = +t.value; PO.rcv.al = {}; render(); }
+  if(t.id==='po-rcv-store' && PO.rcv){ PO.rcv.store = +t.value; PO.rcv.al = {}; render(); poAllocHint(); }   // раскладку по бренду не теряем
   if(t.dataset && t.dataset.poal && PO.rcv){ const [it, st] = t.dataset.poal.split(':'); const o = (PO.list||[]).find(x=>x.id===PO.rcv.id), i = o && (o.items||[]).find(x=>x.item_id===it);
     const main = +(PO.rcv.store||o.store||S.store); PO.rcv.al = PO.rcv.al || {}; const A = PO.rcv.al[it] || (PO.rcv.al[it] = { [main]: i ? i.qty : 0 });
     A[st] = Math.max(0, +t.value||0);
@@ -5717,11 +5717,11 @@ function poRcvHtml(o){
   const stores = S.stores;
   return `<div class="cust stack" style="margin-top:8px"><b>Приёмка заказа №${o.number} на склад</b>
     <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px">
-      <label class="meta">Основной магазин <select id="po-rcv-store">${stores.map(st=>`<option value="${st.id}" ${main===st.id?'selected':''}>${esc(storeName(st.id))}</option>`).join('')}</select></label>
+      <label class="meta" title="Сюда идут позиции, у которых не определён бренд или нет связи с базой">Магазин для остального <select id="po-rcv-store">${stores.map(st=>`<option value="${st.id}" ${main===st.id?'selected':''}>${esc(storeName(st.id))}</option>`).join('')}</select></label>
       ${isK?'':`<label class="meta">Курс ${o.currency} на сегодня <input id="po-rcv-rate" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(r.rate)}" style="width:100px"></label>
         <span class="meta">Нацбанк ${(+o.rate_now||0).toFixed(2)} · при заказе ${(+o.rate).toFixed(2)}</span>`}</div>
-    <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><button class="btn small primary" id="po-rcv-hint">✨ Подсказать раскладку по магазинам</button>
-      <span class="meta">${r.hintMsg?esc(r.hintMsg):'По остаткам и продажам за 30–60 дней, с учётом бренда: MOON — в магазины MOON, Sunshine — в Sunshine. Потом можно поправить вручную.'}</span></div>
+    <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px"><button class="btn small" id="po-rcv-hint" title="Разложить заново: бренд → магазины этого бренда → по остаткам и продажам">✨ Разложить заново</button>
+      <span class="meta">${r.hintMsg?esc(r.hintMsg):'Раскладываем по бренду (MOON — в MOON, Sunshine — в Sunshine), остаткам и продажам за 30–60 дней…'}</span></div>
     <span class="meta">Общий заказ можно разложить по магазинам: впишите, сколько штук идёт в каждый. Пусто или 0 — в этот магазин не идёт.</span>
     <div class="scroll"><table><thead><tr><th>Товар</th><th>Заказано</th>${stores.map(st=>`<th style="font-size:12px">${esc(stShort(st))}</th>`).join('')}<th>Себестоимость шт.</th></tr></thead><tbody>
       ${(o.items||[]).map(i=>{ const A = al(i), tot = q(i); return `<tr><td>${esc(i.name)}${i.product_id?'':' <span class="chip zero">свяжите с базой</span>'}</td>
