@@ -4494,7 +4494,34 @@ function storesHtml(P, lite){
       const T0 = tot(St);
       const cashFold = lite ? '' : (()=>{ const L = St.filter(x => cashStore(x.id)); if(!L.length) return '';
         return `<details class="card" style="margin:8px 0 0;padding:10px 12px"><summary style="cursor:pointer"><b>Наличные в кассе</b> <span class="num" style="float:right">${T0[4]?fmt(T0[4]):'—'}</span></summary><div style="margin-top:8px">${L.map(x=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(stShort(x))}</span><b class="num">${cashN(x)}</b></div>`).join('')}</div><div class="meta" style="margin-top:6px">Остаток по тетради + наличные продажи после неё − расходы из Silver.</div></details>`; })();
-      if(g!=='all'){ // группы — отдельными карточками с цветной полосой и итогом в шапке, чтобы глаз цеплялся за структуру
+      if(g!=='all'){ // «гонка магазинов»: доли сети одной полосой, итоги дня, у каждого магазина полоса выручки и отметка «неделю назад»
+        const ck = x => pm ? +pz(x).chk||0 : yd ? +x.chk_yday||0 : +x.chk_today||0;
+        const R = St.map(x => { const [v,w] = dv(x); return { x, v, w, p:pct(v,w), c:ck(x) }; });
+        const mx = Math.max(1, ...R.map(r => Math.max(r.v, r.w))), all = T0[0] || 0;
+        const rank = new Map([...R].sort((a,b) => b.v-a.v).map((r,i) => [r.x.id, i]));
+        const gi = new Map(groups.map(([k],i) => [k, i])), gOf = x => g==='city' ? city(x) : (BRAND[x.brand]||x.brand);
+        const sn = x => g==='brand' ? street(x.address) : stShort(x);
+        // итоги дня: лидер, лучший рост, кто отстаёт (рост считаем только у магазинов с заметной базой)
+        const G2 = R.filter(r => r.p!=null && r.w >= mx*0.05).sort((a,b) => b.p-a.p), lead = [...R].sort((a,b)=>b.v-a.v)[0], up = G2[0], dn = G2[G2.length-1];
+        const hl = [lead && lead.v>0 ? ['🏆', 'Лидер', sn(lead.x), fmt(lead.v)] : null,
+          up && up.p>0 ? ['🚀', 'Лучший рост', sn(up.x), '+'+up.p+'%'] : null,
+          dn && dn.p<0 && dn!==up ? ['🐢', 'Отстаёт', sn(dn.x), dn.p+'%'] : null].filter(Boolean);
+        const hlH = hl.length ? `<div class="sr-hl">${hl.map(([e,t,n,v]) => `<div class="sr-hlc"><span class="sr-e">${e}</span><span><span class="meta">${t}</span><br><b>${esc(n)}</b> <span class="num">${v}</span></span></div>`).join('')}</div>` : '';
+        // одна полоса — вся сеть: какой магазин сколько принёс
+        const segs = groups.flatMap(([k,L]) => [...L].sort((a,b) => dv(b)[0]-dv(a)[0]).map((x,j) => ({ x, k, j, v:dv(x)[0] }))).filter(s => s.v>0);
+        const share = all>0 ? `<div class="sr-share" role="img" aria-label="Доли магазинов в выручке">${segs.map(s => { const w = s.v/all*100;
+          return `<i class="st-c${gi.get(s.k)%4}" style="width:${w}%;opacity:${Math.max(.45, 1-s.j*.18)}" title="${esc(sn(s.x))}: ${fmt(s.v)} · ${Math.round(w)}% сети">${w>=11&&!isPhone()?`<span>${esc(sn(s.x))} ${Math.round(w)}%</span>`:w>=5?`<span>${Math.round(w)}%</span>`:''}</i>`; }).join('')}</div>` : '';
+        const medal = i => ['🥇','🥈','🥉'][i] || `<span class="sr-no">${i+1}</span>`;
+        const row = r => `<div class="sr"><div class="sr-top"><span class="sr-rk">${medal(rank.get(r.x.id))}</span><span class="sr-n">${nm(r.x)}</span><b class="num sr-v">${fmt(r.v)}</b>${chip(r.p)}</div>
+          <div class="sr-bar" title="${colT}: ${fmt(r.v)} · неделю назад: ${fmt(r.w)}"><i style="width:${r.v/mx*100}%"></i>${r.w>0?`<u style="left:${Math.min(100, r.w/mx*100)}%"></u>`:''}</div>
+          <div class="sr-sub meta">${r.c?`чеков ${r.c.toLocaleString('ru-RU')}${isPhone()?'':' · средний '+fmt(Math.round(r.v/r.c))} · `:''}месяц <b>${mln(r.x.mtd)}</b> ${chip(pct(+r.x.mtd, +r.x.mtd_prev))}</div></div>`;
+        const card = ([k,L], i) => { const d = tot(L), Rs = L.map(x => R.find(r => r.x===x)).sort((a,b) => b.v-a.v);
+          return `<div class="st-card sr-card st-c${i%4}"><div class="sr-gh"><span><b>${esc(k)}</b> <span class="meta">${L.length} маг.${all>0?' · '+Math.round(d[0]/all*100)+'% сети':''}</span></span><span><b class="num">${fmt(d[0])}</b> ${chip(pct(d[0],d[1]))}</span></div>${Rs.map(row).join('')}
+            <div class="sr-gf meta">Месяц: <b>${mln(d[2])}</b> ${chip(pct(d[2],d[3]))}</div></div>`; };
+        return seg + hlH + share + `<div class="meta sr-leg"><span class="sr-k1"></span> выручка · <span class="sr-k2"></span> столько же было неделю назад${pm?' (для периода — такой же период до него)':''}</div>`
+          + `<div class="st-cards">${groups.map(card).join('')}<div class="st-card st-tot sr-tot"><span><b>Вся сеть</b> <span class="meta">${pm?'за период':yd?'вчера':'сегодня'}</span></span><span><b class="num" style="font-size:20px">${fmt(T0[0])}</b> ${chip(pct(T0[0],T0[1]))}</span><span class="meta">месяц <b>${mln(T0[2])}</b> ${chip(pct(T0[2],T0[3]))}</span></div></div>` + cashFold;
+      }
+      if(g==='old'){ // прежний вид карточками (оставлен на случай отката)
         const ph = isPhone(), ch = v => ph ? '' : ' '+chip(v);
         const cell = (v, w, m, mp, big) => `<span class="num st-v">${big?'<b>'+fmt(v)+'</b>':fmt(v)}${ch(pct(v,w))}</span><span class="num st-m">${big?'<b>'+mln(m)+'</b>':mln(m)}${ch(pct(+m,+mp))}</span>`;
         const card = ([k,L], i) => { const d = tot(L);
