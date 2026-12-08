@@ -1279,7 +1279,8 @@ async function matchNotes(I) {
   const used = new Set();
   for (const n of notes) {
     const nd = new Date(n.d);
-    const r = I.rows.find((r) => !r.dup && !r.noteId && Math.abs(Math.abs(r.amount) - Math.abs(+n.amount)) < 1 && Math.sign(r.amount) === Math.sign(+n.amount) && Math.abs((new Date(r.date) - nd) / 864e5) <= 7);
+    const tol = /\$/.test(n.note || '') ? Math.abs(+n.amount) * 0.04 : 1; // долларовая заметка: курс банка отличается
+    const r = I.rows.find((r) => !r.dup && !r.noteId && Math.abs(Math.abs(r.amount) - Math.abs(+n.amount)) < tol && Math.sign(r.amount) === Math.sign(+n.amount) && Math.abs((new Date(r.date) - nd) / 864e5) <= 10);
     if (r && !used.has(n.id)) { used.add(n.id); r.category = n.category; r.noteId = n.id; r.noteText = n.note; r.how = 'по вашей заметке: ' + n.note; }
   }
 }
