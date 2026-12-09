@@ -4161,6 +4161,9 @@ const afBgCss = (k, v) => { const b = afBg(k, v); return b ? `background:${b};` 
 function afTint(el){ const d = el.dataset||{}, key = d.afp || d.afd; if(!key) return; const k = key.split('|')[1]; if(!['c','col','mat'].includes(k)) return;
   const v = k==='c' ? ((PO.cats||[]).find(c=>String(c.id)===String(el.value))||{}).name : el.value; el.style.background = afBg(k, v) || ''; }
 const AF_MATS = ['Нержавейка','Мед сплав','Серебро 925','Пластик','Жемчуг','Мельхиор','Кожа','другой'];
+// выпадающий список вместо ввода руками: значения в нижнем регистре, как уже лежат в базе; нестандартное старое значение тоже показываем
+const afOpts = (list, v, ph) => { const cur = String(v||'').trim().toLowerCase(), L = list.map(x=>x.toLowerCase()); if(cur && !L.includes(cur)) L.unshift(cur);
+  return `<option value="">${ph}</option>` + L.map(x=>`<option value="${esc(x)}" ${x===cur?'selected':''}>${esc(x)}</option>`).join(''); };
 const afSt = i => !i.product_id ? 'link' : (afBad(i.name) || !(+i.price>0)) ? 'name' : 'ok';
 function afEst(o, i){ const units = (o.items||[]).reduce((a,x)=>a+x.qty,0), rt = (o.currency||'KZT')==='KZT' ? 1 : (+o.rate_now||+o.rate||1);
   return Math.round(poLanded(i.price_cur!=null ? +i.price_cur : (+i.unit_cost||0)/(+o.rate||1), rt, o.delivery_pct??10, o.cargo, units)); }
@@ -4193,7 +4196,7 @@ function afHtml(){
     const br = L ? (i.brand||'') : (dr.b||''), cat = L ? (i.category_id??'') : (dr.c||''), col = L ? (i.color||'') : (dr.col||''), mat = L ? (i.material||'') : (dr.mat||''), pr = L ? (e => e.p ?? (+i.price>0?i.price:''))(AF.ed[i.product_id]||{}) : (dr.p||'');
     return `<td><div class="af-2"><select ${k('b')} style="width:128px;${br?'':'outline:1px solid #e0a020'}">${[['','Бренд…'],['moon','MOON'],['sunshine','Sunshine'],['both','Оба']].map(([v,t])=>`<option value="${v}" ${br===v?'selected':''}>${t}</option>`).join('')}</select>
         <select ${k('c')} style="width:128px;${afBgCss('c', ((PO.cats||[]).find(c=>String(c.id)===String(cat))||{}).name)}"><option value="">Категория…</option>${(PO.cats||[]).map(c=>`<option value="${c.id}" ${String(cat)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></td>
-      <td><div class="af-2"><input ${k('col')} value="${esc(col)}" list="po-colors" placeholder="цвет" style="width:110px;${afBgCss('col', col)}"><input ${k('mat')} value="${esc(mat)}" list="af-mats" placeholder="материал" style="width:110px;${afBgCss('mat', mat)}"></div></td>
+      <td><div class="af-2"><select ${k('col')} style="width:118px;${afBgCss('col', col)}">${afOpts(COLORS_RU, col, 'Цвет…')}</select><select ${k('mat')} style="width:118px;${afBgCss('mat', mat)}">${afOpts(AF_MATS, mat, 'Материал…')}</select></div></td>
       <td><div class="af-2"><input ${k('p')} type="number" min="0" inputmode="numeric" value="${esc(pr)}" placeholder="розница ₸" title="Розничная цена" style="width:92px">
         <input data-afcost="${i.item_id}" type="number" min="0" inputmode="numeric" value="${i.cost_manual!=null?esc(i.cost_manual):''}" placeholder="≈ ${afEst(o,i)}" title="Себестоимость. Пусто — посчитаем сами: цена × курс + доставка (≈ ${afEst(o,i)} ₸)" style="width:92px"></div></td>`; };
   const row = ({ o, i }) => { const A = afAlloc(o, i), sum = Object.values(A).reduce((a,v)=>a+(+v||0),0), e = AF.ed[i.product_id] || {}, s = afSt(i);
