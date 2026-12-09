@@ -4145,6 +4145,21 @@ const afDraft = i => { const d = afDr(i.item_id), src = [i.title_ru, i.spec].fil
 const afMiss = d => [[!d.n || afBad(d.n), 'название'], [!d.b, 'бренд'], [!d.c, 'категория'], [!d.col, 'цвет'], [!d.mat, 'материал'], [!(+d.p>0), 'розница']].filter(x=>x[0]).map(x=>x[1]);
 function afMkRefresh(iid){ const o = (AF.list||[]).find(x=>(x.items||[]).some(i=>i.item_id===iid)), i = o && o.items.find(x=>x.item_id===iid), b = document.querySelector(`[data-afmk$="|${iid}"]`); if(!i || !b) return;
   const m = afMiss(afDraft(i)); b.disabled = !!m.length; b.textContent = m.length ? `＋ Карточка ${6-m.length}/6` : '＋ Создать карточку'; b.title = m.length ? 'Не хватает: '+m.join(', ') : 'Всё заполнено — создать карточку и связать'; }
+// цветокодинг: категория, цвет и материал — каждый своим оттенком, как в рабочей базе
+const AF_CATH = { 'серьги':330, 'браслеты':175, 'кольца':275, 'колье':215, 'цепочки':200, 'подвески':30, 'кулоны':30, 'броши':95, 'часы':250, 'заколки':55, 'ободки':55, 'резинки':55, 'наборы':15, 'брелоки':130, 'пирсинг':300 };
+function afBg(kind, v){ v = String(v||'').toLowerCase().trim(); if(!v) return '';
+  const hs = (h, s=70, l=55, a=.28) => `hsla(${h},${s}%,${l}%,${a})`;
+  if(kind==='c'){ const k = Object.keys(AF_CATH).find(x => v.startsWith(x.slice(0,5))); let h = k!=null ? AF_CATH[k] : [...v].reduce((a,c)=>(a*31+c.charCodeAt(0))%360, 7); return hs(h); }
+  if(kind==='col'){ if(/роз\S* зол/.test(v)) return 'linear-gradient(135deg,rgba(240,170,160,.55),rgba(220,140,130,.35))'; if(/зол/.test(v)) return 'linear-gradient(135deg,rgba(245,200,80,.6),rgba(200,150,40,.4))';
+    if(/серебр|сталь|металл/.test(v)) return 'linear-gradient(135deg,rgba(215,220,228,.55),rgba(150,158,170,.4))'; if(/черн/.test(v)) return 'rgba(20,20,24,.75)'; if(/бел|жемч|молоч/.test(v)) return 'rgba(250,248,240,.55)';
+    if(/красн|бордо/.test(v)) return hs(355,75,50,.4); if(/розов/.test(v)) return hs(330,75,65,.4); if(/син|голуб/.test(v)) return hs(210,75,55,.4); if(/зелен|изумруд/.test(v)) return hs(140,60,45,.4); if(/фиол|сирен/.test(v)) return hs(275,60,60,.4); if(/коричн|беж|корич/.test(v)) return hs(30,45,45,.4);
+    if(/цветн|мульти|разн/.test(v)) return 'linear-gradient(90deg,rgba(255,90,90,.35),rgba(255,210,60,.35),rgba(80,200,120,.35),rgba(80,140,255,.35))'; return hs([...v].reduce((a,c)=>(a*31+c.charCodeAt(0))%360, 3), 50, 55, .25); }
+  if(kind==='mat'){ if(/925|серебр/.test(v)) return hs(200,60,70,.35); if(/нерж|сталь|титан/.test(v)) return hs(215,15,60,.4); if(/мед|сплав|латун/.test(v)) return hs(22,70,50,.38); if(/пласт|акрил|смол/.test(v)) return hs(150,55,50,.32);
+    if(/жемч/.test(v)) return 'rgba(250,244,230,.5)'; if(/мельх/.test(v)) return hs(190,20,65,.4); if(/кож/.test(v)) return hs(25,45,35,.45); return hs(60,10,55,.3); }
+  return ''; }
+const afBgCss = (k, v) => { const b = afBg(k, v); return b ? `background:${b};` : ''; };
+function afTint(el){ const d = el.dataset||{}, key = d.afp || d.afd; if(!key) return; const k = key.split('|')[1]; if(!['c','col','mat'].includes(k)) return;
+  const v = k==='c' ? ((PO.cats||[]).find(c=>String(c.id)===String(el.value))||{}).name : el.value; el.style.background = afBg(k, v) || ''; }
 const AF_MATS = ['Нержавейка','Мед сплав','Серебро 925','Пластик','Жемчуг','Мельхиор','Кожа','другой'];
 const afSt = i => !i.product_id ? 'link' : (afBad(i.name) || !(+i.price>0)) ? 'name' : 'ok';
 function afEst(o, i){ const units = (o.items||[]).reduce((a,x)=>a+x.qty,0), rt = (o.currency||'KZT')==='KZT' ? 1 : (+o.rate_now||+o.rate||1);
@@ -4177,8 +4192,8 @@ function afHtml(){
   const afAttr = (o, i) => { const L = !!i.product_id, dr = L ? {} : afDraft(i), k = (f) => L ? `data-afp="${i.product_id}|${f}"` : `data-afd="${i.item_id}|${f}"`;
     const br = L ? (i.brand||'') : (dr.b||''), cat = L ? (i.category_id??'') : (dr.c||''), col = L ? (i.color||'') : (dr.col||''), mat = L ? (i.material||'') : (dr.mat||''), pr = L ? (e => e.p ?? (+i.price>0?i.price:''))(AF.ed[i.product_id]||{}) : (dr.p||'');
     return `<td><div class="af-2"><select ${k('b')} style="width:128px;${br?'':'outline:1px solid #e0a020'}">${[['','Бренд…'],['moon','MOON'],['sunshine','Sunshine'],['both','Оба']].map(([v,t])=>`<option value="${v}" ${br===v?'selected':''}>${t}</option>`).join('')}</select>
-        <select ${k('c')} style="width:128px"><option value="">Категория…</option>${(PO.cats||[]).map(c=>`<option value="${c.id}" ${String(cat)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></td>
-      <td><div class="af-2"><input ${k('col')} value="${esc(col)}" list="po-colors" placeholder="цвет" style="width:110px"><input ${k('mat')} value="${esc(mat)}" list="af-mats" placeholder="материал" style="width:110px"></div></td>
+        <select ${k('c')} style="width:128px;${afBgCss('c', ((PO.cats||[]).find(c=>String(c.id)===String(cat))||{}).name)}"><option value="">Категория…</option>${(PO.cats||[]).map(c=>`<option value="${c.id}" ${String(cat)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div></td>
+      <td><div class="af-2"><input ${k('col')} value="${esc(col)}" list="po-colors" placeholder="цвет" style="width:110px;${afBgCss('col', col)}"><input ${k('mat')} value="${esc(mat)}" list="af-mats" placeholder="материал" style="width:110px;${afBgCss('mat', mat)}"></div></td>
       <td><div class="af-2"><input ${k('p')} type="number" min="0" inputmode="numeric" value="${esc(pr)}" placeholder="розница ₸" title="Розничная цена" style="width:92px">
         <input data-afcost="${i.item_id}" type="number" min="0" inputmode="numeric" value="${i.cost_manual!=null?esc(i.cost_manual):''}" placeholder="≈ ${afEst(o,i)}" title="Себестоимость. Пусто — посчитаем сами: цена × курс + доставка (≈ ${afEst(o,i)} ₸)" style="width:92px"></div></td>`; };
   const row = ({ o, i }) => { const A = afAlloc(o, i), sum = Object.values(A).reduce((a,v)=>a+(+v||0),0), e = AF.ed[i.product_id] || {}, s = afSt(i);
@@ -4268,6 +4283,8 @@ document.addEventListener('input', e => { if(S.view!=='po' || PO.mode!=='flow') 
     const s = Object.values(A).reduce((a,v)=>a+(+v||0),0), c = document.getElementById('afsum-'+iid); if(c){ c.textContent = s; c.style.color = s!==i.qty ? 'var(--bad,#d44)' : ''; } }
 });
 document.addEventListener('change', e => { if(S.view!=='po' || PO.mode!=='flow') return; const m = { 'af-fb':'fb', 'af-fc':'fc', 'af-fcol':'fcol', 'af-fm':'fm' }[e.target.id]; if(!m) return; AF[m] = e.target.value; AF.lim = 100; render(); });
+document.addEventListener('input', e => { if(S.view==='po' && PO.mode==='flow') afTint(e.target); });
+document.addEventListener('change', e => { if(S.view==='po' && PO.mode==='flow') afTint(e.target); });
 document.addEventListener('click', e => { if(S.view==='po' && PO.mode==='flow' && e.target.id==='af-freset'){ AF.fb = AF.fc = AF.fcol = AF.fm = ''; render(); } });
 document.addEventListener('change', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const d = e.target.dataset || {}, el = e.target;
   const mark = (ok, msg) => { el.style.outline = ok ? '2px solid var(--ok,#2a8)' : '2px solid var(--bad,#d44)'; setTimeout(()=>{ el.style.outline=''; }, 1500); if(!ok) toast(msg); };
