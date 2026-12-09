@@ -4128,7 +4128,8 @@ function afAlloc(o, i){
   let el = (S.stores||[]).filter(st => !br || br==='both' || st.brand===br); if(!el.length) el = S.stores||[];
   const st = (P && P.st) || {}, bal = id => Math.max(0, +((st[id]||[])[0])||0), dem = id => { const v = st[id]||[]; return (+v[1]||0) + (+v[2]||0)/2; };
   const hasHist = el.some(x => dem(x.id) > 0), w = {};
-  el.forEach(x => { w[x.id] = hasHist ? dem(x.id) + 0.5 : 1; });   // новый товар — поровну по магазинам своего бренда
+  const SW = { 6:1.2, 7:0.8 };   // MOON: Алматы 60%, Астана 40%
+  el.forEach(x => { w[x.id] = (hasHist ? dem(x.id) + 0.5 : 1) * (SW[x.id]||1); });   // новый товар — поровну по магазинам своего бренда (MOON 60/40)
   const W = Object.values(w).reduce((a,v)=>a+v,0), total = i.qty + el.reduce((a,x)=>a+bal(x.id),0), need = {};
   el.forEach(x => { need[x.id] = Math.max(0, total*w[x.id]/W - bal(x.id)); });
   const A = allocSplit(i.qty, Object.values(need).some(v=>v>0) ? need : w);
