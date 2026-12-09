@@ -715,3 +715,15 @@ body.simple .todo3>.card:nth-child(n+4){display:none}
 .po-heat td:first-child{width:48px;padding:3px}
 .po-heat th{font-weight:600}
 .po-heat th button{white-space:nowrap}
+
+/* Номенклатура: крупнее фото, строка товара — максимум в 2 строки */
+@media (min-width:760px){
+  .nm-table td{vertical-align:middle;padding-top:6px;padding-bottom:6px}
+  .nm-table .thumb{width:60px;height:60px;border-radius:9px}
+  .nm-table td.num{white-space:nowrap}
+  .nm-table .mc-t{max-width:380px}
+  .nm-table .nm-nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px}
+  .nm-table .nm-l2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px;margin-top:3px;font-size:12px}
+  .nm-table .nm-l2 .chip{font-size:11px;padding:0 6px}
+  .nm-table td[data-l="Категория"]{white-space:nowrap;max-width:130px;overflow:hidden;text-overflow:ellipsis}
+}
