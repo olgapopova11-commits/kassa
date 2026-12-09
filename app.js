@@ -4157,10 +4157,8 @@ function afHtml(){
   const BL = 'border-left:2px solid var(--line,rgba(127,127,127,.35));', stk = 'position:sticky;left:0;z-index:1;background:var(--surface,var(--bg,#fff));';
   const unl = (o, i) => { const po = (PO.list||[]).find(x=>x.id===o.id), pi = po && (po.items||[]).find(x=>x.item_id===i.item_id), lnk = PO.lnk && PO.lnk.item===i.item_id;
     const cands = ((pi && pi.candidates) || []).slice(0,3), t = noZh(i.title_ru) || 'товар из Китая';
-    return `<input data-afd="${i.item_id}|n" value="${esc(afDr(i.item_id).n||'')}" placeholder="Название по-русски" style="width:100%">
-      <div class="af-sub" title="${esc(t)}"><span class="chip zero" style="font-size:10px;padding:0 5px">не связан</span> ${esc(t)}</div>
-      <div class="af-act">${!pi ? '<span class="meta">загрузка…</span>' : `${pi.suggest?`<button class="af-lk" data-polink="${i.item_id}:${pi.suggest.id}" title="Связать с «${esc(pi.suggest.name)}»">🔗 ${esc(pi.suggest.name.slice(0,22))}</button>`:''}${cands.map(p=>`<button class="af-lk" data-polink="${i.item_id}:${p.id}" title="Связать с «${esc(p.name)}»">🔗 ${esc((p.name||'').slice(0,18))}</button>`).join('')}
-        ${!lnk?`<button class="af-lk" data-polinkopen="${i.item_id}">🔍 Найти в базе</button>${poEdit()?`<button class="af-lk af-mk" data-afmk="${o.id}|${i.item_id}" title="Создать карточку из этой строки: название, бренд, категория, цвет, материал, розница">＋ Создать карточку</button>`:''}`:''}`}</div>
+    return `<input data-afd="${i.item_id}|n" value="${esc(afDr(i.item_id).n||'')}" placeholder="${esc(t.slice(0,40))}" title="От поставщика: ${esc(t)}" style="width:100%">
+      <div class="af-act"><span class="chip zero" style="font-size:10px;padding:0 5px" title="Не связан с базой. От поставщика: ${esc(t)}">не связан</span>${!pi ? '<span class="meta">…</span>' : `${!lnk?`<button class="af-lk" data-polinkopen="${i.item_id}" title="Найти в нашей базе">🔍 Найти</button>${poEdit()?`<button class="af-lk af-mk" data-afmk="${o.id}|${i.item_id}" title="Создать карточку из этой строки: название, бренд, категория, цвет, материал, розница">＋ Карточка</button>`:''}`:''}${pi.suggest?`<button class="af-lk" data-polink="${i.item_id}:${pi.suggest.id}" title="Связать с «${esc(pi.suggest.name)}»">🔗 ${esc(pi.suggest.name.slice(0,14))}</button>`:''}${cands.slice(0,1).map(p=>`<button class="af-lk" data-polink="${i.item_id}:${p.id}" title="Связать с «${esc(p.name)}»">🔗 ${esc((p.name||'').slice(0,14))}</button>`).join('')}`}</div>
       ${lnk?`<div class="stack" style="gap:4px;margin-top:4px"><input id="po-lnk-q" placeholder="Штрихкод, артикул или название в нашей базе" value="${esc(PO.lnk.q)}" autocomplete="off">
         ${PO.lnk.found.slice(0,6).map(p=>`<button class="prod" data-polink="${i.item_id}:${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}</span></span><span class="price num">${fmt(p.price)}</span></button>`).join('')}</div>`:''}`; };
   const afAttr = i => { const L = !!i.product_id, dr = afDr(i.item_id), k = (f) => L ? `data-afp="${i.product_id}|${f}"` : `data-afd="${i.item_id}|${f}"`;
@@ -4171,10 +4169,10 @@ function afHtml(){
       <td><input ${k('mat')} value="${esc(mat)}" list="af-mats" placeholder="материал" style="width:100px"></td>
       <td><input ${k('p')} type="number" min="0" inputmode="numeric" value="${esc(pr)}" placeholder="₸" style="width:84px"></td>`; };
   const row = ({ o, i }) => { const A = afAlloc(o, i), sum = Object.values(A).reduce((a,v)=>a+(+v||0),0), e = AF.ed[i.product_id] || {}, s = afSt(i);
-    const img = i.photo ? `<img src="${esc(i.photo)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.visibility='hidden'" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:8px;display:block">` : '<div style="width:72px;height:72px"></div>';
+    const img = i.photo ? `<img src="${esc(i.photo)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.visibility='hidden'" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px;display:block">` : '<div style="width:64px;height:64px"></div>';
     return `<tr data-afrow="${i.item_id}" style="${s==='ok'?'':s==='link'?'background:rgba(220,60,60,.06)':'background:rgba(224,160,32,.07)'}">
       <td style="${stk}padding:4px">${img}</td>
-      <td style="${stk}left:80px;width:260px;min-width:260px;max-width:260px">${i.product_id ? `<input data-afname="${i.product_id}" value="${esc(e.n ?? (afBad(i.name)?'':(i.name||'')))}" placeholder="Название по-русски" style="width:100%">
+      <td style="${stk}left:72px;width:250px;min-width:250px;max-width:250px">${i.product_id ? `<input data-afname="${i.product_id}" value="${esc(e.n ?? (afBad(i.name)?'':(i.name||'')))}" placeholder="Название по-русски" style="width:100%">
         <div class="af-sub num">${esc(i.barcode||'')} · <span class="chip ok" style="font-size:10px;padding:0 5px">связан</span></div>` : unl(o, i)}</td>
       ${afAttr(i)}
       <td><input data-afcost="${i.item_id}" type="number" min="0" inputmode="numeric" value="${i.cost_manual!=null?esc(i.cost_manual):''}" placeholder="${afEst(o,i)}" title="Пусто — посчитаем сами: цена × курс + доставка (≈ ${afEst(o,i)} ₸)" style="width:84px"></td>
@@ -4194,17 +4192,17 @@ function afHtml(){
       ${lab.length?`<button class="btn small" data-labels='${esc(JSON.stringify(lab.map(i=>({n:i.name,b:i.barcode,p:+i.price,q:i.qty}))))}'>🏷 Этикетки на готовые (${lab.reduce((a,i)=>a+i.qty,0)} шт.)</button>`:''}</div>
     <datalist id="po-colors">${COLORS_RU.map(c=>`<option value="${c}">`).join('')}</datalist><datalist id="af-mats">${AF_MATS.map(c=>`<option value="${c}">`).join('')}</datalist>
     <p class="meta" style="margin:0 0 6px">Всё сохраняется само, когда уходите из клетки. Не связанный товар: «Найти в базе» или заполните строку и нажмите «✓ Создать карточку». Себестоимость пусто — посчитаем по цене поставщика, курсу и доставке (серая подсказка). Справа — остатки сейчас и сколько в какой магазин положить; раскладка уже предложена по бренду и продажам, поправьте, если нужно.</p>
-    <style>.af-tbl td{padding:4px 6px;vertical-align:middle;border-bottom:1px solid var(--line,rgba(127,127,127,.2))}
+    <style>.af-tbl td{padding:3px 5px;vertical-align:middle;border-bottom:1px solid var(--line,rgba(127,127,127,.2))}
       .af-tbl th{padding:6px;font-weight:600;font-size:12px;white-space:nowrap}
-      .af-tbl input,.af-tbl select{height:32px;padding:2px 8px;font-size:13px;border-radius:7px}
+      .af-tbl input,.af-tbl select{height:30px;padding:2px 7px;font-size:13px;border-radius:7px}
       .af-sub{font-size:11px;color:var(--muted,#888);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .af-act{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
-      .af-lk{border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+      .af-act{display:flex;flex-wrap:nowrap;gap:4px;margin-top:4px;align-items:center;overflow:hidden}
+      .af-lk{border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:999px;padding:1px 8px;font-size:11px;line-height:18px;flex:none;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
       .af-lk:hover{border-color:var(--accent,#e0a020)} .af-mk{background:var(--accent,#e0a020);color:var(--accent-fg,#000);border-color:transparent;font-weight:600}
       .af-al{display:flex;align-items:center;gap:4px;justify-content:center} .af-al span{min-width:16px;text-align:right;font-size:11px} .af-al input{width:44px;text-align:center;padding:2px 4px}</style>
     <div class="scroll" style="max-height:72vh;overflow:auto;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px">
     <table class="af-tbl" style="border-collapse:collapse;font-size:13px;min-width:100%"><thead style="position:sticky;top:0;z-index:2;background:var(--surface,var(--bg,#fff))">
-      <tr><th style="${stk}" rowspan="2"></th><th style="${stk}left:80px" rowspan="2">Товар</th><th rowspan="2">Бренд</th><th rowspan="2">Категория</th><th rowspan="2">Цвет</th><th rowspan="2">Материал</th><th rowspan="2">Розница ₸</th><th rowspan="2">Себест. ₸</th><th rowspan="2">Пришло</th>
+      <tr><th style="${stk}" rowspan="2"></th><th style="${stk}left:72px" rowspan="2">Товар</th><th rowspan="2">Бренд</th><th rowspan="2">Категория</th><th rowspan="2">Цвет</th><th rowspan="2">Материал</th><th rowspan="2">Розница ₸</th><th rowspan="2">Себест. ₸</th><th rowspan="2">Пришло</th>
         <th colspan="${ST.length}" style="text-align:center;${BL}">Куда положить, шт. <span class="meta" style="font-weight:400">· серым — сколько уже есть в магазине (у связанных)</span></th><th rowspan="2">Σ</th><th rowspan="2">Заказ</th></tr>
       <tr>${ST.map((st,k)=>`<th style="font-size:11px;font-weight:500;text-align:center;white-space:nowrap;${k===0?BL:''}">${esc(stShort(st))}</th>`).join('')}</tr></thead>
       <tbody>${V.slice(0, lim).map(row).join('')}</tbody></table></div>
