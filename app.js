@@ -4208,7 +4208,7 @@ function afHtml(){
         <div class="af-sub num">${esc(i.barcode||'')} · <span class="chip ok" style="font-size:10px;padding:0 5px">связан</span></div>` : unl(o, i)}</td>
       ${afAttr(o, i)}
       <td class="num" style="text-align:center"><b>${i.qty}</b></td>
-      ${ST.map((st,k)=>{ const v = i.product_id ? bal(i.product_id, st.id) : null; return `<td style="${k===0?BL:''}"><div class="af-al">${v===null?'':`<span class="meta num" title="Остаток сейчас">${v||'·'}</span>`}<input data-afal="${o.id}|${i.item_id}|${st.id}" type="number" min="0" inputmode="numeric" value="${+A[st.id]||''}"></div></td>`; }).join('')}
+      ${ST.map((st,k)=>{ const v = i.product_id ? bal(i.product_id, st.id) : null; return `<td style="${k===0?BL:''}"><div class="af-al"><input data-afal="${o.id}|${i.item_id}|${st.id}" class="${+A[st.id]>0?'on':''}" type="number" min="0" inputmode="numeric" value="${+A[st.id]||''}" placeholder="–">${v?`<span class="af-has num" title="Уже лежит в этом магазине">есть ${v}</span>`:''}</div></td>`; }).join('')}
       <td class="num" id="afsum-${i.item_id}" style="text-align:center;font-weight:600;${sum!==i.qty?'color:var(--bad,#d44)':''}">${sum}</td>
       <td class="meta" style="white-space:nowrap">№${esc(o.number)}</td></tr>`; };
   const ready = L.filter(o => (o.items||[]).every(i => afSt(i)==='ok'));
@@ -4235,11 +4235,16 @@ function afHtml(){
       .af-act{display:flex;flex-wrap:nowrap;gap:4px;margin-top:4px;align-items:center;overflow:hidden}
       .af-lk{border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:999px;padding:1px 8px;font-size:11px;line-height:18px;flex:none;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
       .af-lk:hover{border-color:var(--accent,#e0a020)} .af-mk{background:var(--accent,#e0a020);color:var(--accent-fg,#000);border-color:transparent;font-weight:600} .af-mk:disabled{background:transparent;color:var(--muted,#888);border-color:var(--line,rgba(127,127,127,.35));font-weight:500;cursor:not-allowed}
-      .af-2{display:flex;flex-direction:column;gap:3px} .af-f{height:32px;padding:2px 8px;font-size:13px;border-radius:7px;max-width:170px} .af-al{display:flex;align-items:center;gap:4px;justify-content:center} .af-al span{min-width:16px;text-align:right;font-size:11px} .af-al input{width:44px;text-align:center;padding:2px 4px}</style>
+      .af-2{display:flex;flex-direction:column;gap:3px} .af-f{height:32px;padding:2px 8px;font-size:13px;border-radius:7px;max-width:170px} .af-al{display:flex;flex-direction:column;align-items:center;gap:1px}
+      .af-tbl .af-al input{width:36px;height:26px;text-align:center;padding:0 2px;background:transparent;border:1px dashed rgba(127,127,127,.3);box-shadow:none;-moz-appearance:textfield}
+      .af-al input::-webkit-outer-spin-button,.af-al input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+      .af-al input::placeholder{color:rgba(127,127,127,.45)}
+      .af-tbl .af-al input.on{background:rgba(224,160,32,.22);border:1px solid var(--accent,#e0a020);font-weight:700}
+      .af-has{font-size:10px;line-height:11px;color:var(--muted,#888);white-space:nowrap}</style>
     <div class="scroll" style="max-height:72vh;overflow:auto;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px">
     <table class="af-tbl" style="border-collapse:collapse;font-size:13px;min-width:100%"><thead style="position:sticky;top:0;z-index:2;background:var(--surface,var(--bg,#fff))">
       <tr><th style="${stk}" rowspan="2"></th><th style="${stk}left:72px" rowspan="2">Товар</th><th rowspan="2">Бренд<br><span class="meta" style="font-weight:400">категория</span></th><th rowspan="2">Цвет<br><span class="meta" style="font-weight:400">материал</span></th><th rowspan="2">Розница ₸<br><span class="meta" style="font-weight:400">себестоимость</span></th><th rowspan="2">Пришло</th>
-        <th colspan="${ST.length}" style="text-align:center;${BL}">Куда положить, шт. <span class="meta" style="font-weight:400">· серым — сколько уже есть в магазине (у связанных)</span></th><th rowspan="2">Σ</th><th rowspan="2">Заказ</th></tr>
+        <th colspan="${ST.length}" style="text-align:center;${BL}">Куда положить, шт. <span class="meta" style="font-weight:400">· «есть N» — уже лежит в магазине</span></th><th rowspan="2">Σ</th><th rowspan="2">Заказ</th></tr>
       <tr>${ST.map((st,k)=>`<th style="font-size:11px;font-weight:500;text-align:center;white-space:nowrap;${k===0?BL:''}">${esc(stShort(st))}</th>`).join('')}</tr></thead>
       <tbody>${V.slice(0, lim).map(row).join('')}</tbody></table></div>
     ${V.length>lim?`<button class="btn small" id="af-more" style="margin-top:6px">Показать ещё (${V.length-lim})</button>`:''}
@@ -4282,7 +4287,7 @@ document.addEventListener('input', e => { if(S.view!=='po' || PO.mode!=='flow') 
   if(d.afp && d.afp.endsWith('|p')) (AF.ed[d.afp.split('|')[0]] ||= {}).p = e.target.value;
   if(d.afd){ const [iid, k] = d.afd.split('|'); if(e.target.tagName!=='SELECT'){ afDrSet(iid, k, e.target.value); afMkRefresh(iid); } }
   if(d.afal){ const [oid, iid, sid] = d.afal.split('|'), o = AF.list.find(x=>x.id===oid), i = o && o.items.find(x=>x.item_id===iid); if(!i) return;
-    const A = { ...afAlloc(o,i) }; A[sid] = Math.max(0, parseInt(e.target.value)||0); AF.al[iid] = A;
+    const A = { ...afAlloc(o,i) }; A[sid] = Math.max(0, parseInt(e.target.value)||0); AF.al[iid] = A; e.target.classList.toggle('on', A[sid]>0);
     const s = Object.values(A).reduce((a,v)=>a+(+v||0),0), c = document.getElementById('afsum-'+iid); if(c){ c.textContent = s; c.style.color = s!==i.qty ? 'var(--bad,#d44)' : ''; } }
 });
 document.addEventListener('change', e => { if(S.view!=='po' || PO.mode!=='flow') return; const m = { 'af-fb':'fb', 'af-fc':'fc', 'af-fcol':'fcol', 'af-fm':'fm' }[e.target.id]; if(!m) return; AF[m] = e.target.value; AF.lim = 100; render(); });
