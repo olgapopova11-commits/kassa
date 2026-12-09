@@ -4156,15 +4156,13 @@ function afHtml(){
   const bal = (pid, sid) => { const v = H && H.products && H.products[pid] && (H.products[pid].st||{})[sid]; return v ? (+v[0]||0) : 0; };
   const BL = 'border-left:2px solid var(--line,rgba(127,127,127,.35));', stk = 'position:sticky;left:0;z-index:1;background:var(--surface,var(--bg,#fff));';
   const unl = (o, i) => { const po = (PO.list||[]).find(x=>x.id===o.id), pi = po && (po.items||[]).find(x=>x.item_id===i.item_id), lnk = PO.lnk && PO.lnk.item===i.item_id;
-    const cands = (pi && pi.candidates) || [];
-    return `<span class="chip zero">не связан</span> <span style="font-size:12px">${esc((noZh(i.title_ru)||'товар из Китая').slice(0,90))}</span>
-      ${!pi ? '<div class="meta">загрузка…</div>' : `
-      ${pi.suggest?`<div><button class="btn small primary" data-polink="${i.item_id}:${pi.suggest.id}">Связать с «${esc(pi.suggest.name)}»</button></div>`:''}
-      ${cands.length?`<div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:4px;margin-top:3px">${cands.slice(0,6).map(p=>`<button class="btn small" data-polink="${i.item_id}:${p.id}" style="display:flex;gap:4px;align-items:center">${thumb(p)}<span style="text-align:left;font-size:11px">${esc(p.name)}</span></button>`).join('')}</div>`:''}
-      <input data-afd="${i.item_id}|n" value="${esc(afDr(i.item_id).n||'')}" placeholder="Название по-русски (для новой карточки)" style="width:100%;margin-top:3px">
-      ${!lnk?`<div class="row" style="gap:4px;justify-content:flex-start;margin-top:3px"><button class="btn small" data-polinkopen="${i.item_id}">🔍 Найти в базе</button>${poEdit()?`<button class="btn small primary" data-afmk="${o.id}|${i.item_id}" title="Создать карточку из этой строки: бренд, категория, цвет, материал, розница">✓ Создать карточку</button>`:''}</div>`:''}
-      ${lnk?`<div class="stack" style="gap:4px;margin-top:6px"><input id="po-lnk-q" placeholder="Штрихкод, артикул или название в нашей базе" value="${esc(PO.lnk.q)}" autocomplete="off">
-        ${PO.lnk.found.slice(0,8).map(p=>`<button class="prod" data-polink="${i.item_id}:${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}</span></span><span class="price num">${fmt(p.price)}</span></button>`).join('')}</div>`:''}`}`; };
+    const cands = ((pi && pi.candidates) || []).slice(0,3), t = noZh(i.title_ru) || 'товар из Китая';
+    return `<input data-afd="${i.item_id}|n" value="${esc(afDr(i.item_id).n||'')}" placeholder="Название по-русски" style="width:100%">
+      <div class="af-sub" title="${esc(t)}"><span class="chip zero" style="font-size:10px;padding:0 5px">не связан</span> ${esc(t)}</div>
+      <div class="af-act">${!pi ? '<span class="meta">загрузка…</span>' : `${pi.suggest?`<button class="af-lk" data-polink="${i.item_id}:${pi.suggest.id}" title="Связать с «${esc(pi.suggest.name)}»">🔗 ${esc(pi.suggest.name.slice(0,22))}</button>`:''}${cands.map(p=>`<button class="af-lk" data-polink="${i.item_id}:${p.id}" title="Связать с «${esc(p.name)}»">🔗 ${esc((p.name||'').slice(0,18))}</button>`).join('')}
+        ${!lnk?`<button class="af-lk" data-polinkopen="${i.item_id}">🔍 Найти в базе</button>${poEdit()?`<button class="af-lk af-mk" data-afmk="${o.id}|${i.item_id}" title="Создать карточку из этой строки: название, бренд, категория, цвет, материал, розница">＋ Создать карточку</button>`:''}`:''}`}</div>
+      ${lnk?`<div class="stack" style="gap:4px;margin-top:4px"><input id="po-lnk-q" placeholder="Штрихкод, артикул или название в нашей базе" value="${esc(PO.lnk.q)}" autocomplete="off">
+        ${PO.lnk.found.slice(0,6).map(p=>`<button class="prod" data-polink="${i.item_id}:${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}</span></span><span class="price num">${fmt(p.price)}</span></button>`).join('')}</div>`:''}`; };
   const afAttr = i => { const L = !!i.product_id, dr = afDr(i.item_id), k = (f) => L ? `data-afp="${i.product_id}|${f}"` : `data-afd="${i.item_id}|${f}"`;
     const br = L ? (i.brand||'') : (dr.b||''), cat = L ? (i.category_id??'') : (dr.c||''), col = L ? (i.color||'') : (dr.col||''), mat = L ? (i.material||'') : (dr.mat||''), pr = L ? (e => e.p ?? (+i.price>0?i.price:''))(AF.ed[i.product_id]||{}) : (dr.p||'');
     return `<td><select ${k('b')} style="width:110px;${br?'':'outline:1px solid #e0a020'}">${[['','Бренд…'],['moon','MOON'],['sunshine','Sunshine'],['both','Оба']].map(([v,t])=>`<option value="${v}" ${br===v?'selected':''}>${t}</option>`).join('')}</select></td>
@@ -4173,16 +4171,15 @@ function afHtml(){
       <td><input ${k('mat')} value="${esc(mat)}" list="af-mats" placeholder="материал" style="width:100px"></td>
       <td><input ${k('p')} type="number" min="0" inputmode="numeric" value="${esc(pr)}" placeholder="₸" style="width:84px"></td>`; };
   const row = ({ o, i }) => { const A = afAlloc(o, i), sum = Object.values(A).reduce((a,v)=>a+(+v||0),0), e = AF.ed[i.product_id] || {}, s = afSt(i);
-    const img = i.photo ? `<img src="${esc(i.photo)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.visibility='hidden'" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px">` : '';
+    const img = i.photo ? `<img src="${esc(i.photo)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.visibility='hidden'" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:8px;display:block">` : '<div style="width:72px;height:72px"></div>';
     return `<tr data-afrow="${i.item_id}" style="${s==='ok'?'':s==='link'?'background:rgba(220,60,60,.06)':'background:rgba(224,160,32,.07)'}">
-      <td style="${stk}padding:3px">${img}</td>
-      <td style="${stk}left:56px;min-width:240px;max-width:340px">${i.product_id ? `<input data-afname="${i.product_id}" value="${esc(e.n ?? (afBad(i.name)?'':(i.name||'')))}" placeholder="Название по-русски" style="width:100%">
-        <div class="meta num" style="font-size:11px;margin-top:2px">${esc(i.barcode||'')} · ${i.brand==='moon'?'MOON':i.brand==='sunshine'?'Sunshine':i.brand==='both'?'MOON и Sunshine':'бренд не указан'}</div>` : unl(o, i)}</td>
+      <td style="${stk}padding:4px">${img}</td>
+      <td style="${stk}left:80px;width:260px;min-width:260px;max-width:260px">${i.product_id ? `<input data-afname="${i.product_id}" value="${esc(e.n ?? (afBad(i.name)?'':(i.name||'')))}" placeholder="Название по-русски" style="width:100%">
+        <div class="af-sub num">${esc(i.barcode||'')} · <span class="chip ok" style="font-size:10px;padding:0 5px">связан</span></div>` : unl(o, i)}</td>
       ${afAttr(i)}
       <td><input data-afcost="${i.item_id}" type="number" min="0" inputmode="numeric" value="${i.cost_manual!=null?esc(i.cost_manual):''}" placeholder="${afEst(o,i)}" title="Пусто — посчитаем сами: цена × курс + доставка (≈ ${afEst(o,i)} ₸)" style="width:84px"></td>
       <td class="num" style="text-align:center"><b>${i.qty}</b></td>
-      ${ST.map((st,k)=>{ const v = i.product_id ? bal(i.product_id, st.id) : null; return `<td class="num meta" style="text-align:center;${k===0?BL:''}">${v===null?'':v||'·'}</td>`; }).join('')}
-      ${ST.map((st,k)=>`<td style="${k===0?BL:''}padding:2px"><input data-afal="${o.id}|${i.item_id}|${st.id}" type="number" min="0" inputmode="numeric" value="${+A[st.id]||''}" style="width:46px;text-align:center"></td>`).join('')}
+      ${ST.map((st,k)=>{ const v = i.product_id ? bal(i.product_id, st.id) : null; return `<td style="${k===0?BL:''}"><div class="af-al">${v===null?'':`<span class="meta num" title="Остаток сейчас">${v||'·'}</span>`}<input data-afal="${o.id}|${i.item_id}|${st.id}" type="number" min="0" inputmode="numeric" value="${+A[st.id]||''}"></div></td>`; }).join('')}
       <td class="num" id="afsum-${i.item_id}" style="text-align:center;font-weight:600;${sum!==i.qty?'color:var(--bad,#d44)':''}">${sum}</td>
       <td class="meta" style="white-space:nowrap">№${esc(o.number)}</td></tr>`; };
   const ready = L.filter(o => (o.items||[]).every(i => afSt(i)==='ok'));
@@ -4197,16 +4194,24 @@ function afHtml(){
       ${lab.length?`<button class="btn small" data-labels='${esc(JSON.stringify(lab.map(i=>({n:i.name,b:i.barcode,p:+i.price,q:i.qty}))))}'>🏷 Этикетки на готовые (${lab.reduce((a,i)=>a+i.qty,0)} шт.)</button>`:''}</div>
     <datalist id="po-colors">${COLORS_RU.map(c=>`<option value="${c}">`).join('')}</datalist><datalist id="af-mats">${AF_MATS.map(c=>`<option value="${c}">`).join('')}</datalist>
     <p class="meta" style="margin:0 0 6px">Всё сохраняется само, когда уходите из клетки. Не связанный товар: «Найти в базе» или заполните строку и нажмите «✓ Создать карточку». Себестоимость пусто — посчитаем по цене поставщика, курсу и доставке (серая подсказка). Справа — остатки сейчас и сколько в какой магазин положить; раскладка уже предложена по бренду и продажам, поправьте, если нужно.</p>
-    <div class="scroll" style="max-height:70vh;overflow:auto;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px">
+    <style>.af-tbl td{padding:4px 6px;vertical-align:middle;border-bottom:1px solid var(--line,rgba(127,127,127,.2))}
+      .af-tbl th{padding:6px;font-weight:600;font-size:12px;white-space:nowrap}
+      .af-tbl input,.af-tbl select{height:32px;padding:2px 8px;font-size:13px;border-radius:7px}
+      .af-sub{font-size:11px;color:var(--muted,#888);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .af-act{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+      .af-lk{border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:999px;padding:2px 9px;font-size:11.5px;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+      .af-lk:hover{border-color:var(--accent,#e0a020)} .af-mk{background:var(--accent,#e0a020);color:var(--accent-fg,#000);border-color:transparent;font-weight:600}
+      .af-al{display:flex;align-items:center;gap:4px;justify-content:center} .af-al span{min-width:16px;text-align:right;font-size:11px} .af-al input{width:44px;text-align:center;padding:2px 4px}</style>
+    <div class="scroll" style="max-height:72vh;overflow:auto;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px">
     <table class="af-tbl" style="border-collapse:collapse;font-size:13px;min-width:100%"><thead style="position:sticky;top:0;z-index:2;background:var(--surface,var(--bg,#fff))">
-      <tr><th style="${stk}" rowspan="2"></th><th style="${stk}left:56px" rowspan="2">Товар</th><th rowspan="2">Бренд</th><th rowspan="2">Категория</th><th rowspan="2">Цвет</th><th rowspan="2">Материал</th><th rowspan="2">Розница ₸</th><th rowspan="2">Себест. ₸</th><th rowspan="2">Пришло</th>
-        <th colspan="${ST.length}" style="text-align:center;${BL}">Остатки сейчас</th><th colspan="${ST.length}" style="text-align:center;${BL}">Куда положить, шт.</th><th rowspan="2">Σ</th><th rowspan="2">Заказ</th></tr>
-      <tr>${[0,1].map(()=>ST.map((st,k)=>`<th style="font-size:11px;font-weight:500;text-align:center;white-space:nowrap;${k===0?BL:''}">${esc(stShort(st))}</th>`).join('')).join('')}</tr></thead>
+      <tr><th style="${stk}" rowspan="2"></th><th style="${stk}left:80px" rowspan="2">Товар</th><th rowspan="2">Бренд</th><th rowspan="2">Категория</th><th rowspan="2">Цвет</th><th rowspan="2">Материал</th><th rowspan="2">Розница ₸</th><th rowspan="2">Себест. ₸</th><th rowspan="2">Пришло</th>
+        <th colspan="${ST.length}" style="text-align:center;${BL}">Куда положить, шт. <span class="meta" style="font-weight:400">· серым — сколько уже есть в магазине (у связанных)</span></th><th rowspan="2">Σ</th><th rowspan="2">Заказ</th></tr>
+      <tr>${ST.map((st,k)=>`<th style="font-size:11px;font-weight:500;text-align:center;white-space:nowrap;${k===0?BL:''}">${esc(stShort(st))}</th>`).join('')}</tr></thead>
       <tbody>${V.slice(0, lim).map(row).join('')}</tbody></table></div>
     ${V.length>lim?`<button class="btn small" id="af-more" style="margin-top:6px">Показать ещё (${V.length-lim})</button>`:''}
     ${!V.length?'<p class="meta">Ничего не найдено</p>':''}
-    <div class="card" style="margin-top:10px;padding:8px 12px"><b>Принять на склад</b> <span class="meta">— по заказам, когда все товары заказа связаны и с названием и ценой. Товар уйдёт в магазины так, как указано в колонках «Куда положить».</span>
-      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px">${ready.length>1?`<button class="btn small primary" data-afrcvall="1">✓ Принять все готовые (${ready.length})</button>`:''}${rcv}</div></div>`;
+    <details class="card" style="margin-top:10px;padding:8px 12px"><summary style="cursor:pointer"><b>Провести приход по заказам</b> <span class="meta">(временно — пока не включена приёмка «одна на магазин»)</span></summary><b>Принять на склад</b> <span class="meta">— по заказам, когда все товары заказа связаны и с названием и ценой. Товар уйдёт в магазины так, как указано в колонках «Куда положить».</span>
+      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px">${ready.length>1?`<button class="btn small primary" data-afrcvall="1">✓ Принять все готовые (${ready.length})</button>`:''}${rcv}</div></details>`;
 }
 async function afReceive(id){
   const o = (AF.list||[]).find(x=>x.id===id); if(!o) return 'заказ не найден';
