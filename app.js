@@ -3884,9 +3884,8 @@ function renderPo(){
   const modes = poModes();
   if(PO.mode==='new') PO.mode = 'suggest';
   if(PO.mode==='an') PO.mode = 'sup'; if(PO.mode==='tracks'){ PO.mode = 'orders'; PO.osub = 'board'; } if(PO.osub==='trk') PO.osub = 'board';  // «Аналитика закупа» убрана: прибыль по поставщикам — во вкладке «Поставщики»
-  const head = `<div class="row" style="flex-wrap:wrap"><h2>Закуп</h2><span class="row" style="gap:6px"></span></div>
-  ${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
-  <div class="seg" style="display:inline-flex;margin-bottom:10px;flex-wrap:wrap">${modes.map(([k,v])=>`<button data-pomode="${k}" aria-pressed="${PO.mode===k||(k==='suggest'&&PO.mode==='all')}">${v}</button>`).join('')}${tabHas('site')?'<button data-goview="site" aria-pressed="false">🔗 Связи</button>':''}</div>`;
+  const head = `${PO.imp?`<div class="card meta" style="margin-bottom:8px">${esc(PO.imp)}</div>`:''}
+  <div class="sbar" style="flex-wrap:wrap;margin-bottom:8px"><div class="seg" style="display:inline-flex;flex-wrap:wrap">${modes.map(([k,v])=>`<button data-pomode="${k}" aria-pressed="${PO.mode===k||(k==='suggest'&&PO.mode==='all')}">${v}</button>`).join('')}${tabHas('site')?'<button data-goview="site" aria-pressed="false">🔗 Связи</button>':''}</div><span style="flex:1"></span><button class="btn small" data-simple="1" title="${simpleOn()?'Показать все разделы и все цифры':'Оставить только главное'}">${simpleOn()?'Полный вид':'Простой вид'}</button></div>`;
   let body = '';
   if(PO.mode==='orders'){
     const q = (PO.oq||'').trim().toLowerCase(), all = PO.list;
@@ -4222,18 +4221,18 @@ function afHtml(){
     return !b && !n ? `<button class="btn small primary" data-afrcv="${o.id}">✓ Принять №${esc(o.number)} · ${u} шт.</button>` : `<span class="chip ${b?'zero':'warn'}" title="${b?'не связано с базой: '+b:''}${b&&n?'; ':''}${n?'без названия или цены: '+n:''}">№${esc(o.number)} · ${b?'не связано '+b:''}${b&&n?', ':''}${n?'нет назв./цены '+n:''}</span>`; }).join(' ');
   const lab = R.filter(r=>afSt(r.i)==='ok').map(r=>r.i);
   const chip = (k, t) => `<button data-aff="${k}" aria-pressed="${f===k}">${t} <b>${cnt[k]}</b></button>`;
-  return `<div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px;margin-bottom:8px">
-      <div class="seg">${chip('all','Все')}${chip('link','Не связаны')}${chip('name','Нет названия или цены')}${chip('ok','Готовы')}</div>
-      <input id="af-q" type="search" placeholder="🔍 Название, штрихкод или №заказа" value="${esc(AF.q||'')}" style="flex:1;min-width:200px" autocomplete="off">
+  return `<div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-bottom:6px">
+      <div class="seg">${chip('all','Все')}${chip('link','Не связаны')}${chip('name','Нет назв./цены')}${chip('ok','Готовы')}</div>
+      <input id="af-q" type="search" placeholder="🔍 Название, штрихкод, №заказа" value="${esc(AF.q||'')}" style="flex:1;min-width:140px;height:32px" autocomplete="off">
       ${fsel('af-fb', FB, [['moon','MOON'],['sunshine','Sunshine'],['both','Оба'],['none','без бренда']], 'Бренд: все')}
       ${fsel('af-fc', FC, [...(PO.cats||[]).map(c=>[String(c.id), c.name]), ['none','без категории']], 'Категория: все')}
       ${fsel('af-fcol', FCO, uniq('col').map(x=>[x,x]), 'Цвет: все')}
       ${fsel('af-fm', FM, uniq('mat').map(x=>[x,x]), 'Материал: все')}
       ${FB||FC||FCO||FM?`<button class="af-lk" id="af-freset">✕ сбросить фильтры</button>`:''}
-      <button class="btn small" id="af-hint" title="Разложить заново по бренду, остаткам и продажам">✨ Разложить заново</button>
-      ${lab.length?`<button class="btn small" data-labels='${esc(JSON.stringify(lab.map(i=>({n:i.name,b:i.barcode,p:+i.price,q:i.qty}))))}'>🏷 Этикетки на готовые (${lab.reduce((a,i)=>a+i.qty,0)} шт.)</button>`:''}</div>
+      <button class="btn small" id="af-hint" title="Разложить заново по бренду, остаткам и продажам">✨ Разложить</button>
+      ${lab.length?`<button class="btn small" data-labels='${esc(JSON.stringify(lab.map(i=>({n:i.name,b:i.barcode,p:+i.price,q:i.qty}))))}'>🏷 Этикетки (${lab.reduce((a,i)=>a+i.qty,0)})</button>`:''}<span class="af-lk" style="cursor:help" title="Всё сохраняется само, когда уходите из клетки. Не связанный товар: «Найти» в базе или заполните строку и нажмите «Создать карточку». Себестоимость пусто — посчитаем по цене поставщика, курсу и доставке. Справа — сколько в какой магазин положить, «есть N» — уже лежит в магазине. Раскладка предложена по бренду и продажам.">ⓘ</span></div>
     <datalist id="po-colors">${COLORS_RU.map(c=>`<option value="${c}">`).join('')}</datalist><datalist id="af-mats">${AF_MATS.map(c=>`<option value="${c}">`).join('')}</datalist>
-    <p class="meta" style="margin:0 0 6px">Всё сохраняется само, когда уходите из клетки. Не связанный товар: «Найти в базе» или заполните строку и нажмите «✓ Создать карточку». Себестоимость пусто — посчитаем по цене поставщика, курсу и доставке (серая подсказка). Справа — остатки сейчас и сколько в какой магазин положить; раскладка уже предложена по бренду и продажам, поправьте, если нужно.</p>
+    
     <style>.af-tbl td{padding:3px 5px;vertical-align:middle;border-bottom:1px solid var(--line,rgba(127,127,127,.2))}
       .af-tbl th{padding:6px;font-weight:600;font-size:12px;white-space:nowrap}
       .af-tbl input,.af-tbl select{height:30px;padding:2px 7px;font-size:13px;border-radius:7px}
@@ -4241,13 +4240,13 @@ function afHtml(){
       .af-act{display:flex;flex-wrap:nowrap;gap:4px;margin-top:4px;align-items:center;overflow:hidden}
       .af-lk{border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:999px;padding:1px 8px;font-size:11px;line-height:18px;flex:none;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
       .af-lk:hover{border-color:var(--accent,#e0a020)} .af-mk{background:var(--accent,#e0a020);color:var(--accent-fg,#000);border-color:transparent;font-weight:600} .af-mk:disabled{background:transparent;color:var(--muted,#888);border-color:var(--line,rgba(127,127,127,.35));font-weight:500;cursor:not-allowed}
-      .af-2{display:flex;flex-direction:column;gap:3px} .af-f{height:32px;padding:2px 8px;font-size:13px;border-radius:7px;max-width:170px} .af-al{display:flex;flex-direction:column;align-items:center;gap:1px}
+      .af-2{display:flex;flex-direction:column;gap:3px} .af-f{height:32px;padding:2px 8px;font-size:13px;border-radius:7px;max-width:130px} .af-al{display:flex;flex-direction:column;align-items:center;gap:1px}
       .af-tbl .af-al input{width:36px;height:26px;text-align:center;padding:0 2px;background:transparent;border:1px dashed rgba(127,127,127,.3);box-shadow:none;-moz-appearance:textfield}
       .af-al input::-webkit-outer-spin-button,.af-al input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
       .af-al input::placeholder{color:rgba(127,127,127,.45)}
       .af-tbl .af-al input.on{background:rgba(224,160,32,.22);border:1px solid var(--accent,#e0a020);font-weight:700}
       .af-has{font-size:10px;line-height:11px;color:var(--muted,#888);white-space:nowrap}</style>
-    <div class="scroll" style="max-height:72vh;overflow:auto;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px">
+    <div class="scroll" style="max-height:calc(100vh - 200px);min-height:300px;overflow:auto;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px">
     <table class="af-tbl" style="border-collapse:collapse;font-size:13px;min-width:100%"><thead style="position:sticky;top:0;z-index:2;background:var(--surface,var(--bg,#fff))">
       <tr><th style="${stk}" rowspan="2"></th><th style="${stk}left:72px" rowspan="2">Товар</th><th rowspan="2">Бренд<br><span class="meta" style="font-weight:400">категория</span></th><th rowspan="2">Цвет<br><span class="meta" style="font-weight:400">материал</span></th><th rowspan="2">Розница ₸<br><span class="meta" style="font-weight:400">себестоимость</span></th><th rowspan="2">Пришло</th>
         <th colspan="${ST.length}" style="text-align:center;${BL}">Куда положить, шт. <span class="meta" style="font-weight:400">· «есть N» — уже лежит в магазине</span></th><th rowspan="2">Σ</th><th rowspan="2">Заказ</th></tr>
