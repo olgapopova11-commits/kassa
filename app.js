@@ -4124,22 +4124,25 @@ function afStage(o){ return o.unlinked>0 ? 1 : (o.noname>0 || o.noprice>0) ? 2 :
 function afMain(br){ const el = (S.stores||[]).filter(st => !br || br==='both' || st.brand===br); return (el[0] || (S.stores||[])[0] || {}).id || S.store; }
 function afAlloc(o, i){
   const al = (AF.al ||= {}); if(al[i.item_id]) return al[i.item_id];
-  const H = AF.hint, P = H && i.product_id && H.products && H.products[i.product_id], br = (P && P.brand) || i.brand;
-  const el = (S.stores||[]).filter(st => !br || br==='both' || st.brand===br);
-  if(!P || !el.length) return { [afMain(br)]: i.qty };
-  const st = P.st || {}, bal = id => Math.max(0, +((st[id]||[])[0])||0), dem = id => { const v = st[id]||[]; return (+v[1]||0) + (+v[2]||0)/2; };
+  const H = AF.hint, P = H && i.product_id && H.products && H.products[i.product_id], br = i.product_id ? ((P && P.brand) || i.brand) : (afDr(i.item_id).b || '');
+  let el = (S.stores||[]).filter(st => !br || br==='both' || st.brand===br); if(!el.length) el = S.stores||[];
+  const st = (P && P.st) || {}, bal = id => Math.max(0, +((st[id]||[])[0])||0), dem = id => { const v = st[id]||[]; return (+v[1]||0) + (+v[2]||0)/2; };
   const hasHist = el.some(x => dem(x.id) > 0), w = {};
-  el.forEach(x => { w[x.id] = hasHist ? dem(x.id) + 0.5 : Math.max(1, +((H.stores||{})[x.id])||0); });
+  el.forEach(x => { w[x.id] = hasHist ? dem(x.id) + 0.5 : 1; });   // новый товар — поровну по магазинам своего бренда
   const W = Object.values(w).reduce((a,v)=>a+v,0), total = i.qty + el.reduce((a,x)=>a+bal(x.id),0), need = {};
   el.forEach(x => { need[x.id] = Math.max(0, total*w[x.id]/W - bal(x.id)); });
   const A = allocSplit(i.qty, Object.values(need).some(v=>v>0) ? need : w);
   const out = Object.fromEntries(Object.entries(A).filter(([,v])=>v>0).map(([k,v]) => [+k, v]));
   return Object.keys(out).length ? out : { [afMain(br)]: i.qty };
 }
+const afDr = id => { if(!AF.dr){ try{ AF.dr = JSON.parse(localStorage.getItem('af_dr')||'{}'); }catch(_){ AF.dr = {}; } } return AF.dr[id] || {}; };
+const afDrSet = (id, k, v) => { afDr(id); (AF.dr[id] ||= {})[k] = v; try{ localStorage.setItem('af_dr', JSON.stringify(AF.dr)); }catch(_){} };
+const AF_MATS = ['Нержавейка','Мед сплав','Серебро 925','Пластик','Жемчуг','Мельхиор','Кожа','другой'];
 const afSt = i => !i.product_id ? 'link' : (afBad(i.name) || !(+i.price>0)) ? 'name' : 'ok';
 function afEst(o, i){ const units = (o.items||[]).reduce((a,x)=>a+x.qty,0), rt = (o.currency||'KZT')==='KZT' ? 1 : (+o.rate_now||+o.rate||1);
   return Math.round(poLanded(i.price_cur!=null ? +i.price_cur : (+i.unit_cost||0)/(+o.rate||1), rt, o.delivery_pct??10, o.cargo, units)); }
-async function afHintLoad(){ const pids = [...new Set((AF.list||[]).flatMap(o=>(o.items||[]).map(i=>i.product_id)).filter(Boolean))];
+async function afHintLoad(){ if(!PO.cats){ const { data } = await sb.from('categories').select('id,name').eq('hidden',false).order('name'); PO.cats = data||[]; }
+  const pids = [...new Set((AF.list||[]).flatMap(o=>(o.items||[]).map(i=>i.product_id)).filter(Boolean))];
   if(!pids.length){ AF.hint = { products:{}, stores:{} }; return; }
   const { data } = await sb.rpc('po_alloc_hint', { p_products:pids }); AF.hint = data || { products:{}, stores:{} }; }
 function afHtml(){
@@ -4157,17 +4160,24 @@ function afHtml(){
       ${!pi ? '<div class="meta">загрузка…</div>' : `
       ${pi.suggest?`<div><button class="btn small primary" data-polink="${i.item_id}:${pi.suggest.id}">Связать с «${esc(pi.suggest.name)}»</button></div>`:''}
       ${cands.length?`<div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:4px;margin-top:3px">${cands.slice(0,6).map(p=>`<button class="btn small" data-polink="${i.item_id}:${p.id}" style="display:flex;gap:4px;align-items:center">${thumb(p)}<span style="text-align:left;font-size:11px">${esc(p.name)}</span></button>`).join('')}</div>`:''}
-      ${!lnk && !(PO.mk&&PO.mk.item===i.item_id)?`<div class="row" style="gap:4px;justify-content:flex-start;margin-top:3px"><button class="btn small" data-polinkopen="${i.item_id}">🔍 Найти в базе</button>${poEdit()?`<button class="btn small" data-pocreate="${i.item_id}">+ Создать товар</button>`:''}</div>`:''}
-      ${PO.mk&&PO.mk.item===i.item_id?poCreateHtml(po,pi):''}
+      <input data-afd="${i.item_id}|n" value="${esc(afDr(i.item_id).n||'')}" placeholder="Название по-русски (для новой карточки)" style="width:100%;margin-top:3px">
+      ${!lnk?`<div class="row" style="gap:4px;justify-content:flex-start;margin-top:3px"><button class="btn small" data-polinkopen="${i.item_id}">🔍 Найти в базе</button>${poEdit()?`<button class="btn small primary" data-afmk="${o.id}|${i.item_id}" title="Создать карточку из этой строки: бренд, категория, цвет, материал, розница">✓ Создать карточку</button>`:''}</div>`:''}
       ${lnk?`<div class="stack" style="gap:4px;margin-top:6px"><input id="po-lnk-q" placeholder="Штрихкод, артикул или название в нашей базе" value="${esc(PO.lnk.q)}" autocomplete="off">
         ${PO.lnk.found.slice(0,8).map(p=>`<button class="prod" data-polink="${i.item_id}:${p.id}">${thumb(p)}<span><b>${esc(p.name)}</b><br><span class="meta num">${esc(p.barcode)}</span></span><span class="price num">${fmt(p.price)}</span></button>`).join('')}</div>`:''}`}`; };
+  const afAttr = i => { const L = !!i.product_id, dr = afDr(i.item_id), k = (f) => L ? `data-afp="${i.product_id}|${f}"` : `data-afd="${i.item_id}|${f}"`;
+    const br = L ? (i.brand||'') : (dr.b||''), cat = L ? (i.category_id??'') : (dr.c||''), col = L ? (i.color||'') : (dr.col||''), mat = L ? (i.material||'') : (dr.mat||''), pr = L ? (e => e.p ?? (+i.price>0?i.price:''))(AF.ed[i.product_id]||{}) : (dr.p||'');
+    return `<td><select ${k('b')} style="width:110px;${br?'':'outline:1px solid #e0a020'}">${[['','Бренд…'],['moon','MOON'],['sunshine','Sunshine'],['both','Оба']].map(([v,t])=>`<option value="${v}" ${br===v?'selected':''}>${t}</option>`).join('')}</select></td>
+      <td><select ${k('c')} style="width:130px"><option value="">Категория…</option>${(PO.cats||[]).map(c=>`<option value="${c.id}" ${String(cat)===String(c.id)?'selected':''}>${esc(c.name)}</option>`).join('')}</select></td>
+      <td><input ${k('col')} value="${esc(col)}" list="po-colors" placeholder="цвет" style="width:90px"></td>
+      <td><input ${k('mat')} value="${esc(mat)}" list="af-mats" placeholder="материал" style="width:100px"></td>
+      <td><input ${k('p')} type="number" min="0" inputmode="numeric" value="${esc(pr)}" placeholder="₸" style="width:84px"></td>`; };
   const row = ({ o, i }) => { const A = afAlloc(o, i), sum = Object.values(A).reduce((a,v)=>a+(+v||0),0), e = AF.ed[i.product_id] || {}, s = afSt(i);
     const img = i.photo ? `<img src="${esc(i.photo)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.style.visibility='hidden'" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px">` : '';
     return `<tr data-afrow="${i.item_id}" style="${s==='ok'?'':s==='link'?'background:rgba(220,60,60,.06)':'background:rgba(224,160,32,.07)'}">
       <td style="${stk}padding:3px">${img}</td>
       <td style="${stk}left:56px;min-width:240px;max-width:340px">${i.product_id ? `<input data-afname="${i.product_id}" value="${esc(e.n ?? (afBad(i.name)?'':(i.name||'')))}" placeholder="Название по-русски" style="width:100%">
         <div class="meta num" style="font-size:11px;margin-top:2px">${esc(i.barcode||'')} · ${i.brand==='moon'?'MOON':i.brand==='sunshine'?'Sunshine':i.brand==='both'?'MOON и Sunshine':'бренд не указан'}</div>` : unl(o, i)}</td>
-      <td>${i.product_id?`<input data-afprice="${i.product_id}" type="number" min="0" inputmode="numeric" value="${esc(e.p ?? (+i.price>0?i.price:''))}" placeholder="₸" style="width:84px">`:''}</td>
+      ${afAttr(i)}
       <td><input data-afcost="${i.item_id}" type="number" min="0" inputmode="numeric" value="${i.cost_manual!=null?esc(i.cost_manual):''}" placeholder="${afEst(o,i)}" title="Пусто — посчитаем сами: цена × курс + доставка (≈ ${afEst(o,i)} ₸)" style="width:84px"></td>
       <td class="num" style="text-align:center"><b>${i.qty}</b></td>
       ${ST.map((st,k)=>{ const v = i.product_id ? bal(i.product_id, st.id) : null; return `<td class="num meta" style="text-align:center;${k===0?BL:''}">${v===null?'':v||'·'}</td>`; }).join('')}
@@ -4184,10 +4194,11 @@ function afHtml(){
       <input id="af-q" type="search" placeholder="🔍 Название, штрихкод или №заказа" value="${esc(AF.q||'')}" style="flex:1;min-width:200px" autocomplete="off">
       <button class="btn small" id="af-hint" title="Разложить заново по бренду, остаткам и продажам">✨ Разложить заново</button>
       ${lab.length?`<button class="btn small" data-labels='${esc(JSON.stringify(lab.map(i=>({n:i.name,b:i.barcode,p:+i.price,q:i.qty}))))}'>🏷 Этикетки на готовые (${lab.reduce((a,i)=>a+i.qty,0)} шт.)</button>`:''}</div>
-    <p class="meta" style="margin:0 0 6px">Название, розница и себестоимость сохраняются сами, когда уходите из клетки. Себестоимость пусто — посчитаем по цене поставщика, курсу и доставке (серая подсказка). Справа — остатки сейчас и сколько в какой магазин положить; раскладка уже предложена по бренду и продажам, поправьте, если нужно.</p>
+    <datalist id="po-colors">${COLORS_RU.map(c=>`<option value="${c}">`).join('')}</datalist><datalist id="af-mats">${AF_MATS.map(c=>`<option value="${c}">`).join('')}</datalist>
+    <p class="meta" style="margin:0 0 6px">Всё сохраняется само, когда уходите из клетки. Не связанный товар: «Найти в базе» или заполните строку и нажмите «✓ Создать карточку». Себестоимость пусто — посчитаем по цене поставщика, курсу и доставке (серая подсказка). Справа — остатки сейчас и сколько в какой магазин положить; раскладка уже предложена по бренду и продажам, поправьте, если нужно.</p>
     <div class="scroll" style="max-height:70vh;overflow:auto;border:1px solid var(--line,rgba(127,127,127,.3));border-radius:8px">
     <table class="af-tbl" style="border-collapse:collapse;font-size:13px;min-width:100%"><thead style="position:sticky;top:0;z-index:2;background:var(--surface,var(--bg,#fff))">
-      <tr><th style="${stk}" rowspan="2"></th><th style="${stk}left:56px" rowspan="2">Товар</th><th rowspan="2">Розница ₸</th><th rowspan="2">Себест. ₸</th><th rowspan="2">Пришло</th>
+      <tr><th style="${stk}" rowspan="2"></th><th style="${stk}left:56px" rowspan="2">Товар</th><th rowspan="2">Бренд</th><th rowspan="2">Категория</th><th rowspan="2">Цвет</th><th rowspan="2">Материал</th><th rowspan="2">Розница ₸</th><th rowspan="2">Себест. ₸</th><th rowspan="2">Пришло</th>
         <th colspan="${ST.length}" style="text-align:center;${BL}">Остатки сейчас</th><th colspan="${ST.length}" style="text-align:center;${BL}">Куда положить, шт.</th><th rowspan="2">Σ</th><th rowspan="2">Заказ</th></tr>
       <tr>${[0,1].map(()=>ST.map((st,k)=>`<th style="font-size:11px;font-weight:500;text-align:center;white-space:nowrap;${k===0?BL:''}">${esc(stShort(st))}</th>`).join('')).join('')}</tr></thead>
       <tbody>${V.slice(0, lim).map(row).join('')}</tbody></table></div>
@@ -4203,7 +4214,18 @@ async function afReceive(id){
   const { error } = await sb.rpc('po_receive', { p_id:id, p_items:items, p_rate:(o.currency||'KZT')==='KZT' ? 1 : (+o.rate_now||+o.rate), p_store:main });
   return error ? errText(error) : null;
 }
-document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const t = e.target.closest && e.target.closest('[data-aff],[data-afrcv],[data-afrcvall],#af-hint,#af-more'); if(!t) return;
+document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const t = e.target.closest && e.target.closest('[data-aff],[data-afrcv],[data-afrcvall],[data-afmk],#af-hint,#af-more'); if(!t) return;
+  if(t.dataset.afmk){ const [oid, iid] = t.dataset.afmk.split('|'), o = AF.list.find(x=>x.id===oid), i = o && o.items.find(x=>x.item_id===iid); if(!i) return;
+    const dr = afDr(iid), po = (PO.list||[]).find(x=>x.id===oid), pi = po && (po.items||[]).find(x=>x.item_id===iid);
+    if(!dr.b) return toast('Выберите бренд: MOON, Sunshine или оба'); if(/[\u4e00-\u9fff]/.test((dr.col||'')+(dr.mat||''))) return toast('Цвет и материал — по-русски');
+    let name = (dr.n||'').trim(); if(!name || afBad(name)) name = 'Без названия';
+    t.disabled = true;
+    const { data, error } = await sb.rpc('product_save', { p:{ name, price:+dr.p||0, brand:dr.b, category_id:dr.c?+dr.c:null, color:dr.col||null, material:dr.mat||null, photo_url:(pi&&pi.supplier_photo)||i.photo||null, purchase_url:(pi&&pi.purchase_url)||i.supplier_url||null, supplier:o.supplier||null } });
+    if(error){ t.disabled = false; return toast(errText(error)); }
+    const l = await sb.rpc('po_link_item', { p_item:iid, p_product:data.id }); if(l.error){ t.disabled = false; return toast(errText(l.error)); }
+    S.catalog.push([data.id, data.barcode, '', name, +dr.p||0, (pi&&pi.supplier_photo)||'', dr.c?+dr.c:null]);
+    delete AF.dr[iid]; try{ localStorage.setItem('af_dr', JSON.stringify(AF.dr)); }catch(_){}
+    toast('Карточка создана, штрихкод '+data.barcode); await afLoad(); await afHintLoad(); return render(); }
   if(t.dataset.aff){ AF.f = t.dataset.aff; AF.lim = 100; return render(); }
   if(t.id==='af-more'){ AF.lim = (AF.lim||100) + 100; return render(); }
   if(t.id==='af-hint'){ AF.al = {}; await afHintLoad(); toast('Разложено заново по бренду, остаткам и продажам'); return render(); }
@@ -4217,19 +4239,25 @@ document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='f
 document.addEventListener('input', e => { if(S.view!=='po' || PO.mode!=='flow') return; const d = e.target.dataset || {};
   if(e.target.id==='af-q'){ AF.q = e.target.value; clearTimeout(AF.qT); AF.qT = setTimeout(()=>{ render(); const el = document.getElementById('af-q'); if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 350); return; }
   if(d.afname) (AF.ed[d.afname] ||= {}).n = e.target.value;
-  if(d.afprice) (AF.ed[d.afprice] ||= {}).p = e.target.value;
+  if(d.afp && d.afp.endsWith('|p')) (AF.ed[d.afp.split('|')[0]] ||= {}).p = e.target.value;
+  if(d.afd){ const [iid, k] = d.afd.split('|'); if(e.target.tagName!=='SELECT') afDrSet(iid, k, e.target.value); }
   if(d.afal){ const [oid, iid, sid] = d.afal.split('|'), o = AF.list.find(x=>x.id===oid), i = o && o.items.find(x=>x.item_id===iid); if(!i) return;
     const A = { ...afAlloc(o,i) }; A[sid] = Math.max(0, parseInt(e.target.value)||0); AF.al[iid] = A;
     const s = Object.values(A).reduce((a,v)=>a+(+v||0),0), c = document.getElementById('afsum-'+iid); if(c){ c.textContent = s; c.style.color = s!==i.qty ? 'var(--bad,#d44)' : ''; } }
 });
 document.addEventListener('change', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const d = e.target.dataset || {}, el = e.target;
   const mark = (ok, msg) => { el.style.outline = ok ? '2px solid var(--ok,#2a8)' : '2px solid var(--bad,#d44)'; setTimeout(()=>{ el.style.outline=''; }, 1500); if(!ok) toast(msg); };
-  if(d.afname || d.afprice){ const pid = d.afname || d.afprice, v = el.value.trim();
-    if(d.afname && (!v || afBad(v))) return mark(false, 'Напишите название по-русски');
-    const { error } = await sb.rpc('product_quick_set', { p_id:pid, p_name:d.afname ? v : null, p_price:d.afprice ? (+v||null) : null });
+  if(d.afd){ const [iid, k] = d.afd.split('|'); afDrSet(iid, k, el.value); if(k==='b'){ delete (AF.al||{})[iid]; render(); } return; }
+  if(d.afname || d.afp){ const [pid, f] = d.afname ? [d.afname, 'n'] : d.afp.split('|'), v = el.value.trim();
+    if(f==='n' && (!v || afBad(v))) return mark(false, 'Напишите название по-русски');
+    if((f==='col' || f==='mat') && /[\u4e00-\u9fff]/.test(v)) return mark(false, 'По-русски, пожалуйста');
+    const P = { p_id:pid, p_name:null, p_price:null, p_brand:null, p_category:null, p_color:null, p_material:null };
+    if(f==='n') P.p_name = v; if(f==='p') P.p_price = +v||null; if(f==='b') P.p_brand = v||null; if(f==='c') P.p_category = v?+v:null; if(f==='col') P.p_color = v; if(f==='mat') P.p_material = v;
+    const { error } = await sb.rpc('product_quick_set', P);
     if(error) return mark(false, errText(error));
-    for(const o of AF.list||[]) for(const i of o.items||[]) if(i.product_id===pid){ if(d.afname) i.name = v; else i.price = +v; }
-    if(AF.ed[pid]){ if(d.afname) delete AF.ed[pid].n; else delete AF.ed[pid].p; }
+    for(const o of AF.list||[]) for(const i of o.items||[]) if(i.product_id===pid){ if(f==='n') i.name = v; if(f==='p') i.price = +v; if(f==='b'){ i.brand = v; delete (AF.al||{})[i.item_id]; if(AF.hint&&AF.hint.products&&AF.hint.products[pid]) AF.hint.products[pid].brand = v; } if(f==='c') i.category_id = v?+v:null; if(f==='col') i.color = v; if(f==='mat') i.material = v; }
+    if(AF.ed[pid]){ if(f==='n') delete AF.ed[pid].n; if(f==='p') delete AF.ed[pid].p; }
+    if(f==='b') return render();
     return mark(true); }
   if(d.afcost){ const { error } = await sb.rpc('po_item_cost', { p_item:d.afcost, p_cost:+el.value||null }); if(error) return mark(false, errText(error));
     for(const o of AF.list||[]) for(const i of o.items||[]) if(i.item_id===d.afcost) i.cost_manual = +el.value||null; return mark(true); }
