@@ -121,7 +121,7 @@ function newClientHtml(){
 }
 function clientHtml(c){
   return `<div class="card" style="display:flex;flex-direction:column;gap:12px">
-    <div class="row"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:18px">${esc(c.name||'Без имени')}</div><div class="meta">${esc(fmtPhone(c.phone))}${c.birthday?' · ДР '+d8(c.birthday):''} · покупок ${c.purchases}</div></div><button class="btn sm" id="other">Другой клиент</button></div>
+    <div class="row"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:18px">${esc(c.name||'Без имени')}</div><div class="meta">${esc(fmtPhone(c.phone))}${c.birthday?' · ДР '+d8(c.birthday):''} · покупок ${c.purchases}</div></div><button class="btn sm" id="other">← Назад</button></div>
     <div class="grid2"><div><div class="lbl">Можно списать</div><div class="big acc">${money(c.available)}</div></div>
       <div><div class="lbl">Ожидают начисления</div><div class="big" style="font-size:24px">${money(c.pending)}</div>${c.pending_at?`<div class="meta">станут доступны ${d8(c.pending_at)}</div>`:''}</div></div>
     ${c.burn && c.burn.amount ? `<div class="meta bad">${money(c.burn.amount)} сгорит ${d8(c.burn.at)}</div>` : ''}
@@ -149,7 +149,7 @@ function calc(){
   const b = $('#pay'); if(b) b.disabled = !tot || sp>maxSp+0.001;
 }
 
-const ACC_DEF = [['s-kurm','S курм',[1]],['s-tb','S ТБ',[2]],['s-gag','S гаг',[3]],['s-resp','S респ',[4]],['s-dost','S дост',[5]],['sunshine-manager','Менеджер Sunshine',[1,2,3,4,5]]];
+const ACC_DEF = [['s.kurm','S курм',[1]],['s.tb','S ТБ',[2]],['s.gag','S гаг',[3]],['s.resp','S респ',[4]],['s.dost','S дост',[5]],['sunshine.manager','Менеджер Sunshine',[1,2,3,4,5]]];
 function accHtml(){
   const L = S.accs;
   const has = l => (L||[]).find(a => a.login===l && a.active);
