@@ -2875,7 +2875,7 @@ function dataHtml(){
   const csOk = ['sheet','site'].filter(k => syncKinds().includes(k) && SYNC.res[k] && SYNC.res[k].ok && Date.now() - SYNC.res[k].at < 6*36e5).map(k => SYNC.res[k].text);
   return `<div class="card" style="margin:12px 0;padding:10px 14px"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap">
     <b>Данные</b><span class="row" style="gap:10px;flex-wrap:wrap;justify-content:flex-end">${syncKinds().map(k => `<span class="row" style="gap:4px">${chip(k)}<button class="btn small" data-sync="${k}" ${SYNC.busy && SYNC.step===k?'disabled':''} title="Обновить ${N[k]} сейчас${['china','alibaba','sheet'].includes(k) && !extOn()?' (нужно расширение Silver на этом компьютере)':''}">🔄</button></span>`).join('')}${trkChip}</span></div>
-    ${extLink()}<div class="meta" style="margin-top:6px">Wipon обновляется сам каждый час. ${syncKinds().length>1?'Китай, Alibaba, рабочая база и сайты — сами по понедельникам утром, в другие дни — кнопкой 🔄. Треки — 🔄 у «Треки»: выберите файлы 桔子 из WhatsApp «Карго».':''}</div>
+    <div class="meta" style="margin-top:6px">Wipon обновляется сам каждый час. ${syncKinds().length>1?'Китай, Alibaba, рабочая база и сайты — сами по понедельникам утром, в другие дни — кнопкой 🔄. Треки — 🔄 у «Треки»: выберите файлы 桔子 из WhatsApp «Карго».':''}</div>
     ${S.view==='day' && TRK.msg && TRK.msg!=='Загружаю…'?`<div class="meta" style="margin-top:4px">${esc(TRK.msg)}</div>`:''}
     ${csOk.map(t => `<div class="meta" style="margin-top:4px">${esc(t)}</div>`).join('')}
     ${bad.length?`<div class="meta" style="margin-top:6px">${esc(bad[0])}</div>`:''}
@@ -4145,7 +4145,7 @@ function afBase(i){ const L = (AF.base||{})[afOffer(i)]; if(!L || !L.length) ret
   const g = colorRu([i.title_ru, i.spec].filter(Boolean).join(' ')) || '', m = L.filter(x => (x.color||'').toLowerCase()===g.toLowerCase()); return (m.length ? m : L)[0]; }
 const afDraft = i => { const d = afDr(i.item_id), src = [i.title_ru, i.spec].filter(Boolean).join(' '), B = afBase(i) || {};
   const bc = B.cat ? (((PO.cats||[]).find(c => c.name.toLowerCase()===B.cat.toLowerCase())||{}).id) : null;
-  return { n:d.n||'', b:d.b || B.brand || '', c:d.c ?? (bc!=null ? String(bc) : catGuess(i.title_ru||'')), col:d.col ?? (B.color || colorRu(src) || ''), mat:d.mat ?? (B.material || afMatGuess(src)), p:d.p||'', cost:B.cost||null, fromBase:!!B.offer }; };
+  return { bc:B.barcode||null, n:d.n||'', b:d.b || B.brand || '', c:d.c ?? (bc!=null ? String(bc) : catGuess(i.title_ru||'')), col:d.col ?? (B.color || colorRu(src) || ''), mat:d.mat ?? (B.material || afMatGuess(src)), p:d.p||'', cost:B.cost||null, fromBase:!!B.offer }; };
 const afMiss = d => [[!d.n || afBad(d.n), 'название'], [!d.b, 'бренд'], [!d.c, 'категория'], [!d.col, 'цвет'], [!d.mat, 'материал'], [!(+d.p>0), 'розница']].filter(x=>x[0]).map(x=>x[1]);
 function afMkRefresh(iid){ const o = (AF.list||[]).find(x=>(x.items||[]).some(i=>i.item_id===iid)), i = o && o.items.find(x=>x.item_id===iid), b = document.querySelector(`[data-afmk$="|${iid}"]`); if(!i || !b) return;
   const m = afMiss(afDraft(i)); b.disabled = !!m.length; b.textContent = m.length ? `＋ Карточка ${6-m.length}/6` : '＋ Создать карточку'; b.title = m.length ? 'Не хватает: '+m.join(', ') : 'Всё заполнено — создать карточку и связать'; }
@@ -4172,7 +4172,7 @@ const afSt = i => !i.product_id ? 'link' : (afBad(i.name) || !(+i.price>0)) ? 'n
 function afEst(o, i){ const units = (o.items||[]).reduce((a,x)=>a+x.qty,0), rt = (o.currency||'KZT')==='KZT' ? 1 : (+o.rate_now||+o.rate||1);
   return Math.round(poLanded(i.price_cur!=null ? +i.price_cur : (+i.unit_cost||0)/(+o.rate||1), rt, o.delivery_pct??10, o.cargo, units)); }
 async function afHintLoad(){ if(!PO.cats){ const { data } = await sb.from('categories').select('id,name').eq('hidden',false).order('name'); PO.cats = data||[]; }
-  { const { data } = await sb.from('base_drafts').select('offer,brand,cat,material,color,cost').limit(5000); AF.base = {}; for(const x of data||[]) if(x.offer) (AF.base[x.offer] ||= []).push(x); }
+  { const { data } = await sb.from('base_drafts').select('offer,brand,cat,material,color,cost,barcode').limit(5000); AF.base = {}; for(const x of data||[]) if(x.offer) (AF.base[x.offer] ||= []).push(x); }
   const pids = [...new Set((AF.list||[]).flatMap(o=>(o.items||[]).map(i=>i.product_id)).filter(Boolean))];
   if(!pids.length){ AF.hint = { products:{}, stores:{} }; return; }
   const { data } = await sb.rpc('po_alloc_hint', { p_products:pids }); AF.hint = data || { products:{}, stores:{} }; }
@@ -4273,7 +4273,7 @@ document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='f
     if(miss.length) return toast('Не хватает: '+miss.join(', ')); if(/[\u4e00-\u9fff]/.test((dr.col||'')+(dr.mat||''))) return toast('Цвет и материал — по-русски');
     let name = (dr.n||'').trim(); if(!name || afBad(name)) name = 'Без названия';
     t.disabled = true;
-    const { data, error } = await sb.rpc('product_save', { p:{ name, price:+dr.p||0, brand:dr.b, category_id:dr.c?+dr.c:null, color:dr.col||null, material:dr.mat||null, photo_url:(pi&&pi.supplier_photo)||i.photo||null, purchase_url:(pi&&pi.purchase_url)||i.supplier_url||null, supplier:o.supplier||null } });
+    const { data, error } = await sb.rpc('product_save', { p:{ name, price:+dr.p||0, barcode:dr.bc||null, brand:dr.b, category_id:dr.c?+dr.c:null, color:dr.col||null, material:dr.mat||null, photo_url:(pi&&pi.supplier_photo)||i.photo||null, purchase_url:(pi&&pi.purchase_url)||i.supplier_url||null, supplier:o.supplier||null } });
     if(error){ t.disabled = false; return toast(errText(error)); }
     const l = await sb.rpc('po_link_item', { p_item:iid, p_product:data.id }); if(l.error){ t.disabled = false; return toast(errText(l.error)); }
     S.catalog.push([data.id, data.barcode, '', name, +dr.p||0, (pi&&pi.supplier_photo)||'', dr.c?+dr.c:null]);
