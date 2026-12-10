@@ -607,8 +607,8 @@ function renderNav(){
   const tabs = S.tabs || [], has = v => tabs.some(t => t[0]===v), title = v => (tabs.find(t=>t[0]===v)||[])[1];
   const cur = groupOf(S.view); (S.lastView ||= {})[cur[0]] = S.view;
   const rq = S.reqCount ? ` (${S.reqCount})` : '';
-  // внизу не больше 5 разделов: 4 первых + «Ещё» (остальные открываются листом)
-  const GA = GROUPS.filter(g => g[3].some(has)), main = GA.length > 5 ? GA.slice(0, 4) : GA, more = GA.length > 5 ? GA.slice(4) : [];
+  // внизу показываем все разделы
+  const GA = GROUPS.filter(g => g[3].some(has)), main = GA, more = [];   // все разделы сразу внизу, без «Ещё»
   const gbtn = g => `<button role="tab" data-group="${g[0]}" aria-selected="${g===cur}"><span class="ico">${g[1]}</span>${g[2]}${g[0]==='goods'?rq:''}</button>`;
   const mn = $('#mainnav'); if(mn) setHtml(mn, main.map(gbtn).join('')
     + (more.length ? `<button role="tab" data-more="1" aria-selected="${more.includes(cur)}"><span class="ico">☰</span>${more.includes(cur)?esc(cur[2]):'Ещё'}</button>` : '')
@@ -3861,7 +3861,7 @@ async function loadPo(){
   if(PO.mode==='ideas') await piLoad();
   if(PO.mode==='tracks') await trkLoad();
   if(PO.mode==='orders' && PO.osub!=='ord') await pbLoad();
-  if(PO.mode==='flow'){ await sb.rpc('po_mark_wipon_received').catch(()=>{}); await afLoad(); await Promise.all([afPoLoad(), afHintLoad()]); }   // уже принятое в Wipon убирается из приёмки
+  if(PO.mode==='flow'){ try{ await sb.rpc('po_mark_wipon_received'); }catch(e){} await afLoad(); await Promise.all([afPoLoad(), afHintLoad()]); }   // уже принятое в Wipon убирается из приёмки
   if(PO.mode==='match' && (PO.mscope||'prod')==='prod' && PO.mneed==='charms'){ const { data, error } = await sb.rpc('charm_buy_list', { p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.clist = (data&&data.rows)||[]; PO.cn = data&&data.n; }
   else if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ sb.rpc('charm_buy_list', { p_limit: 0 }).then(({data}) => { if(data){ PO.cn = data.n; } }); const { data, error } = await sb.rpc('match_by_product', { p_need: PO.mneed||'all', p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.plist = (data&&data.rows)||[]; PO.pn = (data&&data.n)||{}; }
   else if(PO.mode==='match'){ const site = PO.mscope==='site'; const { data, error } = site ? await sb.rpc('site_match_list', { p_limit: 60 }) : await sb.rpc('po_match_list', { p_scope: PO.mscope||'transit', p_limit: 60 }); if(error) toast(errText(error));
