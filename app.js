@@ -3976,7 +3976,7 @@ function renderPo(){
         <td class="mc-a">${p.purchase_url?`<a class="btn small" href="${esc(p.purchase_url)}" target="_blank" rel="noopener">Открыть у поставщика ↗</a>`:''}</td></tr>`;
     // тепловая таблица: слева продажи по магазинам, справа остатки; больше — зеленее, меньше — краснее
     if(PO.sview==null){ try{ PO.sview = localStorage.getItem('po_sview') || 'heat'; }catch(_){ PO.sview = 'heat'; } }
-    const heat = PO.sview!=='list', HST = (S.allStores||[]).filter(st => (!PO.scity || (PO.scity==='ast') === [4,5,7].includes(+st.id)) && (!PO.sbrand || st.brand===PO.sbrand));   // выбран бренд — магазины другого бренда не показываем
+    const heat = true, HST = (S.allStores||[]).filter(st => (!PO.scity || (PO.scity==='ast') === [4,5,7].includes(+st.id)) && (!PO.sbrand || st.brand===PO.sbrand));   // выбран бренд — магазины другого бренда не показываем
     const HLAB = { 1:'Курм', 2:'ТБ', 3:'Гаг', 4:'Респ', 5:'Дост', 6:'Мун Алм', 7:'Мун Аст' }, hlab = st => PO.sbrand==='moon' ? ([4,5,7].includes(+st.id)?'Аст':'Алм') : (HLAB[st.id] || street(st.address).split(' ')[0].slice(0,5));
     const hv = (p, k, id) => { const b = (p.by_store||{})[id]; return b ? (+b[k]||0) : null; };   // null — товара в этом магазине нет вообще
     const hmax = k => { const v = (L||[]).flatMap(p => HST.map(st => hv(p, k, st.id))).filter(x => x>0).sort((a,b)=>a-b); return Math.max(1, v.length ? v[Math.floor(v.length*0.9)] : 1); };
@@ -4000,7 +4000,7 @@ function renderPo(){
       ${selB('posper', PO.smode==='ly'?'ly':(PO.sper||30), [[30,'Продажи за 30 дн.'],[60,'Продажи за 60 дн.'],[90,'Продажи за 90 дн.'], ...((wuLyReady()||PO.smode==='ly')?[['ly','Год назад']]:[])])}${selB('posdays', PO.sdays||30, [[30,'Запас на 30 дн.'],[45,'Запас на 45 дн.'],[60,'Запас на 60 дн.'],[90,'Запас на 90 дн.']])}
     <input id="po-sq" type="search" placeholder="🔍 Название" value="${esc(PO.sq||'')}" style="width:170px;min-height:0;height:30px;font-size:13px" autocomplete="off">
       <select id="po-scat" style="width:auto;${cat?'outline:2px solid var(--accent,#e0a020)':''}"><option value="">Все категории</option>${cats.map(([c,n])=>`<option value="${esc(c||'')}" ${c===cat?'selected':''}>${esc(c||'без категории')} (${n})</option>`).join('')}</select>
-      <div class="seg"><button data-posview="heat" aria-pressed="${heat}" title="Продажи и остатки по каждому магазину, цветом: больше — зеленее, меньше — краснее">🌡 Таблица по магазинам</button><button data-posview="list" aria-pressed="${!heat}">Список</button></div></div>
+      </div>
     ${!A?'<div class="empty">Считаем…</div>':!L.length?'<div class="empty">Ничего не найдено</div>':groups.map(([c,ps])=>`<details class="card" style="margin-bottom:8px;padding:8px 12px" ${groups.length===1||(PO.sopen||{})[(bySup?'s:':'')+c]?'open':''} data-posgrp="${esc((bySup?'s:':'')+c)}"><summary style="cursor:pointer;font-weight:600">${gTitle(c, ps)} <span class="meta">· ${ps.length} поз. · дозаказать ${ps.reduce((a,p)=>a+poNd(p),0)} шт.</span></summary>
       ${bySup&&c?`<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap;margin-top:6px">${ps[0].sup_url?`<a class="btn small" href="${esc(ps[0].sup_url)}" target="_blank" rel="noopener">Магазин ↗</a>`:''}${poEdit()?`<button class="btn small primary" data-posupall="${esc(c)}">Сформировать заказ у этого поставщика (${ps.length} поз.)</button>`:''}</div>`:''}
       ${bySup&&!c?'<div class="meta" style="margin-top:6px">У этих товаров нет связи с заказами из Китая — поставщик не определён. Ссылка «у поставщика ↗» ведёт на товар.</div>':''}
