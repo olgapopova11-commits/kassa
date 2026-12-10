@@ -329,7 +329,9 @@ var LD_SVG=(function(){
 
 /* «Сильвер» v2 — живые анимации загрузки (ld-*.html на сайте, каждая в своём окошке, чтобы переменные не пересекались) */
 const LD_FRAMES = ['magic','polish','search','hourglass','fly','sleep','chest','progress','shop'];
-function ldHtml(){ const p = LD_FRAMES[Math.floor(Math.random()*LD_FRAMES.length)]; return '<span class="ld ld-fr" aria-hidden="true"><iframe src="ld-'+p+'.html" tabindex="-1" title="" scrolling="no"></iframe></span>' }
+// простая загрузка: три мерцающие звёздочки (вместо рисованных сценок)
+(()=>{ const st = document.createElement('style'); st.textContent = `.ld-stars{display:flex!important;gap:10px;justify-content:center;align-items:center;height:40px;margin:6px auto;width:auto!important;background:none!important}.ld-stars i{display:block;width:16px;height:16px;background:linear-gradient(135deg,#f6d77a,#c9a0ff);clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%);animation:ldtw 1.2s ease-in-out infinite;opacity:.25;transform:scale(.6)}.ld-stars i:nth-child(2){animation-delay:.2s;width:22px;height:22px}.ld-stars i:nth-child(3){animation-delay:.4s}@keyframes ldtw{50%{opacity:1;transform:scale(1) rotate(45deg)}}`; document.head.appendChild(st); })();
+function ldHtml(){ return '<span class="ld-stars" aria-hidden="true"><i></i><i></i><i></i></span>' }
 const LD_RE = /(Загруж|загруж|Считаем|Собираем|Ищем|Проверяю|Проверяем|Готовим|Обновляем)[^.!?]*…\s*$/;
 let ldQ = 0;
 function ldScan(){ ldQ = 0; if(document.body) ldDefs(); document.querySelectorAll('.empty:not([data-ld]), p.meta:not([data-ld])').forEach(el => {
@@ -4689,7 +4691,7 @@ function storesHtml(P, lite){
       const flags = x => (+x.returns_2d?` <span class="chip warn" title="Возвраты за 2 дня">↩ ${x.returns_2d}</span>`:'');
       const nm = x => `<b style="font-weight:600">${esc((g==='brand'?street(x.address):stShort(x)))}</b>${g==='brand'?` <span class="meta">${esc(city(x))}</span>`:''}${flags(x)}`;
       const tot = L => { const d = L.reduce((a,x)=>{ const [v,w] = dv(x); a[0]+=v; a[1]+=w; a[2]+=+x.mtd||0; a[3]+=+x.mtd_prev||0; const c = cashV(x); if(c!=null) a[4]+=c; return a; }, [0,0,0,0,0]); return d; };
-      const groups = g==='all' ? [['', St]] : [...St.reduce((m,x)=>{ const k = g==='city' ? city(x) : (BRAND[x.brand]||x.brand); (m.get(k) || m.set(k, []).get(k)).push(x); return m; }, new Map())];
+      const groups = g==='all' ? [['', St]] : [...[...St].sort((a,b)=>a.id-b.id).reduce((m,x)=>{ const k = g==='city' ? city(x) : (BRAND[x.brand]||x.brand); (m.get(k) || m.set(k, []).get(k)).push(x); return m; }, new Map())];
       const seg = `<div class="seg" role="group" aria-label="Группировка" style="margin:0 0 8px">${[['city','По городам'],['brand','По брендам']].map(([k,t])=>`<button data-pgrp="${k}" aria-pressed="${g===k}">${t}</button>`).join('')}</div>`;
       const T0 = tot(St);
       const cashFold = (lite || true) ? '' : (()=>{   // наличные с главной убраны: остатки из тетрадей в Silver не поступают
@@ -4707,16 +4709,16 @@ function storesHtml(P, lite){
         const hl = [lead && lead.v>0 ? ['🏆', 'Лидер', sn(lead.x), fmt(lead.v)] : null,
           up && up.p>0 ? ['🚀', 'Лучший рост', sn(up.x), '+'+up.p+'%'] : null,
           dn && dn.p<0 && dn!==up ? ['🐢', 'Отстаёт', sn(dn.x), dn.p+'%'] : null].filter(Boolean);
-        const hlH = hl.length ? `<div class="sr-hl">${hl.map(([e,t,n,v]) => `<span class="sr-hlc" title="${t}">${e} <b>${esc(n)}</b> <span class="num">${v}</span></span>`).join('')}</div>` : '';
+        const hlH = false ? `<div class="sr-hl">${hl.map(([e,t,n,v]) => `<span class="sr-hlc" title="${t}">${e} <b>${esc(n)}</b> <span class="num">${v}</span></span>`).join('')}</div>` : '';
         // одна полоса — вся сеть: какой магазин сколько принёс
-        const segs = groups.flatMap(([k,L]) => [...L].sort((a,b) => dv(b)[0]-dv(a)[0]).map((x,j) => ({ x, k, j, v:dv(x)[0] }))).filter(s => s.v>0);
+        const segs = groups.flatMap(([k,L]) => [...L].sort((a,b) => a.id-b.id).map((x,j) => ({ x, k, j, v:dv(x)[0] }))).filter(s => s.v>0);
         const share = all>0 ? `<div class="sr-share" role="img" aria-label="Доли магазинов в выручке">${segs.map(s => { const w = s.v/all*100;
           return `<i class="st-c${gi.get(s.k)%4}" style="width:${w}%;opacity:${Math.max(.45, 1-s.j*.18)}" title="${esc(sn(s.x))}: ${fmt(s.v)} · ${Math.round(w)}% сети">${w>=11&&!isPhone()?`<span>${esc(sn(s.x))} ${Math.round(w)}%</span>`:w>=5?`<span>${Math.round(w)}%</span>`:''}</i>`; }).join('')}</div>` : '';
-        const medal = i => ['🥇','🥈','🥉'][i] || `<span class="sr-no">${i+1}</span>`;
+        const medal = i => '';  // магазины всегда в одном порядке, без мест и медалей
         const row = r => `<div class="sr" title="${r.c?`чеков ${r.c.toLocaleString('ru-RU')} · средний ${fmt(Math.round(r.v/r.c))} · `:''}неделю назад ${fmt(r.w)}"><span class="sr-rk">${medal(rank.get(r.x.id))}</span><span class="sr-n">${nm(r.x)}</span>
           <span class="sr-bar"><i style="width:${r.v/mx*100}%"></i>${r.w>0?`<u style="left:${Math.min(100, r.w/mx*100)}%"></u>`:''}</span>
           <b class="num sr-v">${fmt(r.v)}</b><span class="sr-p">${chip(r.p)}</span><span class="num sr-m meta">${mln(r.x.mtd)} ${chip(pct(+r.x.mtd, +r.x.mtd_prev))}</span></div>`;
-        const card = ([k,L], i) => { const d = tot(L), Rs = L.map(x => R.find(r => r.x===x)).sort((a,b) => b.v-a.v);
+        const card = ([k,L], i) => { const d = tot(L), Rs = L.map(x => R.find(r => r.x===x)).sort((a,b) => a.x.id-b.x.id);
           return `<div class="st-card sr-card st-c${i%4}"><div class="sr sr-gh"><span class="sr-rk"></span><span class="sr-n"><b>${esc(k)}</b> <span class="meta">${all>0?Math.round(d[0]/all*100)+'% сети':''}</span></span><span class="sr-bar sr-nob"></span><b class="num sr-v">${fmt(d[0])}</b><span class="sr-p">${chip(pct(d[0],d[1]))}</span><span class="num sr-m meta"><b>${mln(d[2])}</b> ${chip(pct(d[2],d[3]))}</span></div>${Rs.map(row).join('')}</div>`; };
         return seg + hlH + share + `<div class="meta sr-leg"><span class="sr-k1"></span> ${colT.toLowerCase()} · <span class="sr-k2"></span> неделю назад${pm?' (для периода — такой же период до него)':''} ${isPhone()?'':' · справа — месяц'}</div>`
           + `<div class="st-cards">${groups.map(card).join('')}<div class="st-card st-tot sr-card"><div class="sr sr-gh"><span class="sr-rk"></span><span class="sr-n"><b>Вся сеть</b></span><span class="sr-bar sr-nob"></span><b class="num sr-v">${fmt(T0[0])}</b><span class="sr-p">${chip(pct(T0[0],T0[1]))}</span><span class="num sr-m meta"><b>${mln(T0[2])}</b> ${chip(pct(T0[2],T0[3]))}</span></div></div></div>` + cashFold;
