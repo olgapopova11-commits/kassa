@@ -4210,7 +4210,7 @@ function afHtml(){
     return `<tr data-afrow="${i.item_id}" style="${bg?'background:'+bg:''}">
       <td style="${stk}padding:4px;box-shadow:inset 4px 0 0 ${bc}">${img}</td>
       <td style="${stk}left:72px;width:250px;min-width:250px;max-width:250px">${i.product_id ? `<input data-afname="${i.product_id}" value="${esc(e.n ?? (afBad(i.name)?'':(i.name||'')))}" placeholder="Название по-русски" style="width:100%">
-        <div class="af-sub num">${esc(i.barcode||'')} · <span class="chip ok" style="font-size:10px;padding:0 5px">связан</span></div>` : unl(o, i)}</td>
+        <div class="af-sub num" style="display:flex;gap:4px;align-items:center"><input data-afp="${i.product_id}|bc" value="${esc(i.barcode||'')}" title="Штрихкод: вставьте из Wipon или нажмите «↻ новый»" style="height:22px;width:120px;font-size:11px;padding:0 5px;border-radius:5px"><button class="af-lk" data-afbcnew="${i.product_id}" title="Присвоить новый штрихкод">↻ новый</button><span class="chip ok" style="font-size:10px;padding:0 5px">связан</span></div>` : unl(o, i)}</td>
       ${afAttr(o, i)}
       <td class="num" style="text-align:center"><b>${i.qty}</b></td>
       ${ST.map((st,k)=>{ const v = i.product_id ? bal(i.product_id, st.id) : null; return `<td style="${k===0?BL:''}"><div class="af-al"><input data-afal="${o.id}|${i.item_id}|${st.id}" class="${+A[st.id]>0?'on':''}" type="number" min="0" inputmode="numeric" value="${+A[st.id]||''}" placeholder="–">${v?`<span class="af-has num" title="Уже лежит в этом магазине">есть ${v}</span>`:''}</div></td>`; }).join('')}
@@ -4254,8 +4254,11 @@ function afHtml(){
       <tbody>${V.slice(0, lim).map(row).join('')}</tbody></table></div>
     ${V.length>lim?`<button class="btn small" id="af-more" style="margin-top:6px">Показать ещё (${V.length-lim})</button>`:''}
     ${!V.length?'<p class="meta">Ничего не найдено</p>':''}
-    <details class="card" style="margin-top:10px;padding:8px 12px"><summary style="cursor:pointer"><b>Провести приход по заказам</b> <span class="meta">(временно — пока не включена приёмка «одна на магазин»)</span></summary><b>Принять на склад</b> <span class="meta">— по заказам, когда все товары заказа связаны и с названием и ценой. Товар уйдёт в магазины так, как указано в колонках «Куда положить».</span>
-      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px">${ready.length>1?`<button class="btn small primary" data-afrcvall="1">✓ Принять все готовые (${ready.length})</button>`:''}${rcv}</div></details>`;
+    ${(() => { const SS = {}; ready.forEach(o => (o.items||[]).forEach(i => Object.entries(afAlloc(o,i)).forEach(([sid,v]) => { SS[sid] = (SS[sid]||0) + (+v||0); }))); const tot = Object.values(SS).reduce((a,v)=>a+v,0);
+      return `<div class="card" style="margin-top:10px;padding:10px 12px"><b>Отправить в магазины</b> <span class="meta">— готовые товары из ${ready.length} заказ(ов) уйдут <b>одной приёмкой в каждый магазин</b>, по колонкам «Куда положить»</span>
+      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-top:6px">${ST.filter(st=>SS[st.id]).map(st=>`<span class="chip">${esc(stShort(st))}: <b>${SS[st.id]}</b> шт.</span>`).join('') || '<span class="meta">Пока нечего отправлять</span>'}</div>
+      <div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:8px;margin-top:8px"><button class="btn primary" id="af-send" ${ready.length?'':'disabled'}>📦 Отправить в магазины${tot?` (${tot} шт.)`:''}</button>${L.length>ready.length?`<span class="meta">Ещё не готовы ${L.length-ready.length} заказ(ов): в них есть товары без связки, названия или цены.</span>`:''}</div>
+      <p class="meta" style="margin:6px 0 0">⚠️ Товар, который уже приняли в магазин через Wipon, второй раз не отправляйте — остаток задвоится.</p></div>`; })()}`;
 }
 async function afReceive(id){
   const o = (AF.list||[]).find(x=>x.id===id); if(!o) return 'заказ не найден';
@@ -4299,6 +4302,19 @@ document.addEventListener('input', e => { if(S.view!=='po' || PO.mode!=='flow') 
 document.addEventListener('change', e => { if(S.view!=='po' || PO.mode!=='flow') return; const m = { 'af-fb':'fb', 'af-fc':'fc', 'af-fcol':'fcol', 'af-fm':'fm' }[e.target.id]; if(!m) return; AF[m] = e.target.value; AF.lim = 100; render(); });
 document.addEventListener('input', e => { if(S.view==='po' && PO.mode==='flow') afTint(e.target); });
 document.addEventListener('change', e => { if(S.view==='po' && PO.mode==='flow') afTint(e.target); });
+document.addEventListener('click', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const t = e.target.closest && e.target.closest('#af-send,[data-afbcnew]'); if(!t) return;
+  if(t.dataset.afbcnew){ if(t.dataset.sure!=='1'){ t.dataset.sure = '1'; t.textContent = 'точно новый?'; return; }
+    const { error } = await sb.rpc('product_quick_set', { p_id:t.dataset.afbcnew, p_name:null, p_price:null, p_brand:null, p_category:null, p_color:null, p_material:null, p_barcode:'' });
+    if(error) return toast(errText(error)); toast('Присвоен новый штрихкод'); await afLoad(); return render(); }
+  const ready = (AF.list||[]).filter(o => (o.items||[]).every(i => afSt(i)==='ok')); if(!ready.length) return;
+  if(t.dataset.sure!=='1'){ t.dataset.sure = '1'; t.textContent = `Точно отправить ${ready.length} заказ(ов) в магазины? Нажмите ещё раз`; return; }
+  t.disabled = true; t.textContent = 'Отправляю…';
+  const orders = ready.map(o => ({ id:o.id, rate:(o.currency||'KZT')==='KZT' ? 1 : (+o.rate_now||+o.rate), items:(o.items||[]).map(i => ({ item_id:i.item_id, alloc:Object.entries(afAlloc(o,i)).filter(([,v])=>+v>0).map(([s,v])=>({ store:+s, qty:+v })) })) }));
+  const { data, error } = await sb.rpc('po_receive_batch', { p_orders:orders });
+  if(error){ t.disabled = false; t.dataset.sure = ''; t.textContent = '📦 Отправить в магазины'; return toast(errText(error)); }
+  const nm = id => { const st = (S.stores||[]).find(x=>+x.id===+id); return st ? stShort(st) : id; };
+  toast('Отправлено: ' + (data||[]).map(x => nm(x.store)+' '+(+x.units)+' шт.').join(', '));
+  AF.al = {}; await afLoad(); await afHintLoad(); render(); });
 document.addEventListener('click', e => { if(S.view==='po' && PO.mode==='flow' && e.target.id==='af-freset'){ AF.fb = AF.fc = AF.fcol = AF.fm = ''; render(); } });
 document.addEventListener('change', async e => { if(S.view!=='po' || PO.mode!=='flow') return; const d = e.target.dataset || {}, el = e.target;
   const mark = (ok, msg) => { el.style.outline = ok ? '2px solid var(--ok,#2a8)' : '2px solid var(--bad,#d44)'; setTimeout(()=>{ el.style.outline=''; }, 1500); if(!ok) toast(msg); };
@@ -4306,7 +4322,9 @@ document.addEventListener('change', async e => { if(S.view!=='po' || PO.mode!=='
   if(d.afname || d.afp){ const [pid, f] = d.afname ? [d.afname, 'n'] : d.afp.split('|'), v = el.value.trim();
     if(f==='n' && (!v || afBad(v))) return mark(false, 'Напишите название по-русски');
     if((f==='col' || f==='mat') && /[\u4e00-\u9fff]/.test(v)) return mark(false, 'По-русски, пожалуйста');
-    const P = { p_id:pid, p_name:null, p_price:null, p_brand:null, p_category:null, p_color:null, p_material:null };
+    const P = { p_id:pid, p_name:null, p_price:null, p_brand:null, p_category:null, p_color:null, p_material:null, p_barcode:null };
+    if(f==='bc'){ if(!v) return mark(false, 'Пусто — нажмите «↻ новый», чтобы присвоить новый штрихкод'); P.p_barcode = v; const { error } = await sb.rpc('product_quick_set', P); if(error) return mark(false, errText(error));
+      for(const o of AF.list||[]) for(const i of o.items||[]) if(i.product_id===pid) i.barcode = v.replace(/\s/g,''); return mark(true); }
     if(f==='n') P.p_name = v; if(f==='p') P.p_price = +v||null; if(f==='b') P.p_brand = v||null; if(f==='c') P.p_category = v?+v:null; if(f==='col') P.p_color = v; if(f==='mat') P.p_material = v;
     const { error } = await sb.rpc('product_quick_set', P);
     if(error) return mark(false, errText(error));
