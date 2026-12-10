@@ -4219,7 +4219,7 @@ function afHtml(){
   const ready = L.filter(o => (o.items||[]).every(i => afSt(i)==='ok'));
   const rcv = L.map(o => { const it = o.items||[], b = it.filter(i=>afSt(i)==='link').length, n = it.filter(i=>afSt(i)==='name').length, u = it.reduce((a,i)=>a+i.qty,0);
     return !b && !n ? `<button class="btn small primary" data-afrcv="${o.id}">✓ Принять №${esc(o.number)} · ${u} шт.</button>` : `<span class="chip ${b?'zero':'warn'}" title="${b?'не связано с базой: '+b:''}${b&&n?'; ':''}${n?'без названия или цены: '+n:''}">№${esc(o.number)} · ${b?'не связано '+b:''}${b&&n?', ':''}${n?'нет назв./цены '+n:''}</span>`; }).join(' ');
-  const lab = R.filter(r=>afSt(r.i)==='ok').map(r=>r.i);
+  const lab = V.filter(r=>afSt(r.i)==='ok').map(r=>r.i);   // этикетки — только по строкам, которые сейчас видны (фильтры, поиск)
   const chip = (k, t) => `<button data-aff="${k}" aria-pressed="${f===k}">${t} <b>${cnt[k]}</b></button>`;
   return `<div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;margin-bottom:6px">
       <div class="seg">${chip('all','Все')}${chip('link','Не связаны')}${chip('name','Нет назв./цены')}${chip('ok','Готовы')}</div>
@@ -4230,7 +4230,7 @@ function afHtml(){
       ${fsel('af-fm', FM, uniq('mat').map(x=>[x,x]), 'Материал: все')}
       ${FB||FC||FCO||FM?`<button class="af-lk" id="af-freset">✕ сбросить фильтры</button>`:''}
       <button class="btn small" id="af-hint" title="Разложить заново по бренду, остаткам и продажам">✨ Разложить</button>
-      ${lab.length?`<button class="btn small" data-labels='${esc(JSON.stringify(lab.map(i=>({n:i.name,b:i.barcode,p:+i.price,q:i.qty}))))}'>🏷 Этикетки (${lab.reduce((a,i)=>a+i.qty,0)})</button>`:''}<span class="af-lk" style="cursor:help" title="Всё сохраняется само, когда уходите из клетки. Не связанный товар: «Найти» в базе или заполните строку и нажмите «Создать карточку». Себестоимость пусто — посчитаем по цене поставщика, курсу и доставке. Справа — сколько в какой магазин положить, «есть N» — уже лежит в магазине. Раскладка предложена по бренду и продажам.">ⓘ</span></div>
+      ${lab.length?`<button class="btn small" data-labels='${esc(JSON.stringify(lab.map(i=>({n:i.name,b:i.barcode,p:+i.price,q:1}))))}' title="По одной этикетке на каждый товар из видимых строк — образец или для полки">🏷 По 1 шт. (${lab.length})</button>${lab.reduce((a,i)=>a+i.qty,0)<=400?`<button class="btn small" data-labels='${esc(JSON.stringify(lab.map(i=>({n:i.name,b:i.barcode,p:+i.price,q:i.qty}))))}' title="Столько этикеток, сколько пришло штук">🏷 На все штуки (${lab.reduce((a,i)=>a+i.qty,0)})</button>`:`<span class="meta" title="Сузьте фильтром или поиском: например, один заказ (№…) или одна категория">на все штуки — сузьте список до 400 шт.</span>`}`:''}<span class="af-lk" style="cursor:help" title="Всё сохраняется само, когда уходите из клетки. Не связанный товар: «Найти» в базе или заполните строку и нажмите «Создать карточку». Себестоимость пусто — посчитаем по цене поставщика, курсу и доставке. Справа — сколько в какой магазин положить, «есть N» — уже лежит в магазине. Раскладка предложена по бренду и продажам.">ⓘ</span></div>
     <datalist id="po-colors">${COLORS_RU.map(c=>`<option value="${c}">`).join('')}</datalist><datalist id="af-mats">${AF_MATS.map(c=>`<option value="${c}">`).join('')}</datalist>
     
     <style>.af-tbl td{padding:3px 5px;vertical-align:middle;border-bottom:1px solid var(--line,rgba(127,127,127,.2))}
