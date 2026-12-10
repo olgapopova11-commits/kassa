@@ -3849,7 +3849,7 @@ async function loadPo(){
   if(PO.mode==='ideas') await piLoad();
   if(PO.mode==='tracks') await trkLoad();
   if(PO.mode==='orders' && PO.osub!=='ord') await pbLoad();
-  if(PO.mode==='flow'){ await afLoad(); await Promise.all([afPoLoad(), afHintLoad()]); }
+  if(PO.mode==='flow'){ await sb.rpc('po_mark_wipon_received').catch(()=>{}); await afLoad(); await Promise.all([afPoLoad(), afHintLoad()]); }   // уже принятое в Wipon убирается из приёмки
   if(PO.mode==='match' && (PO.mscope||'prod')==='prod' && PO.mneed==='charms'){ const { data, error } = await sb.rpc('charm_buy_list', { p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.clist = (data&&data.rows)||[]; PO.cn = data&&data.n; }
   else if(PO.mode==='match' && (PO.mscope||'prod')==='prod'){ sb.rpc('charm_buy_list', { p_limit: 0 }).then(({data}) => { if(data){ PO.cn = data.n; } }); const { data, error } = await sb.rpc('match_by_product', { p_need: PO.mneed||'all', p_limit: 60, p_q: (PO.mq||'').trim()||null }); if(error) toast(errText(error)); PO.plist = (data&&data.rows)||[]; PO.pn = (data&&data.n)||{}; }
   else if(PO.mode==='match'){ const site = PO.mscope==='site'; const { data, error } = site ? await sb.rpc('site_match_list', { p_limit: 60 }) : await sb.rpc('po_match_list', { p_scope: PO.mscope||'transit', p_limit: 60 }); if(error) toast(errText(error));
