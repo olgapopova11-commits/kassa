@@ -47,13 +47,21 @@ function selStores(){
 }
 function storeFilterHtml(){
   if(!multiStore()) return `<div class="meta">${esc(storeName(S.store))}</div>`;
-  const sel = selStores(), all = sel.length === S.stores.length;
-  const groups = [['all','Все'],['moon','Все MOON'],['sunshine','Все Sunshine'],['Алматы','Алматы'],['Астана','Астана']];
-  return `<div class="filters" style="align-items:center">
-    ${groups.map(([k,t])=>`<button class="btn small" data-sgroup="${k}">${t}</button>`).join('')}
-    ${S.stores.map(st=>`<label class="chip ${sel.includes(st.id)?'ok':''}" style="cursor:pointer;padding:3px 8px" title="${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}"><input type="checkbox" data-sone="${st.id}" ${sel.includes(st.id)?'checked':''} style="margin-right:4px">${esc(stShort(st))}</label>`).join('')}
+  const sel = selStores(), key = a => [...a].sort((x,y)=>x-y).join(','), cur = key(sel);
+  const groups = [['all','Все магазины'],['moon','Все MOON'],['sunshine','Все Sunshine'],['Алматы','Алматы'],['Астана','Астана']];
+  const gIds = g => S.stores.filter(st => g==='all' || st.brand===g || st.city===g).map(st=>st.id);
+  let v = ''; for(const [g] of groups) if(!v && key(gIds(g))===cur) v = 'g:'+g; if(!v && sel.length===1) v = 's:'+sel[0];
+  const opt = (val, t) => `<option value="${esc(val)}" ${v===val?'selected':''}>${esc(t)}</option>`;
+  return `<div class="filters" style="align-items:center;gap:6px"><select id="sg-sel" style="width:auto;height:30px;min-height:0;padding:2px 8px;font-size:13px" aria-label="Магазины">
+    ${v?'':`<option value="" selected>${esc(sel.map(id=>stShort(S.stores.find(x=>x.id===id)||{})).join(', '))}</option>`}
+    ${groups.map(([g,t])=>opt('g:'+g,t)).join('')}<optgroup label="Один магазин">${S.stores.map(st=>opt('s:'+st.id, stShort(st))).join('')}</optgroup><option value="m">Выбрать несколько…</option></select>
+    ${S.sgMulti?S.stores.map(st=>`<label class="chip ${sel.includes(st.id)?'ok':''}" style="cursor:pointer;padding:3px 8px" title="${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}"><input type="checkbox" data-sone="${st.id}" ${sel.includes(st.id)?'checked':''} style="margin-right:4px">${esc(stShort(st))}</label>`).join(''):''}
 </div>`;
 }
+document.addEventListener('change', e => { const t = e.target; if(!t || !t.id) return;
+  const fire = (k, v) => { const b = document.createElement('button'); b.dataset[k] = v; b.hidden = true; document.body.append(b); b.click(); b.remove(); };
+  if(t.id==='sg-sel'){ const v = t.value; if(v==='m'){ S.sgMulti = true; render(); return; } S.sgMulti = false; if(v.startsWith('g:')) fire('sgroup', v.slice(2)); else if(v.startsWith('s:')){ S.sel = [+v.slice(2)]; onSelChange(); } }
+  else if(t.id==='an-per') fire('period', t.value); });
 async function onSelChange(){
   ls.set('kassa_sel', S.sel);
   // выбран один магазин — он же становится «текущим» для экранов одного магазина (дела продавца, фотосессия, табель)
@@ -1440,7 +1448,7 @@ function periodRange(){
   const from = new Date(d0); from.setDate(from.getDate()-days); return [from, now];
 }
 async function loadSupAn(){ PO.sups = null; render(); const [a, b] = await Promise.all([sb.rpc('suppliers_list'), sb.rpc('supplier_profit')]); if(a.error) toast(errText(a.error)); PO.sups = a.data||[]; PO.sprof = b.error ? {} : (b.data||{}); }
-function renderSupAn(){ $('#main').innerHTML = `<h2>Аналитика</h2>${anModeHtml()}${supHtml()}`; }
+function renderSupAn(){ $('#main').innerHTML = `${anModeHtml()}${supHtml()}`; }
 async function loadAnalytics(){ return S.anMode==='sup' ? loadSupAn() : S.anMode==='stock' ? loadStockAn() : S.anMode==='inv' ? loadInvAn() : loadSalesAn(); }
 async function loadSalesAn(){
   const [from, to] = periodRange(), ids = selStores();
@@ -1577,8 +1585,8 @@ function renderSalesAn(){
   const A = S.an;
   const periods = [['today','Сегодня'],['7','7 дней'],['30','30 дней'],['90','3 месяца'],['365','Год'],['custom','Свой период']];
   const days = A ? Object.entries(A.byDay).sort() : [];
-  $('#main').innerHTML = `<h2>Аналитика</h2>${anModeHtml()}
-    <div class="filters">${periods.map(([k,t])=>`<button class="btn small ${S.period===k?'primary':''}" data-period="${k}">${t}</button>`).join('')}
+  $('#main').innerHTML = `${anModeHtml()}
+    <div class="filters"><select id="an-per" style="width:auto;height:30px;min-height:0;padding:2px 8px;font-size:13px" aria-label="Период">${periods.map(([k,t])=>`<option value="${k}" ${S.period===k?'selected':''}>${t}</option>`).join('')}</select>
       ${S.period==='custom'?`<input type="date" id="an-from" value="${S.from}"><input type="date" id="an-to" value="${S.to}"><button class="btn small" id="an-go">Показать</button>`:''}</div>
     ${!A?'<div class="empty">Загружаем…</div>':`
     ${S.anPrevRange?`<div class="meta" style="font-size:12px;margin:-4px 0 8px">Сравнение с периодом ${S.anPrevRange.map(d=>d.toLocaleString('ru-RU',S.period==='today'?{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',year:'numeric'})).join(' — ')}</div>`:''}
@@ -1773,7 +1781,7 @@ function turnoverHtml(){
 function renderStockAn(){
   const A = S.sa, ids = selStores(), T = (A && A.total) || {}, units = +T.units || 0;
   const filt = Object.entries(S.saFilter);
-  $('#main').innerHTML = `<h2>Аналитика</h2>${anModeHtml()}
+  $('#main').innerHTML = `${anModeHtml()}
     <div class="filters"><span class="label" style="align-self:center">Разрез</span>${SA_GROUPS.map(([k,t])=>`<button class="btn small ${S.saGroup===k?'primary':''}" data-sagroup="${k}">${t}</button>`).join('')}</div>
     ${filt.length?`<div class="filters"><span class="label" style="align-self:center">Фильтр</span>${filt.map(([k,v])=>`<span class="chip ok">${SA_FILTERABLE[k]}: ${esc(v)} <button class="btn small" style="padding:0 6px;border:0" data-saunf="${k}" aria-label="Убрать фильтр">✕</button></span>`).join('')}</div>`:''}
     ${!A?'<div class="empty">Считаем остатки…</div>':`
@@ -1899,7 +1907,7 @@ function invSupHtml(){
 }
 function renderInvAn(){
   const D = INV.data;
-  $('#main').innerHTML = `<h2>Аналитика</h2>${anModeHtml()}
+  $('#main').innerHTML = `${anModeHtml()}
     ${!D ? `<div class="empty">Считаем запасы…</div>`  /* лоадер ldHtml() добавит ldScan */ : D.err ? `<div class="empty">Не удалось загрузить: ${esc(D.err)}</div>` : `
     ${invTilesHtml(D.tiles||{})}${invMatrixHtml(D.matrix)}${invLostHtml(D.lost)}${invMarkHtml(D.markdown, D.rules)}
     ${invBatchHtml(D.batches)}${invOtbHtml(D.otb)}${invGmroiHtml(D.gmroi_cat, D.gmroi_sup)}`}`;
