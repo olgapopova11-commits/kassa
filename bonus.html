@@ -39,6 +39,9 @@ input:focus,select:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(242,1
 .chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#2a2d34;color:#d6d8dc}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);padding:12px 18px;border-radius:12px;max-width:90vw;z-index:9}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}
+.modal{width:100%;max-width:720px;display:flex;flex-direction:column;gap:12px}
+.bigbtn{width:100%;min-height:64px;font-size:20px}
 .tabs button{min-height:40px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:6px 14px;font-weight:700;cursor:pointer}
 .tabs button[aria-pressed="true"]{background:var(--acc);color:var(--acc-ink);border-color:transparent}
 .sum{display:flex;justify-content:space-between;gap:8px;padding:4px 0}
@@ -61,7 +64,7 @@ function toast(m){ const t = document.createElement('div'); t.className = 'toast
 const errText = e => (e && (e.message || e.error_description || e.error)) || String(e||'Ошибка');
 const fmtPhone = p => { const d = String(p||'').replace(/\D/g,''); return d.length===11 ? `+7 ${d.slice(1,4)} ${d.slice(4,7)} ${d.slice(7,9)} ${d.slice(9)}` : p; };
 
-const S = { me:null, store:+localStorage.getItem('bonus_store')||null, tab:'sale', q:'', found:null, client:null, ops:null, day:null };
+const S = { me:null, store:+localStorage.getItem('bonus_store')||null, tab:'home', q:'', found:null, client:null, ops:null, day:null };
 
 async function boot(){
   const { data:{ session } } = await sb.auth.getSession();
@@ -71,7 +74,7 @@ async function boot(){
   S.me = data;
   if(!S.me.stores.length) return login('К этому входу не привязан магазин Sunshine');
   if(!S.me.stores.some(s => s.id===S.store)) S.store = S.me.stores[0].id;
-  render();
+  if(S.tab==='home') loadOps(); else render();
 }
 // ПИН из 4 цифр превращаем в пароль для входа (Supabase требует не короче 6 символов)
 const PINX = p => /^\d{4}$/.test(p) ? p + '-sunshine-bonus' : p;
@@ -93,25 +96,26 @@ function head(){
   return `<div class="top"><div class="logo">Бонусы <span>Sunshine</span></div>
     ${st.length>1?`<select id="store" style="width:auto;min-height:40px;padding:6px 10px" aria-label="Магазин">${st.map(s=>`<option value="${s.id}" ${s.id===S.store?'selected':''}>${esc(SHORT[s.id]||s.name)}</option>`).join('')}</select>`:`<span class="chip">${esc(SHORT[S.store]||'')}</span>`}
     <button class="btn sm" id="out">Выйти</button></div>
-  <div class="tabs">${[['sale','Принять оплату'],['ops','Операции за день'],...(S.me.role==='owner'?[['acc','Входы']]:[])].map(([k,t])=>`<button data-tab="${k}" aria-pressed="${S.tab===k}">${t}</button>`).join('')}</div>`;
+  <div class="tabs">${[['home','Касса'],['clients','Клиенты'],...(S.me.role==='owner'||S.me.manager?[['acc','Входы']]:[])].map(([k,t])=>`<button data-tab="${k}" aria-pressed="${S.tab===k}">${t}</button>`).join('')}</div>`;
 }
 
 function render(){
   let body = '';
-  if(S.tab==='sale') body = saleHtml(); else if(S.tab==='acc') body = accHtml(); else body = opsHtml();
+  if(S.tab==='acc') body = accHtml(); else if(S.tab==='clients') body = saleHtml(true); else body = `<button class="btn pri bigbtn" id="newpay">＋ Принять оплату</button>` + opsHtml();
+  if(S.modal) body += `<div class="ov" id="ov"><div class="modal"><div class="row"><div class="logo" style="font-size:18px">Принять оплату</div><button class="btn sm" id="ovx">✕ Закрыть</button></div>${saleHtml(false)}</div></div>`;
   $('#app').innerHTML = head() + body;
   bind();
 }
 
-function saleHtml(){
+function saleHtml(view){
   const c = S.client;
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
-    <div class="lbl">Клиент</div>
+    <div class="lbl">${view?'Найти клиента: телефон или имя':'Клиент'}</div>
     <div class="row" style="flex-wrap:nowrap"><input id="q" inputmode="tel" placeholder="Телефон клиента: 8 777 123 45 67" value="${esc(S.q)}" autocomplete="off"><button class="btn" id="find">Найти</button></div>
     ${S.found && !c ? (S.found.length ? `<div class="list">${S.found.map(x=>`<button class="item" data-pick="${x.id}"><b>${esc(x.name||'Без имени')}<br><span class="meta">${esc(fmtPhone(x.phone))}</span></b><span class="acc">${money(x.available)}</span></button>`).join('')}</div>`
-      : `<div class="meta">Клиент не найден — он появится после первой покупки. Укажите имя ниже.</div>`) : ''}
+      : `<div class="meta">${view?'Клиент не найден':'Клиент не найден — он появится после первой покупки. Укажите имя ниже.'}</div>`) : ''}
   </div>
-  ${c ? clientHtml(c) : (S.found && !S.found.length ? newClientHtml() : '')}`;
+  ${c ? clientHtml(c, view) : (S.found && !S.found.length && !view ? newClientHtml() : '')}`;
 }
 function newClientHtml(){
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lbl">Новый клиент</div>
@@ -119,13 +123,13 @@ function newClientHtml(){
     <div class="meta">Первая покупка — кэшбэк ${S.me.rules.first_pct}%</div>
     ${payHtml({ available:0, purchases:0 })}</div>`;
 }
-function clientHtml(c){
+function clientHtml(c, view){
   return `<div class="card" style="display:flex;flex-direction:column;gap:12px">
     <div class="row"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:18px">${esc(c.name||'Без имени')}</div><div class="meta">${esc(fmtPhone(c.phone))}${c.birthday?' · ДР '+d8(c.birthday):''} · покупок ${c.purchases}</div></div><button class="btn sm" id="other">← Назад</button></div>
     <div class="grid2"><div><div class="lbl">Можно списать</div><div class="big acc">${money(c.available)}</div></div>
       <div><div class="lbl">Ожидают начисления</div><div class="big" style="font-size:24px">${money(c.pending)}</div>${c.pending_at?`<div class="meta">станут доступны ${d8(c.pending_at)}</div>`:''}</div></div>
     ${c.burn && c.burn.amount ? `<div class="meta bad">${money(c.burn.amount)} сгорит ${d8(c.burn.at)}</div>` : ''}
-    ${payHtml(c)}
+    ${view ? '' : payHtml(c)}
   </div>
   <div class="card"><div class="lbl">История</div>${(c.history||[]).length ? `<table class="hist"><tbody>${c.history.map(h=> h.src==='bonus'
       ? `<tr><td class="meta">${dt(h.at)}</td><td colspan="2">${esc(h.reason||h.kind)}</td><td class="${+h.amount>0?'ok':'bad'}" style="text-align:right">${+h.amount>0?'+':''}${num(h.amount)}</td></tr>`
@@ -154,8 +158,8 @@ function accHtml(){
   const L = S.accs;
   const has = l => (L||[]).find(a => a.login===l && a.active);
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lbl">Входы для магазинов и менеджера</div>
-    <div class="meta">ПИН-код из 4 цифр вы задаёте сами и передаёте девочкам. Чтобы сменить ПИН, впишите новый и нажмите «Сохранить». Вход по ссылке sunshinesilver.kz/bonus.html</div>
-    ${!L?'<div class="meta">Загрузка…</div>':ACC_DEF.map(([l,n,st])=>`<div class="row" style="background:var(--card2);border-radius:12px;padding:10px"><div style="flex:1;min-width:160px"><b>${esc(n)}</b><div class="meta">логин <b style="color:var(--ink)">${l}</b> · ${has(l)?'<span class="ok">создан</span>':'ещё нет'}</div></div>
+    <div class="meta">ПИН-код из 4 цифр задаёт владелец или менеджер и передаёт девочкам. Чтобы сменить ПИН, впишите новый и нажмите «Сохранить». Вход по ссылке sunshinesilver.kz/bonus.html</div>
+    ${!L?'<div class="meta">Загрузка…</div>':ACC_DEF.filter(([l])=>S.me.role==='owner'||l!=='sunshine.manager').map(([l,n,st])=>`<div class="row" style="background:var(--card2);border-radius:12px;padding:10px"><div style="flex:1;min-width:160px"><b>${esc(n)}</b><div class="meta">логин <b style="color:var(--ink)">${l}</b> · ${has(l)?'<span class="ok">создан</span>':'ещё нет'}</div></div>
       <input type="password" data-pw="${l}" placeholder="${has(l)?'Новый ПИН':'ПИН, 4 цифры'}" inputmode="numeric" maxlength="4" autocomplete="new-password" style="width:150px;min-height:40px">
       <button class="btn sm pri" data-accsave="${l}" data-name="${esc(n)}" data-st="${st.join(',')}">Сохранить</button>${has(l)?`<button class="btn sm" data-accoff="${has(l).id}">Отключить</button>`:''}</div>`).join('')}</div>`;
 }
@@ -177,13 +181,17 @@ async function find(){
   if(S.found.length===1 && d.length>=10) return open(S.found[0].id);
   render(); if(!S.found.length && $('#nm')) $('#nm').focus();
 }
-async function open(id){ const { data, error } = await sb.rpc('bdesk_client', { p_customer:id }); if(error) return toast(errText(error)); S.client = data; S.tab = 'sale'; render(); const t = $('#tot'); if(t) t.focus(); }
+async function open(id){ const { data, error } = await sb.rpc('bdesk_client', { p_customer:id }); if(error) return toast(errText(error)); S.client = data; if(!S.modal) S.tab = 'clients'; render(); const t = $('#tot'); if(t) t.focus(); }
+const resetC = () => { S.client = null; S.found = null; S.q = ''; };
 async function loadOps(){ S.ops = null; render(); const { data, error } = await sb.rpc('bdesk_ops', { p_store: S.all ? null : S.store, p_day: S.day||null }); if(error) return toast(errText(error)); S.day = data.day; S.ops = data.ops; render(); }
 
 function bind(){
-  const st = $('#store'); if(st) st.onchange = e => { S.store = +e.target.value; localStorage.setItem('bonus_store', S.store); if(S.tab==='ops') loadOps(); };
+  const st = $('#store'); if(st) st.onchange = e => { S.store = +e.target.value; localStorage.setItem('bonus_store', S.store); if(S.tab==='home') loadOps(); };
   $('#out').onclick = async () => { await sb.auth.signOut(); S.me = null; login(); };
-  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if(S.tab==='ops') loadOps(); else if(S.tab==='acc') loadAcc(); else render(); });
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; resetC(); if(S.tab==='home') loadOps(); else if(S.tab==='acc') loadAcc(); else render(); });
+  const np = $('#newpay'); if(np) np.onclick = () => { resetC(); S.modal = true; render(); };
+  const ox = $('#ovx'); if(ox) ox.onclick = () => { S.modal = false; resetC(); render(); };
+  const ov = $('#ov'); if(ov) ov.onclick = e => { if(e.target===ov){ S.modal = false; resetC(); render(); } };
   document.querySelectorAll('[data-accsave]').forEach(b => b.onclick = async () => { const l = b.dataset.accsave, pw0 = document.querySelector('[data-pw="'+l+'"]').value.trim(), pw = pw0 ? PINX(pw0) : '';
     if(pw0 && !/^\d{4}$/.test(pw0)) return toast('ПИН — ровно 4 цифры');
     b.disabled = true; try{ await accCall({ action:'save', login:l, password:pw, name:b.dataset.name, stores:b.dataset.st.split(',').map(Number) }); toast('Сохранено: '+l); loadAcc(); }catch(e){ b.disabled = false; toast(errText(e)); } });
@@ -191,7 +199,7 @@ function bind(){
   const q = $('#q'); if(q){ q.onkeydown = e => { if(e.key==='Enter') find(); }; if(!S.client && !S.found) q.focus(); }
   const f = $('#find'); if(f) f.onclick = find;
   document.querySelectorAll('[data-pick],[data-open]').forEach(b => b.onclick = () => open(b.dataset.pick||b.dataset.open));
-  const o = $('#other'); if(o) o.onclick = () => { S.client = null; S.found = null; S.q = ''; render(); };
+  const o = $('#other'); if(o) o.onclick = () => { resetC(); render(); };
   ['#tot','#sp'].forEach(k => { const el = $(k); if(el) el.oninput = calc; }); calc();
   const p = $('#pay'); if(p) p.onclick = async () => {
     const tot = +$('#tot').value||0, sp = +($('#sp')||{}).value||0;
@@ -199,7 +207,7 @@ function bind(){
     const { data, error } = await sb.rpc('bdesk_sale', { p_store:S.store, p_phone:S.client?S.client.phone:S.q, p_name:($('#nm')||{}).value||null, p_total:tot, p_spend:sp, p_birthday:($('#bd')||{}).value||null });
     if(error){ p.disabled = false; return toast(errText(error)); }
     toast(`Готово №${data.number}: ${data.spent?'списано '+num(data.spent)+', ':''}начислено +${num(data.accrued)}`);
-    open(data.customer);
+    S.modal = false; resetC(); S.tab = 'home'; loadOps();
   };
   document.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
     const why = prompt('Причина отмены покупки №'+b.dataset.no+' (например, возврат товара):'); if(!why) return;
