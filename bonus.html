@@ -115,7 +115,21 @@ function saleHtml(view){
     ${S.found && !c ? (S.found.length ? `<div class="list">${S.found.map(x=>`<button class="item" data-pick="${x.id}"><b>${esc(x.name||'Без имени')}<br><span class="meta">${esc(fmtPhone(x.phone))}</span></b><span class="acc">${money(x.available)}</span></button>`).join('')}</div>`
       : `<div class="meta">${view?'Клиент не найден':'Клиент не найден — он появится после первой покупки. Укажите имя ниже.'}</div>`) : ''}
   </div>
-  ${c ? clientHtml(c, view) : (S.found && !S.found.length && !view ? newClientHtml() : '')}`;
+  ${c ? clientHtml(c, view) : (S.found && !S.found.length && !view ? newClientHtml() : '')}${view && !c && !S.found ? clientsListHtml() : ''}`;
+}
+function clientsListHtml(){
+  const L = S.cl;
+  if(!L){ loadClients(); return '<div class="card meta">Загрузка списка…</div>'; }
+  return `<div class="card" style="display:flex;flex-direction:column;gap:6px"><div class="lbl">Все клиенты · ${num(L.total)}</div>
+    <table class="hist"><tbody>${L.rows.map(x=>`<tr><td><button class="item" style="padding:4px 0;background:none" data-pick="${x.id}"><b>${esc(x.name||'Без имени')}<br><span class="meta">${esc(fmtPhone(x.phone))}</span></b></button></td><td class="meta">${x.last?d8(x.last):''}<br>покупок ${x.purchases||0}</td><td>${money(x.total)}</td><td class="acc" style="text-align:right">${money(x.available)}</td></tr>`).join('')}</tbody></table>
+    ${L.rows.length < L.total ? '<button class="btn" id="clmore">Показать ещё</button>' : ''}</div>`;
+}
+async function loadClients(more){
+  if(S.clBusy) return; S.clBusy = true;
+  const off = more && S.cl ? S.cl.rows.length : 0;
+  const { data, error } = await sb.rpc('bdesk_clients', { p_offset:off, p_limit:100 }); S.clBusy = false;
+  if(error){ toast(errText(error)); S.cl = { total:0, rows:[] }; } else S.cl = { total:data.total, rows:(more && S.cl ? S.cl.rows : []).concat(data.rows) };
+  render();
 }
 function newClientHtml(){
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lbl">Новый клиент</div>
@@ -198,6 +212,7 @@ function bind(){
   document.querySelectorAll('[data-accoff]').forEach(b => b.onclick = async () => { if(!confirm('Отключить этот вход?')) return; try{ await accCall({ action:'disable', id:b.dataset.accoff }); toast('Вход отключён'); loadAcc(); }catch(e){ toast(errText(e)); } });
   const q = $('#q'); if(q){ q.onkeydown = e => { if(e.key==='Enter') find(); }; if(!S.client && !S.found) q.focus(); }
   const f = $('#find'); if(f) f.onclick = find;
+  const cm = $('#clmore'); if(cm) cm.onclick = () => { cm.disabled = true; loadClients(true); };
   document.querySelectorAll('[data-pick],[data-open]').forEach(b => b.onclick = () => open(b.dataset.pick||b.dataset.open));
   const o = $('#other'); if(o) o.onclick = () => { resetC(); render(); };
   ['#tot','#sp'].forEach(k => { const el = $(k); if(el) el.oninput = calc; }); calc();
