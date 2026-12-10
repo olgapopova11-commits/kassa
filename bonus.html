@@ -154,7 +154,7 @@ function clientHtml(c, view){
 function adjHtml(){
   return `<div class="lbl">${S.me.manager?'Начислить или списать бонусы':'Начислить бонусы'}</div>
     <div class="grid2"><input id="adj" type="number" inputmode="decimal" min="${S.me.manager?'':'1'}" placeholder="${S.me.manager?'Сумма: 500 или −500':'Сколько бонусов, например 500'}"><input id="adjr" placeholder="Причина, например: подарок, ошибка кассира"></div>
-    <button class="btn pri" id="adjgo">${S.me.manager?'Провести':'Начислить'}</button>`;
+    <button class="btn pri" id="adjgo">Начислить</button>`;
 }
 function payHtml(c){
   const r = S.me.rules;
@@ -239,6 +239,7 @@ function bind(){
     const why = prompt('Причина отмены покупки №'+b.dataset.no+' (например, возврат товара):'); if(!why) return;
     const { error } = await sb.rpc('bdesk_cancel', { p_op:+b.dataset.cancel, p_reason:why }); if(error) return toast(errText(error));
     toast('Покупка отменена'); open(S.client.id); });
+  const aj = $('#adj'); if(aj) aj.oninput = () => { const b = $('#adjgo'); if(b) b.textContent = (+aj.value||0) < 0 ? 'Списать' : 'Начислить'; };
   const ag = $('#adjgo'); if(ag) ag.onclick = async () => {
     const { error } = await sb.rpc('bdesk_adjust', { p_customer:S.client.id, p_amount:+$('#adj').value||0, p_reason:$('#adjr').value, p_store:S.store });
     if(error) return toast(errText(error)); toast('Бонусы проведены: '+num(+$('#adj').value||0)); if(S.modal){ S.modal = false; resetC(); render(); } else open(S.client.id); };
