@@ -73,15 +73,17 @@ async function boot(){
   if(!S.me.stores.some(s => s.id===S.store)) S.store = S.me.stores[0].id;
   render();
 }
+// ПИН из 4 цифр превращаем в пароль для входа (Supabase требует не короче 6 символов)
+const PINX = p => /^\d{4}$/.test(p) ? p + '-sunshine-bonus' : p;
 function login(msg=''){
   $('#app').innerHTML = `<div class="card" style="max-width:420px;margin:10vh auto 0;display:flex;flex-direction:column;gap:10px">
     <div class="logo">Бонусы <span>Sunshine</span></div><div class="meta">Вход для магазина или менеджера</div>
     <input id="lg" placeholder="Логин" autocomplete="username" autocapitalize="off" spellcheck="false">
-    <input id="pw" type="password" placeholder="Пароль" autocomplete="current-password">
+    <input id="pw" type="password" placeholder="ПИН-код (4 цифры)" inputmode="numeric" autocomplete="current-password">
     ${msg?`<div class="bad">${esc(msg)}</div>`:''}
     <button class="btn pri" id="go">Войти</button></div>`;
   const go = async () => { let e = $('#lg').value.trim().toLowerCase(); if(e && !e.includes('@')) e += '@silver.kz';
-    $('#go').disabled = true; const { error } = await sb.auth.signInWithPassword({ email:e, password:$('#pw').value });
+    $('#go').disabled = true; const { error } = await sb.auth.signInWithPassword({ email:e, password:PINX($('#pw').value.trim()) });
     if(error) return login('Неверный логин или пароль'); boot(); };
   $('#go').onclick = go; $('#pw').onkeydown = e => { if(e.key==='Enter') go(); };
 }
@@ -152,9 +154,9 @@ function accHtml(){
   const L = S.accs;
   const has = l => (L||[]).find(a => a.login===l && a.active);
   return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lbl">Входы для магазинов и менеджера</div>
-    <div class="meta">Пароль вы задаёте сами (не короче 8 символов) и передаёте девочкам. Чтобы сменить пароль, впишите новый и нажмите «Сохранить». Вход по ссылке sunshinesilver.kz/bonus.html</div>
+    <div class="meta">ПИН-код из 4 цифр вы задаёте сами и передаёте девочкам. Чтобы сменить ПИН, впишите новый и нажмите «Сохранить». Вход по ссылке sunshinesilver.kz/bonus.html</div>
     ${!L?'<div class="meta">Загрузка…</div>':ACC_DEF.map(([l,n,st])=>`<div class="row" style="background:var(--card2);border-radius:12px;padding:10px"><div style="flex:1;min-width:160px"><b>${esc(n)}</b><div class="meta">логин <b style="color:var(--ink)">${l}</b> · ${has(l)?'<span class="ok">создан</span>':'ещё нет'}</div></div>
-      <input type="password" data-pw="${l}" placeholder="${has(l)?'Новый пароль':'Пароль'}" autocomplete="new-password" style="width:180px;min-height:40px">
+      <input type="password" data-pw="${l}" placeholder="${has(l)?'Новый ПИН':'ПИН, 4 цифры'}" inputmode="numeric" maxlength="4" autocomplete="new-password" style="width:150px;min-height:40px">
       <button class="btn sm pri" data-accsave="${l}" data-name="${esc(n)}" data-st="${st.join(',')}">Сохранить</button>${has(l)?`<button class="btn sm" data-accoff="${has(l).id}">Отключить</button>`:''}</div>`).join('')}</div>`;
 }
 async function accCall(body){ const { data:{ session } } = await sb.auth.getSession();
@@ -182,7 +184,8 @@ function bind(){
   const st = $('#store'); if(st) st.onchange = e => { S.store = +e.target.value; localStorage.setItem('bonus_store', S.store); if(S.tab==='ops') loadOps(); };
   $('#out').onclick = async () => { await sb.auth.signOut(); S.me = null; login(); };
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if(S.tab==='ops') loadOps(); else if(S.tab==='acc') loadAcc(); else render(); });
-  document.querySelectorAll('[data-accsave]').forEach(b => b.onclick = async () => { const l = b.dataset.accsave, pw = document.querySelector('[data-pw="'+l+'"]').value;
+  document.querySelectorAll('[data-accsave]').forEach(b => b.onclick = async () => { const l = b.dataset.accsave, pw0 = document.querySelector('[data-pw="'+l+'"]').value.trim(), pw = pw0 ? PINX(pw0) : '';
+    if(pw0 && !/^\d{4}$/.test(pw0)) return toast('ПИН — ровно 4 цифры');
     b.disabled = true; try{ await accCall({ action:'save', login:l, password:pw, name:b.dataset.name, stores:b.dataset.st.split(',').map(Number) }); toast('Сохранено: '+l); loadAcc(); }catch(e){ b.disabled = false; toast(errText(e)); } });
   document.querySelectorAll('[data-accoff]').forEach(b => b.onclick = async () => { if(!confirm('Отключить этот вход?')) return; try{ await accCall({ action:'disable', id:b.dataset.accoff }); toast('Вход отключён'); loadAcc(); }catch(e){ toast(errText(e)); } });
   const q = $('#q'); if(q){ q.onkeydown = e => { if(e.key==='Enter') find(); }; if(!S.client && !S.found) q.focus(); }
