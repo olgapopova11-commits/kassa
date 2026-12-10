@@ -101,8 +101,8 @@ function head(){
 
 function render(){
   let body = '';
-  if(S.tab==='acc') body = accHtml(); else if(S.tab==='clients') body = saleHtml(true); else body = `<button class="btn pri bigbtn" id="newpay">＋ Принять оплату</button>` + opsHtml();
-  if(S.modal) body += `<div class="ov" id="ov"><div class="modal"><div class="row"><div class="logo" style="font-size:18px">Принять оплату</div><button class="btn sm" id="ovx">✕ Закрыть</button></div>${saleHtml(false)}</div></div>`;
+  if(S.tab==='acc') body = accHtml(); else if(S.tab==='clients') body = saleHtml(true); else body = `<div class="grid2"><button class="btn pri bigbtn" id="newpay">＋ Принять оплату</button><button class="btn bigbtn" id="newbonus">🎁 Начислить бонусы</button></div>` + opsHtml();
+  if(S.modal) body += `<div class="ov" id="ov"><div class="modal"><div class="row"><div class="logo" style="font-size:18px">${S.modal==='bonus'?'Начислить бонусы':'Принять оплату'}</div><button class="btn sm" id="ovx">✕ Закрыть</button></div>${saleHtml(false)}</div></div>`;
   $('#app').innerHTML = head() + body;
   bind();
 }
@@ -115,7 +115,7 @@ function saleHtml(view){
     ${S.found && !c ? (S.found.length ? `<div class="list">${S.found.map(x=>`<button class="item" data-pick="${x.id}"><b>${esc(x.name||'Без имени')}<br><span class="meta">${esc(fmtPhone(x.phone))}</span></b><span class="acc">${money(x.available)}</span></button>`).join('')}</div>`
       : `<div class="meta">${view?'Клиент не найден':'Клиент не найден — он появится после первой покупки. Укажите имя ниже.'}</div>`) : ''}
   </div>
-  ${c ? clientHtml(c, view) : (S.found && !S.found.length && !view ? newClientHtml() : '')}${view && !c && !S.found ? clientsListHtml() : ''}`;
+  ${c ? clientHtml(c, view) : (S.found && !S.found.length && !view && S.modal!=='bonus' ? newClientHtml() : '')}${view && !c && !S.found ? clientsListHtml() : ''}`;
 }
 function clientsListHtml(){
   const L = S.cl;
@@ -143,13 +143,18 @@ function clientHtml(c, view){
     <div class="grid2"><div><div class="lbl">Можно списать</div><div class="big acc">${money(c.available)}</div></div>
       <div><div class="lbl">Ожидают начисления</div><div class="big" style="font-size:24px">${money(c.pending)}</div>${c.pending_at?`<div class="meta">станут доступны ${d8(c.pending_at)}</div>`:''}</div></div>
     ${c.burn && c.burn.amount ? `<div class="meta bad">${money(c.burn.amount)} сгорит ${d8(c.burn.at)}</div>` : ''}
-    ${view ? '' : payHtml(c)}
+    ${view ? '' : S.modal==='bonus' ? adjHtml() : payHtml(c)}
   </div>
   <div class="card"><div class="lbl">История</div>${(c.history||[]).length ? `<table class="hist"><tbody>${c.history.map(h=> h.src==='bonus'
       ? `<tr><td class="meta">${dt(h.at)}</td><td colspan="2">${esc(h.reason||h.kind)}</td><td class="${+h.amount>0?'ok':'bad'}" style="text-align:right">${+h.amount>0?'+':''}${num(h.amount)}</td></tr>`
       : `<tr style="${h.status!=='ok'?'opacity:.5;text-decoration:line-through':''}"><td class="meta">${dt(h.at)}<br>${esc(SHORT[h.store]||'')}${h.src==='sagi'?' · Саги':''}</td><td>${money(h.total)}</td><td class="bad">${+h.spent?'−'+num(h.spent):''}</td><td class="ok" style="text-align:right">${+h.accrued?'+'+num(h.accrued):''}${h.src==='silver'&&h.status==='ok'?`<br><button class="btn sm" data-cancel="${h.id}" data-no="${h.no}">Отменить</button>`:''}</td></tr>`).join('')}</tbody></table>` : '<div class="meta">Покупок пока нет</div>'}</div>
-  ${S.me.manager ? `<div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="lbl">Ручная корректировка (менеджер)</div>
-    <div class="grid2"><input id="adj" type="number" inputmode="decimal" placeholder="Сумма: 500 или −500"><input id="adjr" placeholder="Причина"></div><button class="btn" id="adjgo">Провести</button></div>` : ''}`;
+  ${view ? `<div class="card" style="display:flex;flex-direction:column;gap:8px">${adjHtml()}</div>` : ''}`;
+}
+// начислить бонусы вручную (как в Саги): продавец — только начислить, менеджер — начислить или списать
+function adjHtml(){
+  return `<div class="lbl">${S.me.manager?'Начислить или списать бонусы':'Начислить бонусы'}</div>
+    <div class="grid2"><input id="adj" type="number" inputmode="decimal" min="${S.me.manager?'':'1'}" placeholder="${S.me.manager?'Сумма: 500 или −500':'Сколько бонусов, например 500'}"><input id="adjr" placeholder="Причина, например: подарок, ошибка кассира"></div>
+    <button class="btn pri" id="adjgo">${S.me.manager?'Провести':'Начислить'}</button>`;
 }
 function payHtml(c){
   const r = S.me.rules;
@@ -182,10 +187,15 @@ async function accCall(body){ const { data:{ session } } = await sb.auth.getSess
   const j = await r.json().catch(()=>({})); if(!r.ok || j.error) throw new Error(j.error || ('Ошибка '+r.status)); return j; }
 async function loadAcc(){ S.accs = null; render(); try{ S.accs = (await accCall({ action:'list' })).accounts; }catch(e){ toast(errText(e)); S.accs = []; } render(); }
 function opsHtml(){
-  const L = S.ops, tot = (L||[]).filter(o=>o.status==='ok');
-  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row"><input id="day" type="date" value="${S.day||''}" style="width:auto">${S.me.manager?`<label class="meta row" style="gap:6px"><input type="checkbox" id="allst" ${S.all?'checked':''} style="width:auto;min-height:0"> все магазины</label>`:''}</div>
-    ${!L?'<div class="meta">Загрузка…</div>':!L.length?'<div class="meta">Операций за день нет</div>':`<div class="row meta">Покупок ${tot.length} · на ${money(tot.reduce((a,o)=>a+ +o.total,0))} · списано ${num(tot.reduce((a,o)=>a+ +o.spent,0))} · начислено ${num(tot.reduce((a,o)=>a+ +o.accrued,0))}</div>
-    <table class="hist"><tbody>${L.map(o=>`<tr style="${o.status!=='ok'?'opacity:.5;text-decoration:line-through':''}"><td class="meta">${dt(o.at).slice(-5)}<br>№${o.no}${S.all?' · '+esc(SHORT[o.store]||''):''}</td><td><button class="item" style="padding:4px 0;background:none" data-open="${o.customer}"><b>${esc(o.name||'Без имени')}<br><span class="meta">${esc(fmtPhone(o.phone))}</span></b></button></td><td>${money(o.total)}</td><td class="bad">${+o.spent?'−'+num(o.spent):''}</td><td class="ok">${+o.accrued?'+'+num(o.accrued):''}</td></tr>`).join('')}</tbody></table>`}</div>`;
+  const L = S.ops, sales = (L||[]).filter(o=>o.kind==='sale' && o.status==='ok'), man = (L||[]).filter(o=>o.kind==='manual');
+  const opt = [['','Все магазины'], ...Object.entries(SHORT)];
+  return `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="lbl">Транзакции</div>
+    <div class="row" style="flex-wrap:wrap;gap:8px"><span class="meta">с</span><input id="d1" type="date" value="${S.d1||''}" style="width:auto"><span class="meta">по</span><input id="d2" type="date" value="${S.d2||''}" style="width:auto">
+      <select id="opst" style="width:auto">${opt.map(([v,t])=>`<option value="${v}" ${String(S.opst||'')===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
+    ${!L?'<div class="meta">Загрузка…</div>':!L.length?'<div class="meta">Операций за период нет</div>':`<div class="row meta">Покупок ${sales.length} · на ${money(sales.reduce((a,o)=>a+ +o.total,0))} · списано ${num(sales.reduce((a,o)=>a+ +o.spent,0))} · начислено ${num(sales.reduce((a,o)=>a+ +o.accrued,0))}${man.length?` · вручную ${man.length} на ${num(man.reduce((a,o)=>a+ +o.amount,0))}`:''}</div>
+    <table class="hist"><tbody>${L.map(o=>`<tr style="${o.status!=='ok'?'opacity:.5;text-decoration:line-through':''}"><td class="meta">${dt(o.at)}<br><b style="color:var(--ink)">${esc(SHORT[o.store]||'—')}</b>${o.no?' · №'+o.no:''}</td><td><button class="item" style="padding:4px 0;background:none" data-open="${o.customer}"><b>${esc(o.name||'Без имени')}<br><span class="meta">${esc(fmtPhone(o.phone))}</span></b></button></td>${o.kind==='manual'
+      ? `<td colspan="2" class="meta">🎁 ${esc(o.reason||'вручную')}${o.by?' · '+esc(o.by):''}</td><td class="${+o.amount>0?'ok':'bad'}">${+o.amount>0?'+':''}${num(o.amount)}</td>`
+      : `<td>${money(o.total)}</td><td class="bad">${+o.spent?'−'+num(o.spent):''}</td><td class="ok">${+o.accrued?'+'+num(o.accrued):''}</td>`}</tr>`).join('')}</tbody></table>`}</div>`;
 }
 
 async function find(){
@@ -197,13 +207,14 @@ async function find(){
 }
 async function open(id){ const { data, error } = await sb.rpc('bdesk_client', { p_customer:id }); if(error) return toast(errText(error)); S.client = data; if(!S.modal) S.tab = 'clients'; render(); const t = $('#tot'); if(t) t.focus(); }
 const resetC = () => { S.client = null; S.found = null; S.q = ''; };
-async function loadOps(){ S.ops = null; render(); const { data, error } = await sb.rpc('bdesk_ops', { p_store: S.all ? null : S.store, p_day: S.day||null }); if(error) return toast(errText(error)); S.day = data.day; S.ops = data.ops; render(); }
+async function loadOps(){ S.ops = null; render(); const { data, error } = await sb.rpc('bdesk_ops2', { p_from: S.d1||null, p_to: S.d2||null, p_store: S.opst ? +S.opst : null }); if(error) return toast(errText(error)); S.d1 = data.from; S.d2 = data.to; S.ops = data.ops; render(); }
 
 function bind(){
   const st = $('#store'); if(st) st.onchange = e => { S.store = +e.target.value; localStorage.setItem('bonus_store', S.store); if(S.tab==='home') loadOps(); };
   $('#out').onclick = async () => { await sb.auth.signOut(); S.me = null; login(); };
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; resetC(); if(S.tab==='home') loadOps(); else if(S.tab==='acc') loadAcc(); else render(); });
-  const np = $('#newpay'); if(np) np.onclick = () => { resetC(); S.modal = true; render(); };
+  const np = $('#newpay'); if(np) np.onclick = () => { resetC(); S.modal = 'pay'; render(); };
+  const nb = $('#newbonus'); if(nb) nb.onclick = () => { resetC(); S.modal = 'bonus'; render(); };
   const ox = $('#ovx'); if(ox) ox.onclick = () => { S.modal = false; resetC(); render(); };
   const ov = $('#ov'); if(ov) ov.onclick = e => { if(e.target===ov){ S.modal = false; resetC(); render(); } };
   document.querySelectorAll('[data-accsave]').forEach(b => b.onclick = async () => { const l = b.dataset.accsave, pw0 = document.querySelector('[data-pw="'+l+'"]').value.trim(), pw = pw0 ? PINX(pw0) : '';
@@ -230,9 +241,10 @@ function bind(){
     toast('Покупка отменена'); open(S.client.id); });
   const ag = $('#adjgo'); if(ag) ag.onclick = async () => {
     const { error } = await sb.rpc('bdesk_adjust', { p_customer:S.client.id, p_amount:+$('#adj').value||0, p_reason:$('#adjr').value, p_store:S.store });
-    if(error) return toast(errText(error)); toast('Проведено'); open(S.client.id); };
-  const d = $('#day'); if(d) d.onchange = e => { S.day = e.target.value; loadOps(); };
-  const a = $('#allst'); if(a) a.onchange = e => { S.all = e.target.checked; loadOps(); };
+    if(error) return toast(errText(error)); toast('Бонусы проведены: '+num(+$('#adj').value||0)); if(S.modal){ S.modal = false; resetC(); render(); } else open(S.client.id); };
+  const d1 = $('#d1'); if(d1) d1.onchange = e => { S.d1 = e.target.value; if(S.d2 && S.d2 < S.d1) S.d2 = S.d1; loadOps(); };
+  const d2 = $('#d2'); if(d2) d2.onchange = e => { S.d2 = e.target.value; loadOps(); };
+  const os = $('#opst'); if(os) os.onchange = e => { S.opst = e.target.value; loadOps(); };
 }
 boot();
 </script>
