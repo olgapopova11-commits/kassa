@@ -438,6 +438,7 @@ setInterval(flushQueue, 60000);
 
 /* ---------- каталог (кэш на устройстве для быстрого поиска и офлайна) ---------- */
 async function loadCatalog(force){
+  try{ for(let i=1;i<7;i++) localStorage.removeItem('kassa_catalog'+i); }catch(_){}   // старые версии кэша занимали всё место — новый кэш не сохранялся и каталог грузился заново при каждом открытии
   const cached = ls.get('kassa_catalog7', null);
   if(cached && !force){ S.catalog = cached.items; S.catalogAt = cached.at; S.alias = cached.alias || {}; }
   if(!navigator.onLine) return;
@@ -551,7 +552,7 @@ async function boot(){
     const ft = await sb.from('settings').select('key,value').in('key',['bot_enabled','cons_enabled']); const fv = k => ((ft.data||[]).find(x=>x.key===k)||{}).value; S.botOn = fv('bot_enabled')!=='false'; S.consOn = fv('cons_enabled')==='true'; }
   const ph1688 = location.hash.startsWith('#ph=') ? location.hash.slice(4) : null; if(ph1688) try{ history.replaceState(null,'','#po'); }catch(_){}
   const sup1688 = location.hash.startsWith('#sup=') ? location.hash.slice(5) : null; if(sup1688) try{ history.replaceState(null,'','#po'); }catch(_){}
-  renderShell(); await loadPosShift(); if(S.view!=='pos') render(); if(ph1688) importPhotos1688(ph1688); if(sup1688) importSuppliers(sup1688); await loadCatalog(); loadPromos().then(()=>{ if(S.view==='pos') render(); }); render(); flushQueue(); subscribeReqs(); if(S.view!=='pos') loadView();
+  renderShell(); await loadPosShift(); if(S.view!=='pos') render(); if(ph1688) importPhotos1688(ph1688); if(sup1688) importSuppliers(sup1688); const catP = loadCatalog(); if(S.view!=='pos') loadView(); await catP; loadPromos().then(()=>{ if(S.view==='pos') render(); }); render(); flushQueue(); subscribeReqs();
 }
 
 /* ---------- каркас ---------- */
