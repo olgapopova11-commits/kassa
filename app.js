@@ -5025,7 +5025,7 @@ document.addEventListener('click', async e => {
   else if(d.pmok||d.pmno){ const [k, ref, pid] = (d.pmok||d.pmno).split(':'); t.disabled = true;
     let data, error;
     for(const r1 of ref.split(',')){ ({ data, error } = k==='s' ? await sb.rpc('site_match_decide', { p_ref:r1, p_action:d.pmok?'link':'skip', p_product:pid||null }) : await sb.rpc('po_match_decide', { p_poi:r1, p_action:d.pmok?'link':'skip', p_product:pid||null })); if(error) break; }
-    if(error){ t.disabled=false; return toast(errText(error)); } toast(d.pmok?'Связано':'Подсказка убрана'); await loadPo(); render(); }
+    if(error){ t.disabled=false; return toast(errText(error)); } toast(d.pmok?'Связано':'Подсказка убрана'); if(S.view==='site'){ await loadChain(); } else await loadPo(); render(); }
   else if(d.pomscope){ PO.mscope=d.pomscope; PO.mlist=null; render(); await loadPo(); render(); }
   else if(d.pomatch){ const [poi, act, pid] = d.pomatch.split(':'); t.disabled = true;
     const { data, error } = PO.mscope==='site' ? await sb.rpc('site_match_decide', { p_ref:poi, p_action:act, p_product:pid||null }) : await sb.rpc('po_match_decide', { p_poi:poi, p_action:act, p_product:pid||null }); if(error){ t.disabled=false; return toast(errText(error)); }
