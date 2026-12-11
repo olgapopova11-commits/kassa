@@ -591,7 +591,7 @@ function renderShell(){
   renderHeader();
 }
 // вкладки сгруппированы в разделы: внизу — разделы, сверху — вкладки выбранного раздела
-const GROUPS = [['home','✅','Мой день',['day']],['goods','📦','Товары',['wh','po','nom','site','photo']],['analytics','📈','Аналитика',['analytics','flow','profit']],
+const GROUPS = [['home','✅','Мой день',['day']],['goods','📦','Товары',['wh','nom','photo']],['purchase','🛒','Закуп',['po','site']],['analytics','📈','Аналитика',['analytics','flow','profit']],
   ['team','👥','Команда',['me','emps','cons','bot','pay','adm','audit','feat']],['kassa','🧾','Чеки',['pos','shifts','cash','sales']],['clients','💳','Клиенты',['promo','content','bonus','certs']]];
 const groupOf = v => GROUPS.find(g => g[3].includes(v)) || GROUPS[0];
 const TAB_PARENT = { site:'po', photo:'nom' };
@@ -6126,8 +6126,9 @@ let lgW = innerWidth; addEventListener('resize', () => { if(innerWidth === lgW) 
   document.addEventListener('click', e => {
     if(e.target.closest('#nav-burger, #nav-burger-fix')){ pinned = !isOpen(); open(pinned); return; }
     if(e.target.closest('.nav-bg')){ pinned = false; open(false); return; }
-    if(e.target.closest('#mainnav [data-group]')){ pinned = false; setTimeout(() => open(false), 120); }
   });
+  // закрываем сразу при выборе раздела (ловим клик до перерисовки меню)
+  document.addEventListener('click', e => { if(e.target.closest && e.target.closest('#mainnav [data-group]')){ pinned = false; open(false); } }, true);
   addEventListener('keydown', e => { if(e.key === 'Escape' && isOpen()){ pinned = false; open(false); } });
   // мышка: подвести к левому краю — меню выезжает, увести — прячется (если не открыто кнопкой)
   const hover = matchMedia('(hover: hover) and (pointer: fine)');

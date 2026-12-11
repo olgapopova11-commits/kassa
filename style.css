@@ -764,3 +764,6 @@ main{padding-bottom:40px!important}
 @media (min-width:761px) and (max-width:1250px){ main,nav.subtabs{padding-left:62px!important} }
 [data-theme="dark"] .burger-fix{background:rgba(40,42,48,.8)!important}
 @media (min-width:761px){ .nav-logo{padding-left:52px;min-height:40px} }
+/* меню по ширине слов, не шире */
+body nav.tabs{width:max-content!important;min-width:0!important;max-width:80vw!important}
+body nav.tabs > button{padding:9px 18px 9px 12px!important}
