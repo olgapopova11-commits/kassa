@@ -761,9 +761,15 @@ main{padding-bottom:40px!important}
   background:rgba(255,255,255,.7)!important;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:0 2px 10px rgba(30,50,60,.12)!important}
 @media (min-width:761px){ #nav-burger{display:none} }
 @media (max-width:760px){ .burger-fix{display:none} }
-@media (min-width:761px) and (max-width:1250px){ main,nav.subtabs{padding-left:62px!important} }
+@media (min-width:761px) and (max-width:1250px){ main,nav.subtabs,.storebar{padding-left:62px!important} }
 [data-theme="dark"] .burger-fix{background:rgba(40,42,48,.8)!important}
 @media (min-width:761px){ .nav-logo{padding-left:52px;min-height:40px} }
 /* меню по ширине слов, не шире */
 body nav.tabs{width:max-content!important;min-width:0!important;max-width:80vw!important}
 body nav.tabs > button{padding:9px 18px 9px 12px!important}
+/* выбор магазинов — кнопки во всю ширину */
+.sf-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%;flex:1 1 100%}
+.sf-row button{border:1px solid var(--line);background:rgba(255,255,255,.7);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.sf-row button.sf-g{font-weight:600}
+.sf-row button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.sf-sep{width:1px;height:20px;background:var(--line);margin:0 4px}

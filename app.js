@@ -47,16 +47,12 @@ function selStores(){
 }
 function storeFilterHtml(){
   if(!multiStore()) return `<div class="meta">${esc(storeName(S.store))}</div>`;
+  // магазины — кнопками во всю ширину: сначала группы, потом каждый магазин (нажатие добавляет/убирает)
   const sel = selStores(), key = a => [...a].sort((x,y)=>x-y).join(','), cur = key(sel);
-  const groups = [['all','Все магазины'],['moon','Все MOON'],['sunshine','Все Sunshine'],['Алматы','Алматы'],['Астана','Астана']];
+  const groups = [['all','Все'],['moon','MOON'],['sunshine','Sunshine'],['Алматы','Алматы'],['Астана','Астана']];
   const gIds = g => S.stores.filter(st => g==='all' || st.brand===g || st.city===g).map(st=>st.id);
-  let v = ''; for(const [g] of groups) if(!v && key(gIds(g))===cur) v = 'g:'+g; if(!v && sel.length===1) v = 's:'+sel[0];
-  const opt = (val, t) => `<option value="${esc(val)}" ${v===val?'selected':''}>${esc(t)}</option>`;
-  return `<div class="filters" style="align-items:center;gap:6px"><select id="sg-sel" style="width:auto;height:30px;min-height:0;padding:2px 8px;font-size:13px" aria-label="Магазины">
-    ${v?'':`<option value="" selected>${esc(sel.map(id=>stShort(S.stores.find(x=>x.id===id)||{})).join(', '))}</option>`}
-    ${groups.map(([g,t])=>opt('g:'+g,t)).join('')}<optgroup label="Один магазин">${S.stores.map(st=>opt('s:'+st.id, stShort(st))).join('')}</optgroup><option value="m">Выбрать несколько…</option></select>
-    ${S.sgMulti?S.stores.map(st=>`<label class="chip ${sel.includes(st.id)?'ok':''}" style="cursor:pointer;padding:3px 8px" title="${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}"><input type="checkbox" data-sone="${st.id}" ${sel.includes(st.id)?'checked':''} style="margin-right:4px">${esc(stShort(st))}</label>`).join(''):''}
-</div>`;
+  const allOn = sel.length===S.stores.length;
+  return `<div class="sf-row" role="group" aria-label="Магазины">${groups.filter(([g]) => gIds(g).length).map(([g,t]) => `<button class="sf-g" data-sgroup="${g}" aria-pressed="${key(gIds(g))===cur}">${t}</button>`).join('')}<span class="sf-sep"></span>${S.stores.map(st => `<button class="sf-s" data-sbtn="${st.id}" aria-pressed="${!allOn && sel.includes(st.id)}" title="${esc(BRAND[st.brand]+' · '+st.city+', '+st.address)}">${esc(stShort(st))}</button>`).join('')}</div>`;
 }
 document.addEventListener('change', e => { const t = e.target; if(!t || !t.id) return;
   const fire = (k, v) => { const b = document.createElement('button'); b.dataset[k] = v; b.hidden = true; document.body.append(b); b.click(); b.remove(); };
@@ -4992,6 +4988,7 @@ document.addEventListener('click', async e => {
   else if(d.eact){ updEmp(d.eact, { active:t.checked }); }
   else if(d.eoff){ updEmp(d.eoff, { official:t.checked }); }
   else if(d.estores){ const [eid, sid] = d.estores.split(':'); const e = S.emps.find(x=>x.id===eid); if(e){ const cur = new Set(e.store_ids||(e.home_store_id?[e.home_store_id]:[])); t.checked ? cur.add(+sid) : cur.delete(+sid); e.store_ids=[...cur].sort((a,b)=>a-b); updEmp(eid, { store_ids: e.store_ids }); const sm=t.closest('details.dd'); if(sm) sm.querySelector('summary').textContent=ddSummary(e.store_ids); } }
+  else if(d.sbtn){ const id=+d.sbtn, cur = selStores(), wasAll = cur.length===S.stores.length; S.sel = wasAll ? [id] : cur.includes(id) ? cur.filter(x=>x!==id) : [...cur, id]; if(!S.sel.length) S.sel = S.stores.map(s=>s.id); onSelChange(); }
   else if(d.sgroup){ const g=d.sgroup; S.sel = S.stores.filter(st => g==='all' || st.brand===g || st.city===g).map(st=>st.id); onSelChange(); }
   else if(d.sone){ const id=+d.sone; const wasAll = selStores().length === S.stores.length; // были выбраны все — нажатие на магазин оставляет только его; дальше нажатия добавляют/убирают
     S.sel = wasAll ? [id] : t.checked ? [...new Set([...S.sel, id])] : S.sel.filter(x=>x!==id); if(!S.sel.length) S.sel=[id]; onSelChange(); }
@@ -5791,9 +5788,10 @@ function flowIdeas(D){
   return I;
 }
 /* «Оборот» простым языком: по каждой категории — сколько денег лежит в товаре, за сколько дней он уходит, что дозаказать и что уценить */
-async function flCatLoad(){ const { data, error } = await sb.rpc('turnover_by_cat'); if(error){ toast(errText(error)); FL.cat = []; } else FL.cat = data||[]; if(S.view==='flow') render(); }
+const flCatKey = () => { const sel = selStores(); return sel.length===S.stores.length ? '' : [...sel].sort((a,b)=>a-b).join(','); };
+async function flCatLoad(){ const k = flCatKey(); FL.catKey = k; const { data, error } = await sb.rpc('turnover_by_cat_st', { p_stores: k ? k.split(',').map(Number) : null }); if(FL.catKey!==k) return; if(error){ toast(errText(error)); FL.cat = []; } else FL.cat = data||[]; if(S.view==='flow') render(); }
 function flCatHtml(){
-  if(FL.cat===undefined){ FL.cat = null; flCatLoad(); }
+  if(FL.cat===undefined || (FL.cat!==null && FL.catKey!==flCatKey())){ FL.cat = null; flCatLoad(); }
   const L = FL.cat; if(!L) return '<h2>Оборот</h2><div class="empty">Считаем…</div>';
   const sum = k => L.reduce((a,x)=>a+(+x[k]||0),0), stock = sum('stock_cost'), cogs = sum('cogs30'), days = cogs>0 ? Math.round(stock/(cogs/30)) : null;
   const dcol = d => d==null ? '' : d<=90 ? 'color:var(--ok)' : d<=180 ? 'color:var(--warn,#c80)' : 'color:var(--bad)';
