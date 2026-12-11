@@ -763,3 +763,4 @@ main{padding-bottom:40px!important}
 @media (max-width:760px){ .burger-fix{display:none} }
 @media (min-width:761px) and (max-width:1250px){ main,nav.subtabs{padding-left:62px!important} }
 [data-theme="dark"] .burger-fix{background:rgba(40,42,48,.8)!important}
+@media (min-width:761px){ .nav-logo{padding-left:52px;min-height:40px} }
