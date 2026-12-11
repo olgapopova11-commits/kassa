@@ -6121,9 +6121,10 @@ let lgW = innerWidth; addEventListener('resize', () => { if(innerWidth === lgW) 
   const body = document.body, open = v => body.classList.toggle('nav-open', v), isOpen = () => body.classList.contains('nav-open');
   const edge = document.createElement('div'); edge.className = 'nav-edge'; body.appendChild(edge);
   const bg = document.createElement('div'); bg.className = 'nav-bg'; body.appendChild(bg);
+  const fb = document.createElement('button'); fb.className = 'burger burger-fix'; fb.id = 'nav-burger-fix'; fb.setAttribute('aria-label','Меню'); fb.title = 'Меню'; fb.innerHTML = '<i></i><i></i><i></i>'; body.appendChild(fb);
   let pinned = false;
   document.addEventListener('click', e => {
-    if(e.target.closest('#nav-burger')){ pinned = !isOpen(); open(pinned); return; }
+    if(e.target.closest('#nav-burger, #nav-burger-fix')){ pinned = !isOpen(); open(pinned); return; }
     if(e.target.closest('.nav-bg')){ pinned = false; open(false); return; }
     if(e.target.closest('#mainnav [data-group]')){ pinned = false; setTimeout(() => open(false), 120); }
   });
@@ -6132,7 +6133,7 @@ let lgW = innerWidth; addEventListener('resize', () => { if(innerWidth === lgW) 
   const hover = matchMedia('(hover: hover) and (pointer: fine)');
   edge.addEventListener('mouseenter', () => { if(hover.matches) open(true); });
   document.addEventListener('mouseover', e => { if(!hover.matches || pinned || !isOpen()) return;
-    if(!e.target.closest('#mainnav, .nav-edge, #nav-burger')) open(false); });
+    if(!e.target.closest('#mainnav, .nav-edge, #nav-burger, #nav-burger-fix')) open(false); });
   // палец: свайп вправо от левого края — открыть, свайп влево — закрыть
   let sx = null, sy = 0, from = false;
   addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; from = !isOpen() && sx < 28; }, { passive: true });
