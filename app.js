@@ -610,7 +610,7 @@ function renderNav(){
   // внизу показываем все разделы
   const GA = GROUPS.filter(g => g[3].some(has)), main = GA, more = [];   // все разделы сразу внизу, без «Ещё»
   const gbtn = g => `<button role="tab" data-group="${g[0]}" aria-selected="${g===cur}"><span class="ico">${g[1]}</span>${g[2]}${g[0]==='goods'?rq:''}</button>`;
-  const mn = $('#mainnav'); if(mn) setHtml(mn, main.map(gbtn).join('')
+  const mn = $('#mainnav'); if(mn) setHtml(mn, `<div class="nav-logo" aria-hidden="true"><span class="nl-mark">S</span><span class="nl-name">Silver</span></div>` + main.map(gbtn).join('')
     + (more.length ? `<button role="tab" data-more="1" aria-selected="${more.includes(cur)}"><span class="ico">☰</span>${more.includes(cur)?esc(cur[2]):'Ещё'}</button>` : '')
     + (more.length && S.moreOpen ? `<div class="more-bg" data-moreclose="1"></div><div class="more-sheet" id="more-sheet">${more.map(gbtn).join('')}</div>` : ''));
   const av = cur[3].filter(has).filter(v => !tabChild(v)).filter(v => !simpleOn() || v===S.view || !SIMPLE_HIDE.includes(v)), sn = $('#subnav');
@@ -642,7 +642,7 @@ document.addEventListener('change', async e => { if(e.target.id!=='gstore-sel') 
 function renderHeader(){
   const h = $('#hdr'); if(!h) return;
   const q = queue();
-  h.innerHTML = `<span class="brand">Silver</span>
+  h.innerHTML = `<button id="nav-burger" class="burger" aria-label="Меню" title="Меню"><i></i><i></i><i></i></button><span class="brand">Silver</span>
     <span class="who"><span class="net ${navigator.onLine?'':'off'}">${navigator.onLine?'онлайн':'нет интернета'}</span>
     ${q.length?`<span class="chip warn">в очереди: ${q.length}</span>`:''}
     <span>${esc(S.me.full_name)} · ${ROLE[S.me.role]}</span>${!canEdit(S.store)?`<span class="chip warn" title="${isViewer()?'Можно смотреть всё, изменения недоступны':'Этот магазин в другом городе: можно смотреть, менять нельзя'}">только просмотр</span>`:''}${S.me.telegram?'':'<button id="tg-link" title="Получать уведомления и входить через Telegram">Привязать Telegram</button>'}<button id="logout">Выйти</button></span>`;
@@ -6114,4 +6114,29 @@ let lgW = innerWidth; addEventListener('resize', () => { if(innerWidth === lgW) 
     if(e.target === d.t && Math.abs(e.clientX-d.x) < 10 && Math.abs(e.clientY-d.y) < 10 && Date.now()-d.at < 600) show(d.t, 0, 0, true); }, true);
   document.addEventListener('scroll', () => { if(open) hide(); }, true);
   document.addEventListener('contextmenu', e => { if(isZ(e.target)) e.preventDefault(); });
+})();
+
+/* ---------- боковое меню: три полоски, свайп от левого края, на компьютере — наведение к левому краю ---------- */
+(() => {
+  const body = document.body, open = v => body.classList.toggle('nav-open', v), isOpen = () => body.classList.contains('nav-open');
+  const edge = document.createElement('div'); edge.className = 'nav-edge'; body.appendChild(edge);
+  const bg = document.createElement('div'); bg.className = 'nav-bg'; body.appendChild(bg);
+  let pinned = false;
+  document.addEventListener('click', e => {
+    if(e.target.closest('#nav-burger')){ pinned = !isOpen(); open(pinned); return; }
+    if(e.target.closest('.nav-bg')){ pinned = false; open(false); return; }
+    if(e.target.closest('#mainnav [data-group]')){ pinned = false; setTimeout(() => open(false), 120); }
+  });
+  addEventListener('keydown', e => { if(e.key === 'Escape' && isOpen()){ pinned = false; open(false); } });
+  // мышка: подвести к левому краю — меню выезжает, увести — прячется (если не открыто кнопкой)
+  const hover = matchMedia('(hover: hover) and (pointer: fine)');
+  edge.addEventListener('mouseenter', () => { if(hover.matches) open(true); });
+  document.addEventListener('mouseover', e => { if(!hover.matches || pinned || !isOpen()) return;
+    if(!e.target.closest('#mainnav, .nav-edge, #nav-burger')) open(false); });
+  // палец: свайп вправо от левого края — открыть, свайп влево — закрыть
+  let sx = null, sy = 0, from = false;
+  addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; from = !isOpen() && sx < 28; }, { passive: true });
+  addEventListener('touchend', e => { if(sx === null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy); sx = null;
+    if(dy > 60 || Math.abs(dx) < 50) return;
+    if(dx > 0 && from){ pinned = true; open(true); } else if(dx < 0 && isOpen()){ pinned = false; open(false); } }, { passive: true });
 })();
