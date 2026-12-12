@@ -4692,7 +4692,7 @@ function storesHtml(P, lite){
       const dv = x => pm ? [+pz(x).sum||0, +pz(x).prev||0] : yd ? [+x.yday||0, +x.yday_week_ago||0] : [+x.today||0, +x.week_ago||0];
       const flags = x => (+x.returns_2d?` <span class="chip warn" title="Возвраты за 2 дня">↩ ${x.returns_2d}</span>`:'');
       const nm = x => `<b style="font-weight:600">${esc((g==='brand'?street(x.address):stShort(x)))}</b>${g==='brand'?` <span class="meta">${esc(city(x))}</span>`:''}${flags(x)}`;
-      const tot = L => { const d = L.reduce((a,x)=>{ const [v,w] = dv(x); a[0]+=v; a[1]+=w; a[2]+=+x.mtd||0; a[3]+=+x.mtd_prev||0; const c = cashV(x); if(c!=null) a[4]+=c; return a; }, [0,0,0,0,0]); return d; };
+      const tot = L => { const d = L.reduce((a,x)=>{ const [v,w] = dv(x); a[0]+=v; a[1]+=w; a[2]+=+x.mtd||0; a[3]+=+x.mtd_prev||0; const c = cashV(x); if(c!=null) a[4]+=c; a[5]+=+x.mtd_ly||0; return a; }, [0,0,0,0,0,0]); return d; };
       const groups = g==='all' ? [['', St]] : [...[...St].sort((a,b)=>a.id-b.id).reduce((m,x)=>{ const k = g==='city' ? city(x) : (BRAND[x.brand]||x.brand); (m.get(k) || m.set(k, []).get(k)).push(x); return m; }, new Map())];
       const seg = `<div class="seg" role="group" aria-label="Группировка" style="margin:0 0 8px">${[['city','По городам'],['brand','По брендам']].map(([k,t])=>`<button data-pgrp="${k}" aria-pressed="${g===k}">${t}</button>`).join('')}</div>`;
       const T0 = tot(St);
@@ -4716,14 +4716,16 @@ function storesHtml(P, lite){
         const segs = groups.flatMap(([k,L]) => [...L].sort((a,b) => a.id-b.id).map((x,j) => ({ x, k, j, v:dv(x)[0] }))).filter(s => s.v>0);
         const share = all>0 ? `<div class="sr-share" role="img" aria-label="Доли магазинов в выручке">${segs.map(s => { const w = s.v/all*100;
           return `<i class="st-c${gi.get(s.k)%4}" style="width:${w}%;opacity:${Math.max(.45, 1-s.j*.18)}" title="${esc(sn(s.x))}: ${fmt(s.v)} · ${Math.round(w)}% сети">${w>=11&&!isPhone()?`<span>${esc(sn(s.x))} ${Math.round(w)}%</span>`:w>=5?`<span>${Math.round(w)}%</span>`:''}</i>`; }).join('')}</div>` : '';
+        const mcols = (m, mp, ly, big) => `<span class="num sr-m meta">${big?'<b>'+mln(m)+'</b>':mln(m)}</span><span class="sr-pm" title="к тем же дням прошлого месяца: ${mln(mp)}">${chip(pct(m,mp))}</span><span class="sr-py" title="к тем же дням прошлого года: ${mln(ly)}">${chip(pct(m,ly))}</span>`;
+        const capRow = isPhone() ? '' : `<div class="sr sr-cap meta"><span class="sr-rk"></span><span class="sr-n"></span><span class="sr-bar sr-nob"></span><span class="num sr-v">${colT}</span><span class="sr-p">к неделе</span><span class="num sr-m">Месяц</span><span class="sr-pm">к прошл. мес.</span><span class="sr-py">к прошл. году</span></div>`;
         const medal = i => '';  // магазины всегда в одном порядке, без мест и медалей
         const row = r => `<div class="sr" title="${r.c?`чеков ${r.c.toLocaleString('ru-RU')} · средний ${fmt(Math.round(r.v/r.c))} · `:''}неделю назад ${fmt(r.w)}"><span class="sr-rk">${medal(rank.get(r.x.id))}</span><span class="sr-n">${nm(r.x)}</span>
           <span class="sr-bar"><i style="width:${r.v/mx*100}%"></i>${r.w>0?`<u style="left:${Math.min(100, r.w/mx*100)}%"></u>`:''}</span>
-          <b class="num sr-v">${fmt(r.v)}</b><span class="sr-p">${chip(r.p)}</span><span class="num sr-m meta">${mln(r.x.mtd)} ${chip(pct(+r.x.mtd, +r.x.mtd_prev))}</span></div>`;
+          <b class="num sr-v">${fmt(r.v)}</b><span class="sr-p">${chip(r.p)}</span>${mcols(+r.x.mtd, +r.x.mtd_prev, +r.x.mtd_ly)}</div>`;
         const card = ([k,L], i) => { const d = tot(L), Rs = L.map(x => R.find(r => r.x===x)).sort((a,b) => a.x.id-b.x.id);
-          return `<div class="st-card sr-card st-c${i%4}"><div class="sr sr-gh"><span class="sr-rk"></span><span class="sr-n"><b>${esc(k)}</b> <span class="meta">${all>0?Math.round(d[0]/all*100)+'% сети':''}</span></span><span class="sr-bar sr-nob"></span><b class="num sr-v">${fmt(d[0])}</b><span class="sr-p">${chip(pct(d[0],d[1]))}</span><span class="num sr-m meta"><b>${mln(d[2])}</b> ${chip(pct(d[2],d[3]))}</span></div>${Rs.map(row).join('')}</div>`; };
-        return seg + hlH + share + `<div class="meta sr-leg"><span class="sr-k1"></span> ${colT.toLowerCase()} · <span class="sr-k2"></span> неделю назад${pm?' (для периода — такой же период до него)':''} ${isPhone()?'':' · справа — месяц'}</div>`
-          + `<div class="st-cards">${groups.map(card).join('')}<div class="st-card st-tot sr-card"><div class="sr sr-gh"><span class="sr-rk"></span><span class="sr-n"><b>Вся сеть</b></span><span class="sr-bar sr-nob"></span><b class="num sr-v">${fmt(T0[0])}</b><span class="sr-p">${chip(pct(T0[0],T0[1]))}</span><span class="num sr-m meta"><b>${mln(T0[2])}</b> ${chip(pct(T0[2],T0[3]))}</span></div></div></div>` + cashFold;
+          return `<div class="st-card sr-card st-c${i%4}"><div class="sr sr-gh"><span class="sr-rk"></span><span class="sr-n"><b>${esc(k)}</b> <span class="meta">${all>0?Math.round(d[0]/all*100)+'% сети':''}</span></span><span class="sr-bar sr-nob"></span><b class="num sr-v">${fmt(d[0])}</b><span class="sr-p">${chip(pct(d[0],d[1]))}</span>${mcols(d[2],d[3],d[5],true)}</div>${Rs.map(row).join('')}</div>`; };
+        return seg + hlH + share + `<div class="meta sr-leg"><span class="sr-k1"></span> ${colT.toLowerCase()} · <span class="sr-k2"></span> неделю назад${pm?' (для периода — такой же период до него)':''} </div>`
+          + capRow + `<div class="st-cards">${groups.map(card).join('')}<div class="st-card st-tot sr-card"><div class="sr sr-gh"><span class="sr-rk"></span><span class="sr-n"><b>Вся сеть</b></span><span class="sr-bar sr-nob"></span><b class="num sr-v">${fmt(T0[0])}</b><span class="sr-p">${chip(pct(T0[0],T0[1]))}</span>${mcols(T0[2],T0[3],T0[5],true)}</div></div></div>` + cashFold;
       }
       if(g==='old'){ // прежний вид карточками (оставлен на случай отката)
         const ph = isPhone(), ch = v => ph ? '' : ' '+chip(v);

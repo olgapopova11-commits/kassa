@@ -773,3 +773,9 @@ body nav.tabs > button{padding:9px 18px 9px 12px!important}
 .sf-row button.sf-g{font-weight:600}
 .sf-row button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .sf-sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+/* Мой день: месяц и два отдельных столбца — к прошлому месяцу и к прошлому году */
+.sr{grid-template-columns:22px minmax(90px,170px) minmax(40px,1fr) 92px 50px 96px 62px 62px}
+.sr-pm,.sr-py{text-align:left}
+.sr-cap{border-top:0;font-size:11px;padding-top:0;padding-bottom:2px}
+.sr-cap span{white-space:nowrap}
+@media (max-width:600px){.sr{grid-template-columns:18px minmax(0,1fr) 84px 46px}.sr-pm,.sr-py{display:none}}
