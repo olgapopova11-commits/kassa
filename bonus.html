@@ -207,7 +207,9 @@ async function find(){
 }
 async function open(id){ const { data, error } = await sb.rpc('bdesk_client', { p_customer:id }); if(error) return toast(errText(error)); S.client = data; if(!S.modal) S.tab = 'clients'; render(); const t = $('#tot'); if(t) t.focus(); }
 const resetC = () => { S.client = null; S.found = null; S.q = ''; };
-async function loadOps(){ S.ops = null; render(); const { data, error } = await sb.rpc('bdesk_ops2', { p_from: S.d1||null, p_to: S.d2||null, p_store: S.opst ? +S.opst : null }); if(error) return toast(errText(error)); S.d1 = data.from; S.d2 = data.to; S.ops = data.ops; render(); }
+// по умолчанию — последние 7 дней (сегодня и 6 дней до него), по времени Алматы
+const almDay = back => new Date(Date.now() + 5*3600e3 - back*864e5).toISOString().slice(0,10);
+async function loadOps(){ S.ops = null; render(); const { data, error } = await sb.rpc('bdesk_ops2', { p_from: S.d1||almDay(6), p_to: S.d2||almDay(0), p_store: S.opst ? +S.opst : null }); if(error) return toast(errText(error)); S.d1 = data.from; S.d2 = data.to; S.ops = data.ops; render(); }
 
 function bind(){
   const st = $('#store'); if(st) st.onchange = e => { S.store = +e.target.value; localStorage.setItem('bonus_store', S.store); if(S.tab==='home') loadOps(); };
