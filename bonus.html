@@ -158,18 +158,20 @@ function adjHtml(){
 }
 function payHtml(c){
   const r = S.me.rules;
-  return `<div class="grid2"><div><div class="lbl">Сумма покупки, ₸</div><input id="tot" type="number" inputmode="decimal" min="0" placeholder="0"></div>
-    <div><div class="lbl">Списать бонусами</div><input id="sp" type="number" inputmode="decimal" min="0" placeholder="0" ${+c.available>0?'':'disabled'}></div></div>
+  return `<div class="grid2"><div><div class="lbl">Сумма покупки, ₸</div><input id="tot" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    <div><div class="lbl">Списать бонусами</div><input id="sp" type="text" inputmode="decimal" autocomplete="off" placeholder="0" ${+c.available>0?'':'disabled'}></div></div>
     <div id="calc" class="meta"></div>
     <button class="btn pri" id="pay">Провести покупку</button>`;
 }
+// сумма как её набирают на телефоне: «5 000», «5000,50», «5.000» — всё читаем как число
+const numIn = sel => { const v = String(($(sel)||{}).value||'').replace(/[\s\u00a0]/g,'').replace(',', '.'); const n = parseFloat(v); return isFinite(n) && n > 0 ? n : 0; };
 function calc(){
-  const c = S.client || { available:0, purchases:0 }, r = S.me.rules, tot = +($('#tot')||{}).value||0, sp = +($('#sp')||{}).value||0;
+  const c = S.client || { available:0, purchases:0 }, r = (S.me && S.me.rules) || { max_spend:50, pct:5, first_pct:5, delay:3 }, tot = numIn('#tot'), sp = numIn('#sp');
   const maxSp = Math.min(+c.available||0, Math.floor(tot*r.max_spend/100*100)/100);
   const pct = (+c.purchases||0)===0 ? r.first_pct : r.pct, acc = Math.round(Math.max(0,tot-sp)*pct)/100;
   const el = $('#calc'); if(!el) return;
   el.innerHTML = tot ? `<div class="sum"><span>Можно списать до</span><b>${money(maxSp)}</b></div><div class="sum"><span>К оплате</span><b>${money(Math.max(0,tot-sp))}</b></div><div class="sum"><span>Начислим ${pct}% (через ${r.delay} дн.)</span><b class="ok">+${num(acc)}</b></div>${sp>maxSp+0.001?'<div class="bad">Больше, чем можно списать</div>':''}` : '';
-  const b = $('#pay'); if(b) b.disabled = !tot || sp>maxSp+0.001;
+  return { tot, sp, maxSp };
 }
 
 const ACC_DEF = [['s.kurm','S курм',[1]],['s.tb','S ТБ',[2]],['s.gag','S гаг',[3]],['s.resp','S респ',[4]],['s.dost','S дост',[5]],['sunshine.manager','Менеджер Sunshine',[1,2,3,4,5]]];
@@ -230,7 +232,9 @@ function bind(){
   const o = $('#other'); if(o) o.onclick = () => { resetC(); render(); };
   ['#tot','#sp'].forEach(k => { const el = $(k); if(el) el.oninput = calc; }); calc();
   const p = $('#pay'); if(p) p.onclick = async () => {
-    const tot = +$('#tot').value||0, sp = +($('#sp')||{}).value||0;
+    const k = calc() || {}, tot = k.tot||0, sp = k.sp||0;
+    if(!tot) return toast('Впишите сумму покупки');
+    if(sp > (k.maxSp||0) + 0.001) return toast('Списать можно не больше ' + num(k.maxSp||0));
     p.disabled = true;
     const { data, error } = await sb.rpc('bdesk_sale', { p_store:S.store, p_phone:S.client?S.client.phone:S.q, p_name:($('#nm')||{}).value||null, p_total:tot, p_spend:sp, p_birthday:($('#bd')||{}).value||null });
     if(error){ p.disabled = false; return toast(errText(error)); }
