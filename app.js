@@ -4268,7 +4268,7 @@ function afHtml(){
       .af-tbl th{padding:6px;font-weight:600;font-size:12px;white-space:nowrap}
       .af-tbl input,.af-tbl select{height:30px;padding:2px 7px;font-size:13px;border-radius:7px}
       .af-sub{font-size:11px;color:var(--muted,#888);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .af-act{display:flex;flex-wrap:nowrap;gap:4px;margin-top:4px;align-items:center;overflow:hidden}
+      .af-act{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;align-items:center}
       .af-lk{border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:999px;padding:1px 8px;font-size:11px;line-height:18px;flex:none;cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
       .af-lk:hover{border-color:var(--accent,#e0a020)} .af-mk{background:var(--accent,#e0a020);color:var(--accent-fg,#000);border-color:transparent;font-weight:600} .af-mk:disabled{background:transparent;color:var(--muted,#888);border-color:var(--line,rgba(127,127,127,.35));font-weight:500;cursor:not-allowed}
       .af-2{display:flex;flex-direction:column;gap:3px} .af-f{height:32px;padding:2px 8px;font-size:13px;border-radius:7px;max-width:130px} .af-al{display:flex;flex-direction:column;align-items:center;gap:1px}
