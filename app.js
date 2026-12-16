@@ -4921,8 +4921,8 @@ document.addEventListener('click', e => { const t = e.target.closest('#help-open
 function renderDay(){
   const D = DAY.data, own = S.me.role==='owner', r = own ? 'own' : (DAY.role || dayDefRole()), st = DAY.store || S.store;
   const today = new Date().toLocaleDateString('ru-RU',{timeZone:'Asia/Almaty',weekday:'long',day:'numeric',month:'long'});
-  if(r==='own'){ $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="day-ref">Обновить</button></div>
-    ${pulseHtml(DAY.pulse)}${(()=>{ const w = simpleOn() ? wuState() : null; return w && !w.ok ? `<div class="card row" style="flex-wrap:wrap;gap:8px;margin-top:10px;border-left:4px solid var(--bad)"><span style="flex:1;min-width:200px"><b>Продажи из Wipon не приходят</b><br><span class="meta">${esc(w.why[0]||'')}</span></span></div>` : ''; })()}${dataHtml()}<div class="adv"><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn small" data-goview="analytics" data-an="sales">📈 Выручка по дням → Аналитика</button></div><div style="height:12px"></div></div>${DAY.pulse?bkRemind():''}`; DAY.items = []; return; }
+  if(r==='own'){ $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="day-ref" title="Обновить всё: Wipon, Китай, Alibaba, рабочую базу, сайты и цифры на этой странице">${SYNC.busy?'⏳ Обновляем…':'🔄 Обновить всё'}</button></div>
+    ${pulseHtml(DAY.pulse)}${(()=>{ const w = wuState(); return w && !w.ok ? `<div class="card row" style="flex-wrap:wrap;gap:8px;margin-top:10px;border-left:4px solid var(--bad)"><span style="flex:1;min-width:200px"><b>Продажи из Wipon не приходят</b><br><span class="meta">${esc(w.why[0]||'')}</span></span></div>` : ''; })()}${dataHtml()}<div class="adv"><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn small" data-goview="analytics" data-an="sales">📈 Выручка по дням → Аналитика</button></div><div style="height:12px"></div></div>${DAY.pulse?bkRemind():''}`; DAY.items = []; return; }
   let items = D ? [...(D[r]||[])] : [];
   if(r==='buy'){ const sg = DAY.sug && DAY.sug!=='wait' ? DAY.sug : null;
     items.unshift({ k:'sug', t:'Дозаказать — товар заканчивается', n: sg ? sg.n : 1, wait: !sg, h: sg ? (sg.n ? `Всего ${sg.units.toLocaleString('ru-RU')} шт. Удобно формировать заказ сразу по поставщику.` : '') : 'Считаем…', go:'po', mode:'suggest', lvl:'warn' }); }
@@ -4931,7 +4931,7 @@ function renderDay(){
   const ord = { bad:0, warn:1, '':2 }, col = { bad:'var(--bad)', warn:'var(--warn,#d90)', '':'var(--accent)' };
   const todo = items.filter(i => i.wait || +i.n > 0).sort((a,b) => ord[a.lvl] - ord[b.lvl]), done = items.filter(i => !i.wait && !(+i.n > 0));
   DAY.items = items;
-  $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="day-ref">Обновить</button></div>
+  $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="day-ref" title="Обновить всё: Wipon, Китай, Alibaba, рабочую базу, сайты и цифры на этой странице">${SYNC.busy?'⏳ Обновляем…':'🔄 Обновить всё'}</button></div>
     ${own?`<div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:10px 0"><span class="meta">Посмотреть как:</span><div class="seg" style="display:inline-flex">${DAY_ROLES.map(([k,t])=>`<button data-dayrole="${k}" aria-pressed="${k===r}">${t}</button>`).join('')}</div>
       ${r==='sell'?`<select id="day-store" aria-label="Магазин">${(S.stores||[]).map(s=>`<option value="${s.id}" ${s.id===st?'selected':''}>${esc(stShort(s))}</option>`).join('')}</select>`:''}</div>`:''}
     ${r!=='sell'?dataHtml():''}
@@ -4944,7 +4944,7 @@ function renderDay(){
 `;
 }
 document.addEventListener('click', async e => { if(S.view!=='day') return; const t = e.target.closest('button'); if(!t) return;
-  if(t.id==='day-ref'){ DAY.data = null; DAY.sug = null; DAY.pulse = null; DAY.ai = null; S.attn = null; render(); await loadDay(); render(); }
+  if(t.id==='day-ref'){ if(SYNC.busy) return; await syncAll(false); DAY.data = null; DAY.sug = null; DAY.pulse = null; DAY.ai = null; S.attn = null; render(); await loadDay(); render(); const st = wuState(); if(st && !st.ok) toast('Wipon: '+st.why[0]); }
   else if(t.dataset.dayrole){ DAY.role = t.dataset.dayrole; render(); if(DAY.role==='buy') loadDaySug(); if(DAY.role==='own' && !DAY.pulse) loadPulse(); if(['mgr','buy'].includes(DAY.role) && !DAY.spulse) loadSPulse(); }
   else if(t.dataset.daygo){ const i0 = (DAY.items||[]).find(x => x.k===t.dataset.daygo); if(!i0) return;
     const i = i0.go==='stock' ? { ...i0, go:'wh', mode:'stock' } : i0.go==='attn' ? { ...i0, go:'day' } : i0;
