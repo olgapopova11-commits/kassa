@@ -139,7 +139,8 @@ function newClientHtml(){
 }
 function clientHtml(c, view){
   return `<div class="card" style="display:flex;flex-direction:column;gap:12px">
-    <div class="row"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:18px">${esc(c.name||'Без имени')}</div><div class="meta">${esc(fmtPhone(c.phone))}${c.birthday?' · ДР '+d8(c.birthday):''} · покупок ${c.purchases}</div></div><button class="btn sm" id="other">← Назад</button></div>
+    <div class="row"><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:18px">${esc(c.name||'Без имени')}</div><div class="meta">${esc(fmtPhone(c.phone))}${c.birthday?' · ДР '+d8(c.birthday):''} · покупок ${c.purchases}</div></div><button class="btn sm" id="cedit">${c.birthday?'✏️ Изменить':'＋ Дата рождения'}</button><button class="btn sm" id="other">← Назад</button></div>
+    ${S.cedit?`<div class="grid2"><input id="ce-nm" placeholder="Имя" value="${esc(c.name||'')}"><input id="ce-bd" type="date" aria-label="День рождения" value="${c.birthday?String(c.birthday).slice(0,10):''}"></div><div class="row" style="gap:8px"><button class="btn sm" id="ce-save" style="flex:1">Сохранить</button><button class="btn sm" id="ce-no">Отмена</button></div>`:''}
     <div class="grid2"><div><div class="lbl">Можно списать</div><div class="big acc">${money(c.available)}</div></div>
       <div><div class="lbl">Ожидают начисления</div><div class="big" style="font-size:24px">${money(c.pending)}</div>${c.pending_at?`<div class="meta">станут доступны ${d8(c.pending_at)}</div>`:''}</div></div>
     ${c.burn && c.burn.amount ? `<div class="meta bad">${money(c.burn.amount)} сгорит ${d8(c.burn.at)}</div>` : ''}
@@ -207,7 +208,7 @@ async function find(){
   if(S.found.length===1 && d.length>=10) return open(S.found[0].id);
   render(); if(!S.found.length && $('#nm')) $('#nm').focus();
 }
-async function open(id){ const { data, error } = await sb.rpc('bdesk_client', { p_customer:id }); if(error) return toast(errText(error)); S.client = data; if(!S.modal) S.tab = 'clients'; render(); const t = $('#tot'); if(t) t.focus(); }
+async function open(id){ S.cedit = false; const { data, error } = await sb.rpc('bdesk_client', { p_customer:id }); if(error) return toast(errText(error)); S.client = data; if(!S.modal) S.tab = 'clients'; render(); const t = $('#tot'); if(t) t.focus(); }
 const resetC = () => { S.client = null; S.found = null; S.q = ''; };
 // по умолчанию — последние 7 дней (сегодня и 6 дней до него), по времени Алматы
 const almDay = back => new Date(Date.now() + 5*3600e3 - back*864e5).toISOString().slice(0,10);
@@ -229,7 +230,12 @@ function bind(){
   const f = $('#find'); if(f) f.onclick = find;
   const cm = $('#clmore'); if(cm) cm.onclick = () => { cm.disabled = true; loadClients(true); };
   document.querySelectorAll('[data-pick],[data-open]').forEach(b => b.onclick = () => open(b.dataset.pick||b.dataset.open));
-  const o = $('#other'); if(o) o.onclick = () => { resetC(); render(); };
+  const o = $('#other'); if(o) o.onclick = () => { S.cedit = false; resetC(); render(); };
+  const ce = $('#cedit'); if(ce) ce.onclick = () => { S.cedit = !S.cedit; render(); const i = $(S.client && !S.client.birthday ? '#ce-bd' : '#ce-nm'); if(i) i.focus(); };
+  const cn = $('#ce-no'); if(cn) cn.onclick = () => { S.cedit = false; render(); };
+  const cs = $('#ce-save'); if(cs) cs.onclick = async () => { cs.disabled = true;
+    const { error } = await sb.rpc('bdesk_edit_client', { p_customer:S.client.id, p_name:($('#ce-nm')||{}).value||null, p_birthday:($('#ce-bd')||{}).value||null });
+    if(error){ cs.disabled = false; return toast(errText(error)); } toast('Сохранено'); open(S.client.id); };
   ['#tot','#sp'].forEach(k => { const el = $(k); if(el) el.oninput = calc; }); calc();
   const p = $('#pay'); if(p) p.onclick = async () => {
     const k = calc() || {}, tot = k.tot||0, sp = k.sp||0;
