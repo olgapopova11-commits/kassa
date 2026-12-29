@@ -581,6 +581,9 @@ function renderShell(){
   if(!S._land){ S._land = 1; if(!INIT_HASH && ['owner','manager','purchaser'].includes(S.me.role)) S.view = 'day'; }
   if(tabs.length && !tabs.some(([v]) => v===S.view)) S.view = (tabs.find(t => t[0]==='day') || tabs[0])[0];
 
+  // «Как консультант»: владелец, менеджер и закуп смотрят Silver глазами консультанта (только его вкладки)
+  if(S.asCons==null) S.asCons = ['owner','manager','purchaser'].includes(S.me.role) && ls.get('silver_ascons', false) === true;
+  if(S.asCons){ const A = (S.tabAccess||{}).consultant, allow = new Set([...(Array.isArray(A) ? A : defaultTabs('consultant')), 'day']); tabs.splice(0, tabs.length, ...tabs.filter(([v]) => allow.has(v))); if(!tabs.some(([v]) => v===S.view)) S.view = (tabs.find(t => t[0]==='pos') || tabs.find(t => t[0]==='day') || tabs[0] || ['day'])[0]; }
   S.tabs = tabs;
   $('#app').innerHTML = `<header id="hdr"></header><nav class="subtabs" id="subnav" role="tablist"></nav><div id="storebar" class="storebar" hidden></div><main id="main"></main>
     <nav class="tabs" id="mainnav" role="tablist"></nav>`;
@@ -641,9 +644,10 @@ function renderHeader(){
   h.innerHTML = `<button id="nav-burger" class="burger" aria-label="Меню" title="Меню"><i></i><i></i><i></i></button><span class="brand">Silver</span>
     <span class="who"><span class="net ${navigator.onLine?'':'off'}">${navigator.onLine?'онлайн':'нет интернета'}</span>
     ${q.length?`<span class="chip warn">в очереди: ${q.length}</span>`:''}
-    <span>${esc(S.me.full_name)} · ${ROLE[S.me.role]}</span>${!canEdit(S.store)?`<span class="chip warn" title="${isViewer()?'Можно смотреть всё, изменения недоступны':'Этот магазин в другом городе: можно смотреть, менять нельзя'}">только просмотр</span>`:''}${S.me.telegram?'':'<button id="tg-link" title="Получать уведомления и входить через Telegram">Привязать Telegram</button>'}<button id="logout">Выйти</button></span>`;
+    <span>${esc(S.me.full_name)} · ${ROLE[S.me.role]}</span>${!canEdit(S.store)?`<span class="chip warn" title="${isViewer()?'Можно смотреть всё, изменения недоступны':'Этот магазин в другом городе: можно смотреть, менять нельзя'}">только просмотр</span>`:''}${S.me.telegram?'':'<button id="tg-link" title="Получать уведомления и входить через Telegram">Привязать Telegram</button>'}${['owner','manager','purchaser'].includes(S.me.role)?`<button id="as-cons" title="Посмотреть Silver так, как его видит консультант в магазине" ${S.asCons?'style="background:var(--warn,#d90);color:#fff"':''}>${S.asCons?'✕ Выйти из режима консультанта':'👁 Как консультант'}</button>`:''}<button id="logout">Выйти</button></span>`;
   if(false) $('#store-sel').onchange = e => { S.store = +e.target.value; ls.set('kassa_store', S.store); S.cust = null; S.bonusSpend = 0; if(S.phone) lookupCustomer(); renderHeader(); render(); loadPosShift().then(render); if(S.view==='shifts') loadShifts().then(render); if(S.view==='cash') loadCash().then(render); };
   $('#logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  if($('#as-cons')) $('#as-cons').onclick = () => { S.asCons = !S.asCons; ls.set('silver_ascons', S.asCons); DAY.role = null; S.view = S.asCons ? 'pos' : 'day'; renderShell(); loadView(); render(); };
   if($('#tg-link')) $('#tg-link').onclick = () => tgLogin('link');
 }
 /* ---------- простой режим: меньше информации, подсказка «что здесь делают» на каждом экране; полный вид — по кнопке ---------- */
@@ -4919,10 +4923,11 @@ const helpDef = () => { const r = S.me && S.me.role; return r==='purchaser' ? 'b
 document.addEventListener('click', e => { const t = e.target.closest('#help-open,#help-close,[data-help]'); if(!t) return;
   if(t.id==='help-open') helpOpen(helpDef()); else if(t.id==='help-close') closeModal(); else helpOpen(t.dataset.help); });
 function renderDay(){
-  const D = DAY.data, own = S.me.role==='owner', r = own ? 'own' : (DAY.role || dayDefRole()), st = DAY.store || S.store;
+  const asc = !!S.asCons, D = DAY.data, own = S.me.role==='owner' && !asc, r = asc ? 'sell' : own ? (DAY.role || 'own') : (DAY.role || dayDefRole()), st = DAY.store || S.store;
+  const roleBar = own ? `<div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:10px 0"><span class="meta">Посмотреть как:</span><div class="seg" style="display:inline-flex">${DAY_ROLES.map(([k,t])=>`<button data-dayrole="${k}" aria-pressed="${k===r}">${t}</button>`).join('')}</div>` : '';
   const today = new Date().toLocaleDateString('ru-RU',{timeZone:'Asia/Almaty',weekday:'long',day:'numeric',month:'long'});
   if(r==='own'){ $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="day-ref" title="Обновить всё: Wipon, Китай, Alibaba, рабочую базу, сайты и цифры на этой странице">${SYNC.busy?'⏳ Обновляем…':'🔄 Обновить всё'}</button></div>
-    ${pulseHtml(DAY.pulse)}${(()=>{ const w = wuState(); return w && !w.ok ? `<div class="card row" style="flex-wrap:wrap;gap:8px;margin-top:10px;border-left:4px solid var(--bad)"><span style="flex:1;min-width:200px"><b>Продажи из Wipon не приходят</b><br><span class="meta">${esc(w.why[0]||'')}</span></span></div>` : ''; })()}${dataHtml()}<div class="adv"><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn small" data-goview="analytics" data-an="sales">📈 Выручка по дням → Аналитика</button></div><div style="height:12px"></div></div>${DAY.pulse?bkRemind():''}`; DAY.items = []; return; }
+    ${roleBar?roleBar+'</div>':''}${pulseHtml(DAY.pulse)}${(()=>{ const w = wuState(); return w && !w.ok ? `<div class="card row" style="flex-wrap:wrap;gap:8px;margin-top:10px;border-left:4px solid var(--bad)"><span style="flex:1;min-width:200px"><b>Продажи из Wipon не приходят</b><br><span class="meta">${esc(w.why[0]||'')}</span></span></div>` : ''; })()}${dataHtml()}<div class="adv"><div class="row" style="justify-content:flex-start;margin-top:8px"><button class="btn small" data-goview="analytics" data-an="sales">📈 Выручка по дням → Аналитика</button></div><div style="height:12px"></div></div>${DAY.pulse?bkRemind():''}`; DAY.items = []; return; }
   let items = D ? [...(D[r]||[])] : [];
   if(r==='buy'){ const sg = DAY.sug && DAY.sug!=='wait' ? DAY.sug : null;
     items.unshift({ k:'sug', t:'Дозаказать — товар заканчивается', n: sg ? sg.n : 1, wait: !sg, h: sg ? (sg.n ? `Всего ${sg.units.toLocaleString('ru-RU')} шт. Удобно формировать заказ сразу по поставщику.` : '') : 'Считаем…', go:'po', mode:'suggest', lvl:'warn' }); }
@@ -4932,7 +4937,7 @@ function renderDay(){
   const todo = items.filter(i => i.wait || +i.n > 0).sort((a,b) => ord[a.lvl] - ord[b.lvl]), done = items.filter(i => !i.wait && !(+i.n > 0));
   DAY.items = items;
   $('#main').innerHTML = `<div class="row" style="flex-wrap:wrap;gap:8px;justify-content:flex-start"><h2 style="margin:0">Мой день</h2><span class="meta">${today}</span><span style="flex:1"></span><button class="btn small" id="day-ref" title="Обновить всё: Wipon, Китай, Alibaba, рабочую базу, сайты и цифры на этой странице">${SYNC.busy?'⏳ Обновляем…':'🔄 Обновить всё'}</button></div>
-    ${own?`<div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:10px 0"><span class="meta">Посмотреть как:</span><div class="seg" style="display:inline-flex">${DAY_ROLES.map(([k,t])=>`<button data-dayrole="${k}" aria-pressed="${k===r}">${t}</button>`).join('')}</div>
+    ${own||asc?`<div class="row" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin:10px 0">${own?roleBar.replace(/^<div[^>]*>/,''):'<span class="meta">Режим консультанта · магазин:</span>'}
       ${r==='sell'?`<select id="day-store" aria-label="Магазин">${(S.stores||[]).map(s=>`<option value="${s.id}" ${s.id===st?'selected':''}>${esc(stShort(s))}</option>`).join('')}</select>`:''}</div>`:''}
     ${r!=='sell'?dataHtml():''}
     <p class="meta" style="margin:4px 0 12px">${r==='sell'?'Дела по магазину '+esc(storeName(st)):r==='buy'?'Дела по закупу, по всем магазинам':'Дела по вашим магазинам'}. Нажмите «Открыть» — попадёте сразу туда, где это делается. Сделанное уходит вниз само.</p>
