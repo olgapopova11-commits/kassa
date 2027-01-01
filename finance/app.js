@@ -913,7 +913,8 @@ async function viewMoney() {
   S.mview ||= 'cap';
   const live = B.filter((r) => r.kind !== 'ip' && !/не в остатках/i.test(r.grp)); const money = live.reduce((a, r) => a + +r.value, 0);
   const dt = (d) => d ? new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '') : '';
-  const head = `<div class="top"><h1>Капитал</h1></div><div class="seg"><button data-mv="cap" class="${S.mview === 'cap' ? 'on' : ''}">Весь капитал</button><button data-mv="acc" class="${S.mview === 'acc' ? 'on' : ''}">Деньги на счетах</button></div>`;
+  const head = `<div class="top"><h1>Капитал</h1></div><div class="seg"><button data-mv="cap" class="${S.mview === 'cap' ? 'on' : ''}">Весь капитал</button><button data-mv="cmp" class="${S.mview === 'cmp' ? 'on' : ''}">Было → стало</button><button data-mv="acc" class="${S.mview === 'acc' ? 'on' : ''}">Деньги на счетах</button></div>`;
+  if (S.mview === 'cmp') return viewCapCompare(head, CAP, money);
   if (!(S.mopen instanceof Set)) S.mopen = new Set();
   // доходность в год: квартиры — чистая аренда за 12 месяцев, деньги — проценты и бонусы, бизнес — сколько денег осталось за 12 месяцев, вложения — по сверкам
   const { A: MA, lastY: LY, lastM: LM } = aggregate(MROWS || []); const win = []; for (let k = 0; k < 12; k++) { let y = LY, m = LM - k; while (m < 1) { m += 12; y--; } win.push([y, m]); }
@@ -969,6 +970,55 @@ async function viewMoney() {
   $('#view').innerHTML = html;
   document.querySelectorAll('[data-mv]').forEach((b) => b.onclick = () => { S.mview = b.dataset.mv; viewMoney(); });
   document.querySelectorAll('[data-g]').forEach((d) => d.onclick = () => { const g = d.dataset.g; S.mopen.has(g) ? S.mopen.delete(g) : S.mopen.add(g); viewMoney(); });
+}
+
+/* ---------- Капитал: было → стало по сверкам ---------- */
+async function capSnapSave(CAP, money) {
+  const d = new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10);
+  const rows = CAP.map((c) => ({ d, item: c.item, grp: c.grp, value: Math.round(c.item === 'Деньги' ? money : +c.value), sort: c.sort }));
+  const total = rows.reduce((a, r) => a + r.value, 0);
+  const { error: e1 } = await sb.from('fin_capital_snap').upsert(rows, { onConflict: 'd,item' }); if (e1) throw e1;
+  const { error: e2 } = await sb.from('fin_capital_hist').upsert({ d, total }, { onConflict: 'd' }); if (e2) throw e2;
+  return d;
+}
+async function viewCapCompare(head, CAP, money) {
+  const { data: SN, error } = await sb.from('fin_capital_snap').select('d,item,grp,value,note,sort').order('d'); if (error) throw error;
+  const dates = [...new Set((SN || []).map((r) => r.d))].sort();
+  const dt = (d) => new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  const now = new Map(CAP.map((c) => [c.item, { item: c.item, grp: c.grp, value: c.item === 'Деньги' ? money : +c.value, sort: c.sort }]));
+  const opts = [...dates.map((d) => [d, dt(d)]), ['now', 'сейчас']];
+  if (!S.cmpA || !opts.some((o) => o[0] === S.cmpA)) S.cmpA = dates.length > 1 ? dates[dates.length - 2] : (dates[0] || 'now');
+  if (!S.cmpB || !opts.some((o) => o[0] === S.cmpB)) S.cmpB = dates.length ? dates[dates.length - 1] : 'now';
+  const pick = (d) => d === 'now' ? now : new Map(SN.filter((r) => r.d === d).map((r) => [r.item, { ...r, value: +r.value }]));
+  const A = pick(S.cmpA), B = pick(S.cmpB);
+  const items = new Map(); for (const m of [A, B]) for (const [k, r] of m) if (!items.has(k)) items.set(k, r);
+  const groups = new Map();
+  for (const [k, r] of items) { const a = A.has(k) ? A.get(k).value : 0, b = B.has(k) ? B.get(k).value : 0; if (!a && !b) continue;
+    const g = groups.get(r.grp) || { name: r.grp, rows: [], a: 0, b: 0 }; g.rows.push({ n: k, a, b, d: b - a, note: (B.get(k) || A.get(k)).note, sort: r.sort || 0 }); g.a += a; g.b += b; groups.set(r.grp, g); }
+  const G = [...groups.values()].map((g) => ({ ...g, d: g.b - g.a })).sort((x, y) => x.d - y.d);
+  const ta = G.reduce((s, g) => s + g.a, 0), tb = G.reduce((s, g) => s + g.b, 0);
+  const sg = (v) => `<span class="${v > 0.5 ? 'good' : v < -0.5 ? 'bad' : 'muted'}">${v > 0.5 ? '+' : v < -0.5 ? '−' : ''}${tg(Math.abs(v))}</span>`;
+  const all = G.flatMap((g) => g.rows).filter((r) => Math.abs(r.d) >= 1).sort((x, y) => x.d - y.d);
+  const down = all.filter((r) => r.d < 0).slice(0, 6), up = all.filter((r) => r.d > 0).reverse().slice(0, 6);
+  const sel = (id, v) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  if (!(S.copen instanceof Set)) S.copen = new Set(G.filter((g) => Math.abs(g.d) >= 1e6).map((g) => g.name));
+  const html = head + `<div class="card"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><span>Было</span>${sel('cmpA', S.cmpA)}<span>→ стало</span>${sel('cmpB', S.cmpB)}<button class="btn sm" id="snapsave" style="margin-left:auto">Записать сверку на сегодня</button></div>
+    <p class="note">Сверка — это снимок всех строк капитала на дату. «Сейчас» — текущие цифры без сохранения.</p></div>
+    <div class="kpis"><div class="kpi"><div class="l">Было</div><div class="v" style="font-size:20px">${tg(ta)}</div></div><div class="kpi"><div class="l">Стало</div><div class="v" style="font-size:20px">${tg(tb)}</div></div>
+      <div class="kpi accent"><div class="l">Изменение</div><div class="v">${sg(tb - ta)}</div><div class="n">${ta ? fmt((tb / ta - 1) * 100, 1) + '%' : ''}</div></div></div>
+    <div class="grid2"><div class="card"><h2>Где просели</h2>${down.length ? down.map((r) => `<div class="cmp-r"><span>${esc(r.n)}</span><b class="bad">−${tg(-r.d)}</b></div>`).join('') : '<p class="muted">Нигде</p>'}</div>
+      <div class="card"><h2>Где выросли</h2>${up.length ? up.map((r) => `<div class="cmp-r"><span>${esc(r.n)}</span><b class="good">+${tg(r.d)}</b></div>`).join('') : '<p class="muted">Нигде</p>'}</div></div>
+    <div class="card"><h2>По всем строкам</h2><div class="cmp-t"><div class="cmp-h"><span></span><span>Было</span><span>Стало</span><span>Разница</span></div>
+    ${G.map((g) => { const o = S.copen.has(g.name); return `<div class="cmp-g click" data-cg="${esc(g.name)}"><span>${o ? '▾' : '▸'} ${esc(g.name)}</span><span>${tg(g.a)}</span><span>${tg(g.b)}</span><b>${sg(g.d)}</b></div>`
+      + (o ? g.rows.sort((x, y) => x.sort - y.sort).map((r) => `<div class="cmp-i"><span>${esc(r.n)}${r.note ? ` <span class="muted">· ${esc(r.note)}</span>` : ''}</span><span>${tg(r.a)}</span><span>${tg(r.b)}</span><span>${sg(r.d)}</span></div>`).join('') : ''); }).join('')}
+    <div class="cmp-g"><b>Итого</b><b>${tg(ta)}</b><b>${tg(tb)}</b><b>${sg(tb - ta)}</b></div></div>
+    <p class="note">Перевод между строками (например, продали акции — деньги пришли на счёт) даёт минус в одной строке и плюс в другой, общий капитал от этого не меняется.</p></div>`;
+  $('#view').innerHTML = html;
+  document.querySelectorAll('[data-mv]').forEach((b) => b.onclick = () => { S.mview = b.dataset.mv; viewMoney(); });
+  $('#cmpA').onchange = (e) => { S.cmpA = e.target.value; viewMoney(); };
+  $('#cmpB').onchange = (e) => { S.cmpB = e.target.value; viewMoney(); };
+  document.querySelectorAll('[data-cg]').forEach((d) => d.onclick = () => { const g = d.dataset.cg; S.copen.has(g) ? S.copen.delete(g) : S.copen.add(g); viewMoney(); });
+  $('#snapsave').onclick = async () => { if (!confirm('Записать сверку капитала на сегодня? Если на сегодня уже есть — перезапишется.')) return; try { const d = await capSnapSave(CAP, money); S.cmpB = d; viewMoney(); } catch (e) { alert('Не получилось: ' + (e.message || e)); } };
 }
 
 /* ---------- Выбор категории: раздел → подкатегория ---------- */
